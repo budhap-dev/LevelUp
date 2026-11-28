@@ -10,9 +10,12 @@ import { SearchButton } from '@/features/search/SearchButton';
 import { ThemeProvider } from '@/lib/theme';
 import { ProgressProvider } from '@/lib/progress/react';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { useNavLayout } from '@/lib/navLayout';
 import { OfflineBadge, PwaProvider, PwaToasts } from './PwaStatus';
 import { Sidebar } from './Sidebar';
 import { BottomTabs } from './BottomTabs';
+import { NavLayoutToggle } from './NavLayoutToggle';
+import { TopNav } from './TopNav';
 
 /** Thin accent bar while a route (e.g. a topic chunk) is loading. */
 function NavigationProgress() {
@@ -51,7 +54,15 @@ function Shell() {
   const scrimRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerOpen = menuOpen && !isDesktop;
+  const layout = useNavLayout();
+  // The top bar replaces the sidebar on desktop only; below 1024 px the drawer and bottom tabs stay.
+  const topNav = isDesktop && layout === 'top';
   const [searchOpen, setSearchOpen] = useState(false);
+
+  // Mirrors the setting onto <html> (also when another tab changes it) so --header-h matches.
+  useEffect(() => {
+    document.documentElement.dataset.nav = layout;
+  }, [layout]);
 
   // Global shortcuts: Ctrl/Cmd+K toggles search; "/" opens it when not typing in a field.
   useEffect(() => {
@@ -140,48 +151,57 @@ function Shell() {
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-40 flex h-16 items-center gap-2 border-b border-line bg-surface px-3 sm:px-5">
-        <Link to="/" className="logo-link rounded-lg p-1" aria-label="LevelUp Engineer — home">
-          <Logo />
-        </Link>
-        <div className="ml-auto flex items-center gap-1 sm:gap-2">
-          <OfflineBadge />
-          <SearchButton onClick={() => setSearchOpen(true)} />
-          <Link to="/notes?new=1" aria-label="New note" title="New note" className={buttonClass({ variant: 'ghost', size: 'md', className: 'max-sm:w-11 max-sm:px-0' })}>
-            <Icon name="pencil" className="size-5 shrink-0 sm:size-4" />
-            <span className="hidden sm:inline">Note</span>
+      {/* Header and (in the top layout) the navigation bar stick together; the loading bar runs along their bottom. */}
+      <div className="sticky top-0 z-40">
+        <header className={`flex h-16 items-center gap-2 bg-surface px-3 sm:px-5 ${topNav ? '' : 'border-b border-line'}`}>
+          <Link to="/" className="logo-link rounded-lg p-1" aria-label="LevelUp Engineer — home">
+            <Logo />
           </Link>
-          <ThemePicker />
-        </div>
+          <div className="ml-auto flex items-center gap-1 sm:gap-2">
+            <OfflineBadge />
+            <SearchButton onClick={() => setSearchOpen(true)} />
+            <Link to="/notes?new=1" aria-label="New note" title="New note" className={buttonClass({ variant: 'ghost', size: 'md', className: 'max-sm:w-11 max-sm:px-0' })}>
+              <Icon name="pencil" className="size-5 shrink-0 sm:size-4" />
+              <span className="hidden sm:inline">Note</span>
+            </Link>
+            <NavLayoutToggle />
+            <ThemePicker />
+          </div>
+        </header>
+        {topNav && <TopNav />}
         <NavigationProgress />
-      </header>
+      </div>
 
       <div className="flex">
-        {/* Scrim: solid colour faded in behind the drawer (mobile only). */}
-        <div
-          ref={scrimRef}
-          aria-hidden="true"
-          onClick={() => closeMenu()}
-          className={`fixed inset-x-0 top-16 bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] z-30 bg-scrim transition-opacity duration-300 lg:hidden ${
-            drawerOpen ? 'opacity-50' : 'pointer-events-none opacity-0'
-          }`}
-        />
-        <aside
-          id="sidebar"
-          ref={drawerRef}
-          aria-label="Site navigation"
-          // Off-screen on mobile when closed: keep it out of the tab order and accessibility tree.
-          inert={!isDesktop && !menuOpen}
-          onTouchStart={onTouchStart}
-          onTouchMove={onTouchMove}
-          onTouchEnd={onTouchEnd}
-          onTouchCancel={onTouchEnd}
-          className={`fixed top-16 bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] left-0 z-30 w-[min(20rem,85vw)] shrink-0 overflow-y-auto overscroll-contain border-r border-line bg-surface transition-transform duration-[400ms] ease-(--ease-drawer) lg:sticky lg:h-[calc(100dvh-4rem)] lg:w-72 lg:translate-x-0 lg:transition-none ${
-            drawerOpen ? 'translate-x-0' : '-translate-x-full'
-          }`}
-        >
-          <Sidebar animateKey={isDesktop ? 0 : openCount} />
-        </aside>
+        {!topNav && (
+          <>
+            {/* Scrim: solid colour faded in behind the drawer (mobile only). */}
+            <div
+              ref={scrimRef}
+              aria-hidden="true"
+              onClick={() => closeMenu()}
+              className={`fixed inset-x-0 top-16 bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] z-30 bg-scrim transition-opacity duration-300 lg:hidden ${
+                drawerOpen ? 'opacity-50' : 'pointer-events-none opacity-0'
+              }`}
+            />
+            <aside
+              id="sidebar"
+              ref={drawerRef}
+              aria-label="Site navigation"
+              // Off-screen on mobile when closed: keep it out of the tab order and accessibility tree.
+              inert={!isDesktop && !menuOpen}
+              onTouchStart={onTouchStart}
+              onTouchMove={onTouchMove}
+              onTouchEnd={onTouchEnd}
+              onTouchCancel={onTouchEnd}
+              className={`fixed top-16 bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] left-0 z-30 w-[min(20rem,85vw)] shrink-0 overflow-y-auto overscroll-contain border-r border-line bg-surface transition-transform duration-[400ms] ease-(--ease-drawer) lg:sticky lg:h-[calc(100dvh-4rem)] lg:w-72 lg:translate-x-0 lg:transition-none ${
+                drawerOpen ? 'translate-x-0' : '-translate-x-full'
+              }`}
+            >
+              <Sidebar animateKey={isDesktop ? 0 : openCount} />
+            </aside>
+          </>
+        )}
 
         <main
           id="main"

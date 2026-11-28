@@ -123,7 +123,7 @@ export function TopicPage() {
           <>
             <TocChips items={toc} active={active} />
             {topic.sections.map((s) => (
-              <section key={s.id} id={s.id} aria-labelledby={`${s.id}-h`} className="mt-10 scroll-mt-32 first-of-type:mt-6">
+              <section key={s.id} id={s.id} aria-labelledby={`${s.id}-h`} className="mt-10 scroll-mt-[calc(var(--header-h)+4rem)] first-of-type:mt-6">
                 <SectionHeading id={s.id} title={s.title} />
                 {s.id === 'interview-questions' ? <QuestionList questions={topic.questions} /> : <Prose html={s.html} className="mt-6" />}
               </section>

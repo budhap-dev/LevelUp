@@ -141,6 +141,8 @@
   --shadow-color-weak: rgb(15 23 42 / 0.05);
   /* Height of the mobile bottom tab bar, used to keep content and toasts clear of it. */
   --tabbar-h: 4rem;
+  /* Height of the sticky header (plus the top navigation bar when that layout is on). Sticky page parts sit below it. */
+  --header-h: 4rem;
 }
 :root.dark {
   --shadow-color: rgb(0 0 0 / 0.45);
@@ -149,5 +151,8 @@
 @media (min-width: 1024px) {
   :root {
     --tabbar-h: 0rem;
+  }
+  :root[data-nav='top'] {
+    --header-h: 7rem;
   }
 }

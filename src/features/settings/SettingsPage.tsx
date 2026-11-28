@@ -10,6 +10,8 @@ import { IconTile } from '@/components/ui/IconTile';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { useToast } from '@/components/ui/Toast';
 import { NAV } from '@/app/navItems';
+import { segmentClass, segmentGroupClass } from '@/components/ui/controls';
+import { setNavLayout, useNavLayout, type NavLayout } from '@/lib/navLayout';
 
 function counts(d: ProgressData) {
   const topics = Object.values(d.topics);
@@ -54,6 +56,38 @@ function download(filename: string, text: string) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function MenuLayoutChoice() {
+  const layout = useNavLayout();
+  const options: { value: NavLayout; label: string; icon: IconName }[] = [
+    { value: 'side', label: 'Sidebar', icon: 'panelLeft' },
+    { value: 'top', label: 'Top bar', icon: 'panelTop' },
+  ];
+  return (
+    <fieldset>
+      <legend className="sr-only">Menu layout</legend>
+      <div className={segmentGroupClass}>
+        {options.map((o) => (
+          <label key={o.value} className={segmentClass}>
+            <input
+              type="radio"
+              name="nav-layout"
+              value={o.value}
+              checked={layout === o.value}
+              onChange={(e) => {
+                const r = e.currentTarget.parentElement!.getBoundingClientRect();
+                setNavLayout(o.value, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+              }}
+              className="sr-only"
+            />
+            <Icon name={o.icon} className="size-4" />
+            {o.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
 }
 
 export function SettingsPage() {
@@ -137,6 +171,15 @@ export function SettingsPage() {
                 ? `All changes saved at ${new Date(status.savedAt).toLocaleTimeString()}.`
                 : 'All changes are saved automatically.'}
         </p>
+      </Card>
+
+      <Card
+        title="Menu layout"
+        icon="panelLeft"
+        hue="accent"
+        description="On screens 1024 px and wider, show the menu as a sidebar or as a bar under the header. You can also switch it with the button next to the theme picker. Phones and tablets always use the bottom tabs."
+      >
+        <MenuLayoutChoice />
       </Card>
 
       <Card

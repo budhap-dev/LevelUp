@@ -22,7 +22,7 @@ const letterOf = (term: string) => {
 
 function Entry({ entry }: { entry: GlossaryEntry }) {
   return (
-    <article id={entry.id} className="scroll-mt-24 rounded-2xl border border-line bg-surface p-5 shadow-xs sm:scroll-mt-60 sm:p-6">
+    <article id={entry.id} className="scroll-mt-24 rounded-2xl border border-line bg-surface p-5 shadow-xs sm:scroll-mt-[calc(var(--header-h)+11rem)] sm:p-6">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className="text-lg font-bold text-fg">
           <a href={`#${entry.id}`} className="hover:text-accent-ink">
@@ -128,7 +128,7 @@ export function GlossaryPage() {
         description={`${glossaryCount} key terms across every module — what each one means, the details that matter in practice and in interviews, and where you'd use it.`}
       />
 
-      <div className="z-10 -mx-4 border-b border-line bg-canvas px-4 py-3 sm:sticky sm:top-16 sm:mx-0 sm:rounded-2xl sm:border sm:bg-surface sm:px-4 sm:shadow-sm">
+      <div className="z-10 -mx-4 border-b border-line bg-canvas px-4 py-3 sm:sticky sm:top-(--header-h) sm:mx-0 sm:rounded-2xl sm:border sm:bg-surface sm:px-4 sm:shadow-sm">
         <div className="flex flex-wrap gap-2">
           <label className="relative min-w-0 flex-1">
             <span className="sr-only">Filter terms</span>
@@ -194,7 +194,7 @@ export function GlossaryPage() {
         <div className="mt-6 space-y-10">
           {[...byLetter.entries()].map(([letter, list]) => (
             <section key={letter} aria-labelledby={`letter-${letter}`}>
-              <h2 id={`letter-${letter}`} className="flex size-11 scroll-mt-24 items-center justify-center rounded-xl bg-accent text-xl font-extrabold text-on-accent sm:scroll-mt-56">
+              <h2 id={`letter-${letter}`} className="flex size-11 scroll-mt-24 items-center justify-center rounded-xl bg-accent text-xl font-extrabold text-on-accent sm:scroll-mt-[calc(var(--header-h)+10rem)]">
                 {letter}
               </h2>
               <div className="mt-3 space-y-4">
