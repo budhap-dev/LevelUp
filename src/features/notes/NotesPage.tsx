@@ -244,7 +244,7 @@ function Workspace({ onLocked }: { onLocked: () => void }) {
   return (
     <div className="mx-auto flex max-w-6xl gap-8">
       {showList && (
-        <section aria-labelledby="notes-h" className="w-full shrink-0 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-8rem)] lg:w-80 lg:self-start lg:overflow-y-auto">
+        <section aria-labelledby="notes-h" className="w-full shrink-0 lg:sticky lg:top-[calc(var(--header-h)+2rem)] lg:max-h-[calc(100dvh-var(--header-h)-4rem)] lg:w-80 lg:self-start lg:overflow-y-auto">
           <div className="flex items-center gap-2">
             <h1 id="notes-h" className="mr-auto text-3xl font-extrabold tracking-tight text-fg">
               Notes

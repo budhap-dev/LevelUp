@@ -25,7 +25,7 @@ export function TocSidebar({ items, active }: { items: TocItem[]; active?: strin
   }, [active, items]);
 
   return (
-    <nav aria-label="On this page" className="sticky top-24 hidden max-h-[calc(100dvh-7rem)] overflow-y-auto xl:block">
+    <nav aria-label="On this page" className="sticky top-[calc(var(--header-h)+2rem)] hidden max-h-[calc(100dvh-var(--header-h)-3rem)] overflow-y-auto xl:block">
       <h2 className="mb-3 text-xs font-semibold tracking-wide text-muted uppercase">On this page</h2>
       <ul ref={listRef} className="relative border-l border-line">
         {indicator && (
@@ -68,7 +68,7 @@ export function TocChips({ items, active }: { items: TocItem[]; active?: string 
   }, [active]);
 
   return (
-    <nav aria-label="On this page" className="sticky top-16 z-20 -mx-4 mb-2 border-b border-line bg-canvas sm:-mx-8 xl:hidden">
+    <nav aria-label="On this page" className="sticky top-(--header-h) z-20 -mx-4 mb-2 border-b border-line bg-canvas sm:-mx-8 xl:hidden">
       <ul ref={scrollerRef} className="flex gap-2 overflow-x-auto px-4 py-2.5 [scrollbar-width:none] sm:px-8 [&::-webkit-scrollbar]:hidden">
         {items.map((item) => (
           <li key={item.id} data-id={item.id} className="shrink-0">

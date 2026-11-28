@@ -44,7 +44,7 @@ export function NotesPanel({ topicId }: { topicId: string }) {
   );
 
   return (
-    <section id="notes" aria-labelledby="notes-h" className="mt-12 scroll-mt-32">
+    <section id="notes" aria-labelledby="notes-h" className="mt-12 scroll-mt-[calc(var(--header-h)+4rem)]">
       <div className="flex items-baseline justify-between gap-3 border-b border-line pb-2">
         <h2 id="notes-h" className="text-2xl font-semibold tracking-tight text-fg">
           Your notes

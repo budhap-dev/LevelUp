@@ -128,7 +128,7 @@ function Toolbar({ editor }: { editor: Editor }) {
     <div
       role="toolbar"
       aria-label="Formatting"
-      className="sticky top-16 z-10 -mx-1 flex flex-wrap items-center gap-0.5 border-y border-line bg-canvas px-1 py-1"
+      className="sticky top-(--header-h) z-10 -mx-1 flex flex-wrap items-center gap-0.5 border-y border-line bg-canvas px-1 py-1"
     >
       <ToolButton label="Bold (⌘B)" icon="bold" active={s.bold} onClick={() => chain().toggleBold().run()} />
       <ToolButton label="Italic (⌘I)" icon="italic" active={s.italic} onClick={() => chain().toggleItalic().run()} />

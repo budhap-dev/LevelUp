@@ -31,6 +31,10 @@
         }
         root.setAttribute('data-theme', theme);
         if (mode === 'dark') root.classList.add('dark');
+        // Desktop navigation layout (sets --header-h before first paint).
+        try {
+          if (localStorage.getItem('levelup:nav-layout') === 'top') root.setAttribute('data-nav', 'top');
+        } catch (e) {}
       })();
     </script>
   </head>

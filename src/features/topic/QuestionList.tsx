@@ -67,7 +67,7 @@ export function QuestionList({ questions }: { questions: Question[] }) {
   return (
     <ol className="mt-6 space-y-3">
       {questions.map((q, i) => (
-        <li key={q.id} id={`q-${q.id}`} className="scroll-mt-32">
+        <li key={q.id} id={`q-${q.id}`} className="scroll-mt-[calc(var(--header-h)+4rem)]">
           <details className="animated group rounded-2xl border border-line bg-surface shadow-xs transition-[border-color,box-shadow] duration-300 open:border-accent open:shadow-md hover:shadow-sm">
             <summary className="flex cursor-pointer list-none items-start gap-3 rounded-2xl p-4 transition-colors hover:bg-subtle sm:p-5 [&::-webkit-details-marker]:hidden">
               <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-subtle text-xs font-bold text-fg-soft tabular-nums transition-colors group-open:bg-accent group-open:text-on-accent">
