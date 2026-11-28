@@ -1,10 +1,19 @@
 import type { TopicState } from '@/lib/progress/types';
+import type { Hue } from './ui/hues';
 
 export const STATE_LABEL: Record<TopicState, string> = {
   'not-started': 'Not started',
   'in-progress': 'In progress',
   learned: 'Learned',
   'needs-revision': 'Needs revision',
+};
+
+/** Learning is learning content (blue), learned is success (green), needs revision is a warning (amber). */
+export const STATE_HUE: Record<TopicState, Hue> = {
+  'not-started': 'neutral',
+  'in-progress': 'info',
+  learned: 'success',
+  'needs-revision': 'warning',
 };
 
 /**
@@ -14,19 +23,19 @@ export const STATE_LABEL: Record<TopicState, string> = {
 export function StatusGlyph({ state, className = 'size-4', placeholder = false }: { state: TopicState | undefined; className?: string; placeholder?: boolean }) {
   if (state === 'learned')
     return (
-      <svg aria-hidden="true" viewBox="0 0 20 20" className={`${className} text-accent-ink`} fill="currentColor">
+      <svg aria-hidden="true" viewBox="0 0 20 20" className={`${className} text-success`} fill="currentColor">
         <path d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm3.7-9.3-4 4a1 1 0 0 1-1.4 0l-2-2a1 1 0 1 1 1.4-1.4L9 10.6l3.3-3.3a1 1 0 0 1 1.4 1.4z" />
       </svg>
     );
   if (state === 'needs-revision')
     return (
-      <svg aria-hidden="true" viewBox="0 0 20 20" className={`${className} text-amber-600 dark:text-amber-400`} fill="currentColor">
+      <svg aria-hidden="true" viewBox="0 0 20 20" className={`${className} text-warning`} fill="currentColor">
         <path d="M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 4a1 1 0 0 1 1 1v3.6l2.2 1.3a1 1 0 1 1-1 1.7l-2.7-1.6A1 1 0 0 1 9 11V7a1 1 0 0 1 1-1z" />
       </svg>
     );
   if (state === 'in-progress')
     return (
-      <svg aria-hidden="true" viewBox="0 0 20 20" className={`${className} text-muted`}>
+      <svg aria-hidden="true" viewBox="0 0 20 20" className={`${className} text-info`}>
         <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
         <path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor" />
       </svg>

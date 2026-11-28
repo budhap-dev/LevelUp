@@ -22,14 +22,28 @@
  *   --scrim        overlay behind the mobile menu (shown at 50% opacity)
  *   --danger       destructive actions: delete icons and buttons (≥ 4.5:1 on canvas, surface and subtle)
  *   --on-danger    text/icons on --danger
+ *   --accent-strong / --danger-strong   hover and pressed fills (on-accent / on-danger stay ≥ 4.5:1 on them)
+ *
+ * Semantic hues. Each has ONE meaning everywhere in the app, and is always paired with an icon or a label:
+ *   info     blue    learning content, information
+ *   success  green   learned, correct, complete
+ *   warning  amber   in progress, due, needs attention
+ *   danger   red     errors, destructive actions
+ *   special  purple  achievements, bookmarks, Architect level
+ *   insight  teal    stats, progress, insights
+ * Each comes in three shades:
+ *   --<hue>        icons, bars, rings (≥ 3:1 on canvas, surface and its soft tint)
+ *   --<hue>-ink    text (≥ 4.5:1 on canvas, surface, subtle and its soft tint)
+ *   --<hue>-soft   tinted backgrounds for badges, chips and callouts
+ * scripts/checks/themes-contrast.test.ts checks all of these pairs.
  */
 
 :root,
 [data-theme='light'] {
-  --canvas: #ffffff;
+  --canvas: #f7f7fb;
   --surface: #ffffff;
-  --subtle: #f1f5f9;
-  --line: #e2e8f0;
+  --subtle: #eff0f6;
+  --line: #e4e6ef;
   --fg: #0f172a;
   --fg-soft: #334155;
   --muted: #5b6678;
@@ -37,10 +51,29 @@
   --on-accent: #ffffff;
   --accent-soft: #eef2ff;
   --accent-ink: #4338ca;
-  --code: #f8fafc;
+  --code: #f7f7fb;
   --scrim: #0f172a;
   --danger: #b91c1c;
   --on-danger: #ffffff;
+  --accent-strong: #423bc0;
+  --danger-strong: #9b1818;
+  --danger-ink: #a71919;
+  --danger-soft: #f9ebeb;
+  --info: #2563eb;
+  --info-ink: #1d4ed8;
+  --info-soft: #ebf1fd;
+  --success: #15a046;
+  --success-ink: #166534;
+  --success-soft: #eaf6ee;
+  --warning: #cc6a05;
+  --warning-ink: #92400e;
+  --warning-soft: #faf2e9;
+  --special: #9333ea;
+  --special-ink: #7e22ce;
+  --special-soft: #f5edfd;
+  --insight: #0d9488;
+  --insight-ink: #0f766e;
+  --insight-soft: #e9f5f4;
 }
 
 [data-theme='dark'] {
@@ -59,6 +92,25 @@
   --scrim: #000000;
   --danger: #f87171;
   --on-danger: #1c0606;
+  --accent-strong: #9da5fa;
+  --danger-strong: #f98d8d;
+  --danger-ink: #fa9c9c;
+  --danger-soft: #31212f;
+  --info: #60a5fa;
+  --info-ink: #93c5fd;
+  --info-soft: #192a45;
+  --success: #4ade80;
+  --success-ink: #86efac;
+  --success-soft: #153331;
+  --warning: #fbbf24;
+  --warning-ink: #fcd34d;
+  --warning-soft: #312e22;
+  --special: #c084fc;
+  --special-ink: #d8b4fe;
+  --special-soft: #282445;
+  --insight: #2dd4bf;
+  --insight-ink: #5eead4;
+  --insight-soft: #10313b;
 }
 
 [data-theme='sepia'] {
@@ -77,6 +129,25 @@
   --scrim: #2b2118;
   --danger: #a61b1b;
   --on-danger: #ffffff;
+  --accent-strong: #813e1e;
+  --danger-strong: #8b1717;
+  --danger-ink: #951818;
+  --danger-soft: #f1ddd5;
+  --info: #2558c9;
+  --info-ink: #1e45a6;
+  --info-soft: #e1e4ea;
+  --success: #1d7f3c;
+  --success-ink: #17672f;
+  --success-soft: #e0e9d9;
+  --warning: #b45f06;
+  --warning-ink: #8f4a05;
+  --warning-soft: #f2e5d2;
+  --special: #8a32c9;
+  --special-ink: #6d22a6;
+  --special-soft: #eddfea;
+  --insight: #0f7c72;
+  --insight-ink: #0b625a;
+  --insight-soft: #dfe8df;
 }
 
 [data-theme='forest'] {
@@ -95,6 +166,25 @@
   --scrim: #000000;
   --danger: #fca5a5;
   --on-danger: #2a0707;
+  --accent-strong: #72e59c;
+  --danger-strong: #fdb7b7;
+  --danger-ink: #fdc0c0;
+  --danger-soft: #36372f;
+  --info: #60a5fa;
+  --info-ink: #93c5fd;
+  --info-soft: #1d373d;
+  --success: #4ade80;
+  --success-ink: #86efac;
+  --success-soft: #194029;
+  --warning: #fbbf24;
+  --warning-ink: #fcd34d;
+  --warning-soft: #363b1b;
+  --special: #c084fc;
+  --special-ink: #d8b4fe;
+  --special-soft: #2c323d;
+  --insight: #2dd4bf;
+  --insight-ink: #5eead4;
+  --insight-soft: #153e34;
 }
 
 [data-theme='ocean'] {
@@ -113,6 +203,25 @@
   --scrim: #000000;
   --danger: #fb7185;
   --on-danger: #2a0710;
+  --accent-strong: #53ddf2;
+  --danger-strong: #fc8d9d;
+  --danger-ink: #fc9caa;
+  --danger-soft: #312a3a;
+  --info: #60a5fa;
+  --info-ink: #93c5fd;
+  --info-soft: #18334d;
+  --success: #4ade80;
+  --success-ink: #86efac;
+  --success-soft: #143c39;
+  --warning: #fbbf24;
+  --warning-ink: #fcd34d;
+  --warning-soft: #31372b;
+  --special: #c084fc;
+  --special-ink: #d8b4fe;
+  --special-soft: #272d4d;
+  --insight: #2dd4bf;
+  --insight-ink: #5eead4;
+  --insight-soft: #103a44;
 }
 
 [data-theme='rose'] {
@@ -131,6 +240,25 @@
   --scrim: #2a0f17;
   --danger: #b42318;
   --on-danger: #ffffff;
+  --accent-strong: #a00f32;
+  --danger-strong: #971d14;
+  --danger-ink: #a22016;
+  --danger-soft: #f8ebea;
+  --info: #2563eb;
+  --info-ink: #1d4ed8;
+  --info-soft: #ebf1fd;
+  --success: #15a046;
+  --success-ink: #166534;
+  --success-soft: #eaf6ee;
+  --warning: #cc6a05;
+  --warning-ink: #92400e;
+  --warning-soft: #faf2e9;
+  --special: #9333ea;
+  --special-ink: #7e22ce;
+  --special-soft: #f5edfd;
+  --insight: #0d9488;
+  --insight-ink: #0f766e;
+  --insight-soft: #e9f5f4;
 }
 
 [data-theme='contrast'] {
@@ -149,4 +277,23 @@
   --scrim: #000000;
   --danger: #ff7070;
   --on-danger: #000000;
+  --accent-strong: #ffdd38;
+  --danger-strong: #ff8d8d;
+  --danger-ink: #ffb3b3;
+  --danger-soft: #331616;
+  --info: #7cb6ff;
+  --info-ink: #cfe3ff;
+  --info-soft: #192433;
+  --success: #5ef08f;
+  --success-ink: #c8ffd9;
+  --success-soft: #13301d;
+  --warning: #ffd400;
+  --warning-ink: #ffe34d;
+  --warning-soft: #332a00;
+  --special: #d9a6ff;
+  --special-ink: #f0dcff;
+  --special-soft: #2b2133;
+  --insight: #3ff0d8;
+  --insight-ink: #c4fff5;
+  --insight-soft: #0d302b;
 }

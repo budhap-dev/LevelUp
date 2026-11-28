@@ -44,16 +44,16 @@ describe('app routes', () => {
     expect(within(screen.getByRole('main')).getAllByRole('heading', { level: 2 })).toHaveLength(1);
   });
 
-  it('opens the mobile menu as a modal drawer and closes it with Escape', async () => {
+  it('opens the mobile menu from the More tab as a modal drawer and closes it with Escape', async () => {
     const user = userEvent.setup();
     renderAt('/');
-    const button = await screen.findByRole('button', { name: 'Open menu' });
+    const tabs = await screen.findByRole('navigation', { name: 'Quick' });
+    const button = within(tabs).getByRole('button', { name: 'More' });
     const main = screen.getByRole('main');
     expect(document.getElementById('sidebar')).toHaveAttribute('inert');
 
     await user.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'true');
-    expect(button).toHaveAccessibleName('Close menu');
     expect(main).toHaveAttribute('inert');
     expect(document.getElementById('sidebar')).not.toHaveAttribute('inert');
     expect(document.getElementById('sidebar')).toContainElement(document.activeElement as HTMLElement);

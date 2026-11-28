@@ -1,13 +1,25 @@
-import { Link } from 'react-router';
+import { ButtonLink } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { NotFoundIllustration } from '@/components/ui/illustrations';
 
 export function NotFound() {
   return (
-    <div className="mx-auto max-w-xl px-6 py-16 text-center">
-      <h1 className="text-2xl font-semibold">Page not found</h1>
-      <p className="mt-3 text-muted">That page doesn’t exist.</p>
-      <Link to="/" className="mt-6 inline-block font-medium text-accent-ink hover:underline">
-        Back to the dashboard
-      </Link>
+    <div className="mx-auto max-w-xl py-6 sm:py-10">
+      <EmptyState
+        headingLevel={1}
+        illustration={<NotFoundIllustration />}
+        title="Page not found"
+        action={
+          <>
+            <ButtonLink to="/">Back to the dashboard</ButtonLink>
+            <ButtonLink to="/topics" variant="outline">
+              Browse topics
+            </ButtonLink>
+          </>
+        }
+      >
+        That page doesn’t exist. The link may be old, or the address may have a typo. Search with ⌘K or Ctrl K to find a topic.
+      </EmptyState>
     </div>
   );
 }

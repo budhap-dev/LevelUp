@@ -3,6 +3,9 @@ import type { Flashcard } from '@/lib/content/schema';
 import { useProgress } from '@/lib/progress/react';
 import { buildQueue } from '@/lib/srs/queue';
 import { Prose } from '@/components/Prose';
+import { Button } from '@/components/ui/Button';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { NAV } from '@/app/navItems';
 import { SessionSetup, useLoadedTopics, usePersistedSetup } from '@/features/review/SessionSetup';
 import { RatingBar, SessionHeader, SessionSummary } from '@/features/review/SessionChrome';
 import { useReviewSession, useSessionKeys, type SessionCard } from '@/features/review/useReviewSession';
@@ -19,21 +22,16 @@ function FlipCard({ item, flipped, onFlip }: { item: FlashcardItem; flipped: boo
     if (flipped) backRef.current?.focus({ preventScroll: true });
   }, [flipped]);
 
-  const face = 'flip-face flex min-h-64 flex-col rounded-2xl border bg-surface p-6 sm:min-h-72 sm:p-8';
+  const face = 'flip-face flex min-h-64 flex-col rounded-2xl border-2 bg-surface p-6 shadow-md sm:min-h-72 sm:p-8';
   return (
     <div className="flip mt-6">
       <div className="flip-inner" data-flipped={flipped}>
         <div className={`${face} border-line`} inert={flipped} aria-hidden={flipped}>
-          <p className="text-sm text-muted">{item.topicTitle}</p>
-          <p className="flex flex-1 items-center justify-center py-8 text-center text-2xl font-semibold text-fg sm:text-3xl">{item.card.front}</p>
-          <button
-            type="button"
-            onClick={onFlip}
-            aria-keyshortcuts="Space"
-            className="mx-auto h-10 rounded-xl bg-accent px-5 text-sm font-semibold text-on-accent transition-opacity hover:opacity-90"
-          >
-            Show answer <kbd className="ml-1 hidden font-sans text-xs opacity-75 sm:inline">Space</kbd>
-          </button>
+          <p className="text-sm font-semibold text-info-ink">{item.topicTitle}</p>
+          <p className="flex flex-1 items-center justify-center py-8 text-center font-display text-2xl font-bold text-fg sm:text-3xl">{item.card.front}</p>
+          <Button onClick={onFlip} aria-keyshortcuts="Space" className="mx-auto">
+            Show answer <kbd className="hidden rounded border border-current px-1 font-sans text-xs sm:inline">Space</kbd>
+          </Button>
         </div>
         <div
           ref={backRef}
@@ -102,8 +100,13 @@ export function FlashcardsPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <h1 className="text-3xl font-semibold tracking-tight text-fg">Flashcards</h1>
-      {!session && <p className="mt-2 mb-6 text-muted">Cards come from each topic's cheat sheet and share the same spaced-repetition schedule as Interview mode.</p>}
+      <PageHeader
+        title="Flashcards"
+        icon={NAV.flashcards.icon}
+        hue={NAV.flashcards.hue}
+        className={session ? 'mb-0' : 'mb-6'}
+        description={session ? undefined : "Cards come from each topic's cheat sheet and share the same spaced-repetition schedule as Interview mode."}
+      />
       <div className={session ? 'mt-6' : ''}>
         {session ? (
           <FlashcardSession key={session.key} cards={session.cards} onRestart={start} onSetup={() => setSession(null)} />

@@ -5,6 +5,11 @@ import { NotesApiError, notesApi } from '@/lib/notes/client';
 import { SNIPPET_MARK_END, SNIPPET_MARK_START, type NoteSummary } from '@/lib/notes/types';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { Icon } from '@/components/Icon';
+import { Button } from '@/components/ui/Button';
+import { inputClass } from '@/components/ui/controls';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { NotesIllustration, SearchIllustration } from '@/components/ui/illustrations';
+import { ListSkeleton } from '@/components/ui/Skeleton';
 import { NoteEditor } from './NoteEditor';
 
 type Access = 'checking' | 'locked' | 'unlocked' | { error: string };
@@ -28,17 +33,24 @@ export function NotesPage() {
   useEffect(check, [check]);
 
   if (access === 'checking') {
-    return <p className="py-10 text-center text-sm text-muted" aria-busy="true">Opening notes…</p>;
+    return (
+      <div className="mx-auto max-w-6xl" aria-busy="true">
+        <p className="sr-only">Opening notes…</p>
+        <ListSkeleton rows={3} />
+      </div>
+    );
   }
   if (access === 'locked') return <LockScreen onUnlocked={() => setAccess('unlocked')} />;
   if (access === 'unlocked') return <Workspace onLocked={() => setAccess('locked')} />;
   return (
     <div className="mx-auto max-w-md py-10 text-center">
-      <h1 className="text-2xl font-semibold text-fg">Notes</h1>
-      <p role="alert" className="mt-3 text-fg-soft">{access.error}</p>
-      <button type="button" onClick={check} className="mt-5 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:opacity-90">
+      <h1 className="text-2xl font-extrabold text-fg">Notes</h1>
+      <p role="alert" className="mt-3 rounded-xl bg-danger-soft p-3 text-sm text-danger-ink">
+        {access.error} Check your connection, then try again.
+      </p>
+      <Button onClick={check} className="mt-5" leading={<Icon name="refresh" className="size-4" />}>
         Try again
-      </button>
+      </Button>
     </div>
   );
 }
@@ -62,11 +74,11 @@ function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
   };
 
   return (
-    <div className="mx-auto mt-8 max-w-sm rounded-2xl border border-line bg-surface p-6 sm:mt-16">
+    <div className="mx-auto mt-8 max-w-sm rounded-2xl border border-line bg-surface p-6 shadow-md sm:mt-16">
       <span className="flex size-11 items-center justify-center rounded-xl bg-accent-soft text-accent-ink">
         <Icon name="lock" className="size-5" />
       </span>
-      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-fg">Notes are locked</h1>
+      <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-fg">Notes are locked</h1>
       <p className="mt-1 text-sm text-muted">Enter your passphrase. This browser stays unlocked for 30 days.</p>
       <form onSubmit={(e) => void submit(e)} className="mt-5 space-y-3">
         <label htmlFor="notes-passphrase" className="block text-sm font-medium text-fg">
@@ -82,20 +94,17 @@ function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
           onChange={(e) => setPassword(e.target.value)}
           aria-invalid={!!error}
           aria-describedby={error ? 'notes-passphrase-error' : undefined}
-          className="w-full rounded-lg border border-line bg-canvas px-3 py-2 text-fg focus:border-accent focus:outline-none"
+          className={`${inputClass} ${error ? 'animate-shake border-danger' : ''}`}
         />
         {error && (
-          <p id="notes-passphrase-error" role="alert" className="text-sm font-medium text-accent-ink">
+          <p id="notes-passphrase-error" role="alert" className="flex items-center gap-1.5 text-sm font-medium text-danger-ink">
+            <Icon name="alert" className="size-4 shrink-0" />
             {error}
           </p>
         )}
-        <button
-          type="submit"
-          disabled={busy || !password}
-          className="w-full rounded-lg bg-accent px-4 py-2 text-sm font-medium text-on-accent transition-opacity hover:opacity-90 disabled:opacity-50"
-        >
+        <Button type="submit" loading={busy} disabled={!password} className="w-full">
           {busy ? 'Unlocking…' : 'Unlock'}
-        </button>
+        </Button>
       </form>
     </div>
   );
@@ -108,7 +117,7 @@ function Snippet({ text }: { text: string }) {
     <>
       {parts.map((p, i) =>
         p.startsWith(SNIPPET_MARK_START) ? (
-          <mark key={i} className="rounded-sm bg-accent-soft px-0.5 text-accent-ink">
+          <mark key={i} className="rounded-sm bg-warning-soft px-0.5 text-warning-ink">
             {p.slice(1, -1)}
           </mark>
         ) : (
@@ -237,7 +246,7 @@ function Workspace({ onLocked }: { onLocked: () => void }) {
       {showList && (
         <section aria-labelledby="notes-h" className="w-full shrink-0 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-8rem)] lg:w-80 lg:self-start lg:overflow-y-auto">
           <div className="flex items-center gap-2">
-            <h1 id="notes-h" className="mr-auto text-3xl font-semibold tracking-tight text-fg">
+            <h1 id="notes-h" className="mr-auto text-3xl font-extrabold tracking-tight text-fg">
               Notes
             </h1>
             <button
@@ -245,18 +254,13 @@ function Workspace({ onLocked }: { onLocked: () => void }) {
               onClick={() => void lock()}
               aria-label="Lock LevelUp"
               title="Lock LevelUp on this browser"
-              className="flex size-9 items-center justify-center rounded-lg text-fg-soft transition-colors hover:bg-subtle hover:text-fg"
+              className="flex size-11 items-center justify-center rounded-lg text-fg-soft transition-colors hover:bg-subtle hover:text-fg"
             >
               <Icon name="lock" />
             </button>
-            <button
-              type="button"
-              onClick={() => void createNote()}
-              disabled={creating}
-              className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-sm font-medium text-on-accent transition-opacity hover:opacity-90 disabled:opacity-60"
-            >
-              <Icon name="plus" /> New note
-            </button>
+            <Button onClick={() => void createNote()} loading={creating} leading={<Icon name="plus" />}>
+              New note
+            </Button>
           </div>
 
           <div className="relative mt-4">
@@ -267,12 +271,12 @@ function Workspace({ onLocked }: { onLocked: () => void }) {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search notes"
               aria-label="Search notes"
-              className="w-full rounded-lg border border-line bg-surface py-2 pr-3 pl-9 text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none"
+              className={`${inputClass} pl-9`}
             />
           </div>
 
           {listError && (
-            <p role="alert" className="mt-3 text-sm font-medium text-accent-ink">
+            <p role="alert" className="mt-3 rounded-xl bg-danger-soft p-3 text-sm font-medium text-danger-ink">
               {listError}{' '}
               <button type="button" className="underline underline-offset-2" onClick={() => setReloadKey((k) => k + 1)}>
                 Retry
@@ -287,15 +291,18 @@ function Workspace({ onLocked }: { onLocked: () => void }) {
           {notes === null ? (
             <ul aria-busy="true" aria-label="Loading notes" className="mt-4 space-y-2">
               {[0, 1, 2].map((i) => (
-                <li key={i} className="h-16 animate-pulse rounded-lg bg-subtle" />
+                <li key={i} className="h-16 animate-skeleton rounded-xl bg-subtle" />
               ))}
             </ul>
           ) : notes.length === 0 ? (
-            <div className="mt-6 rounded-xl border border-dashed border-line p-6 text-center">
-              <Icon name="note" className="mx-auto size-7 text-muted" />
-              <p className="mt-2 font-medium text-fg">{query ? 'No notes match' : 'No notes yet'}</p>
-              <p className="mt-1 text-sm text-muted">{query ? 'Try fewer or different words.' : 'Create one, or ask Claude to add one for you.'}</p>
-            </div>
+            <EmptyState
+              className="mt-6"
+              headingLevel={2}
+              illustration={query ? <SearchIllustration /> : <NotesIllustration />}
+              title={query ? 'No notes match' : 'No notes yet'}
+            >
+              {query ? 'Try fewer or different words.' : 'Create one with New note, or ask Claude to add one for you.'}
+            </EmptyState>
           ) : (
             <ul aria-label="Notes" className={`mt-4 space-y-1 transition-opacity ${searching ? 'opacity-60' : ''}`}>
               {notes.map((n) => {
@@ -305,7 +312,9 @@ function Workspace({ onLocked }: { onLocked: () => void }) {
                     <Link
                       to={`?note=${n.id}`}
                       aria-current={active ? 'page' : undefined}
-                      className={`block rounded-lg px-3 py-2.5 transition-colors ${active ? 'bg-accent-soft' : 'hover:bg-subtle'}`}
+                      className={`block rounded-xl border px-3 py-2.5 transition-[background-color,border-color] duration-200 ${
+                        active ? 'border-accent bg-accent-soft' : 'border-transparent hover:border-line hover:bg-surface'
+                      }`}
                     >
                       <span className="flex items-baseline gap-2">
                         <span className={`min-w-0 flex-1 truncate text-sm font-medium ${active ? 'text-accent-ink' : 'text-fg'}`}>{n.title || 'Untitled'}</span>
@@ -345,11 +354,9 @@ function Workspace({ onLocked }: { onLocked: () => void }) {
               onLocked={onLocked}
             />
           ) : (
-            <div className="flex h-full min-h-[50vh] flex-col items-center justify-center rounded-2xl border border-dashed border-line p-10 text-center">
-              <Icon name="note" className="size-8 text-muted" />
-              <p className="mt-3 font-medium text-fg">Select a note, or start a new one</p>
-              <p className="mt-1 text-sm text-muted">Notes are saved as you type and kept in your Neon database.</p>
-            </div>
+            <EmptyState className="min-h-[50vh] justify-center" illustration={<NotesIllustration />} title="Select a note, or start a new one">
+              Notes are saved as you type and kept in your Neon database.
+            </EmptyState>
           )}
         </div>
       )}

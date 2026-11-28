@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
+import { buttonClass } from './ui/Button';
 
 export interface ConfirmOptions {
   title: string;
@@ -69,7 +70,6 @@ function ConfirmDialog({ title, message, confirmLabel = 'Delete', cancelLabel = 
     onClose(ok);
   };
 
-  const button = 'rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2';
   const danger = tone === 'danger';
 
   return createPortal(
@@ -79,7 +79,7 @@ function ConfirmDialog({ title, message, confirmLabel = 'Delete', cancelLabel = 
       aria-modal="true"
       aria-labelledby={`${id}-title`}
       aria-describedby={message ? `${id}-desc` : undefined}
-      className="palette m-auto w-[min(26rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-0 text-fg"
+      className="palette m-auto w-[min(26rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-0 text-fg shadow-lg"
       onCancel={(e) => {
         e.preventDefault(); // Escape: close through finish() so the promise resolves
         finish(false);
@@ -90,12 +90,12 @@ function ConfirmDialog({ title, message, confirmLabel = 'Delete', cancelLabel = 
     >
       <div className="flex gap-4 p-6">
         {danger && (
-          <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-subtle text-danger">
+          <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger">
             <Icon name="trash" className="size-5" />
           </span>
         )}
         <div className="min-w-0">
-          <h2 id={`${id}-title`} className="text-lg font-semibold">
+          <h2 id={`${id}-title`} className="text-lg font-bold">
             {title}
           </h2>
           {message && (
@@ -106,13 +106,13 @@ function ConfirmDialog({ title, message, confirmLabel = 'Delete', cancelLabel = 
         </div>
       </div>
       <div className="flex justify-end gap-3 border-t border-line px-6 py-4">
-        <button ref={cancelRef} type="button" autoFocus onClick={() => finish(false)} className={`${button} border border-line text-fg-soft hover:bg-subtle hover:text-fg`}>
+        <button ref={cancelRef} type="button" autoFocus onClick={() => finish(false)} className={buttonClass({ variant: 'outline' })}>
           {cancelLabel}
         </button>
         <button
           type="button"
           onClick={() => finish(true)}
-          className={`${button} ${danger ? 'bg-danger text-on-danger outline-danger hover:opacity-90' : 'bg-accent text-on-accent outline-accent hover:opacity-90'}`}
+          className={buttonClass({ variant: danger ? 'destructive' : 'primary' })}
         >
           {confirmLabel}
         </button>

@@ -3,7 +3,17 @@ import { getGroup, groups, topics } from '@/lib/content';
 import { LEVELS, type Level } from '@/lib/content/constants';
 import type { TopicMeta } from '@/lib/content/schema';
 import { LevelBadge, StatusBadge } from '@/components/Badge';
-import { STATE_LABEL, TopicStatusIcon } from '@/components/TopicStatusIcon';
+import { Icon } from '@/components/Icon';
+import { groupIcon } from '@/components/groupIcons';
+import { STATE_HUE, STATE_LABEL, StatusGlyph, StatusLabel } from '@/components/TopicStatusIcon';
+import { Button } from '@/components/ui/Button';
+import { cardClass, staggerIndex } from '@/components/ui/Card';
+import { labelClass, segmentClass, segmentGroupClass, Select, Switch } from '@/components/ui/controls';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { HUE } from '@/components/ui/hues';
+import { IconTile } from '@/components/ui/IconTile';
+import { SearchIllustration } from '@/components/ui/illustrations';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { useProgress } from '@/lib/progress/react';
 import { TOPIC_STATES, type ProgressData, type TopicState } from '@/lib/progress/types';
 
@@ -47,8 +57,43 @@ const matches = (t: TopicMeta, f: Filters, progress: ProgressData['topics']) =>
   (!f.tag || t.tags.includes(f.tag)) &&
   (!f.contentOnly || t.status !== 'stub');
 
-const selectClass =
-  'h-10 rounded-lg border border-line bg-surface px-3 text-sm text-fg transition-colors hover:border-accent focus-visible:border-accent';
+/** One topic as a card: status, title, level and size. Reflows from 1 to 3 columns. */
+function TopicCard({ t, state }: { t: TopicMeta; state: TopicState }) {
+  const hue = HUE[STATE_HUE[state]];
+  return (
+    <Link to={`/topics/${t.id}`} className={cardClass(true, 'group flex h-full flex-col p-4 sm:p-5')}>
+      <span className="flex items-start gap-3">
+        <span className={`flex-1 font-display text-base font-bold ${t.status === 'stub' ? 'text-muted' : 'text-fg'}`}>
+          {t.title}
+          <StatusLabel state={state} />
+        </span>
+        <Icon name="arrowRight" className="mt-1 size-4 shrink-0 text-muted transition-transform duration-200 group-hover:translate-x-1 group-hover:text-accent-ink" />
+      </span>
+      <span className="mt-3 flex flex-wrap items-center gap-1.5">
+        <LevelBadge level={t.level} />
+        <StatusBadge status={t.status} />
+        {state !== 'not-started' && (
+          <span aria-hidden="true" className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${hue.soft} ${hue.ink}`}>
+            <StatusGlyph state={state} className="size-3.5" />
+            {STATE_LABEL[state]}
+          </span>
+        )}
+      </span>
+      <span className="mt-auto flex items-center gap-4 pt-4 text-xs font-medium text-muted">
+        <span className="inline-flex items-center gap-1.5">
+          <Icon name="clock" className="size-3.5" />
+          {t.estimatedMinutes} min
+        </span>
+        {t.questionCount > 0 && (
+          <span className="inline-flex items-center gap-1.5">
+            <Icon name="chat" className="size-3.5" />
+            {t.questionCount} questions
+          </span>
+        )}
+      </span>
+    </Link>
+  );
+}
 
 export function CataloguePage() {
   const [params, setParams] = useSearchParams();
@@ -64,122 +109,113 @@ export function CataloguePage() {
     }
     setParams(next, { replace: true, preventScrollReset: true });
   };
+  const clear = () => setParams({}, { replace: true, preventScrollReset: true });
 
   const shown = topics.filter((t) => matches(t, filters, progress));
   const byGroup = groups.map((g) => ({ group: g, items: shown.filter((t) => t.group === g.id) })).filter((g) => g.items.length);
-  const heading = filters.group ? getGroup(filters.group)!.title : 'All topics';
+  const group = filters.group ? getGroup(filters.group)! : null;
 
   return (
-    <div className="mx-auto max-w-5xl">
-      <h1 className="text-3xl font-semibold tracking-tight text-fg">{heading}</h1>
+    <div className="mx-auto max-w-6xl">
+      <PageHeader
+        title={group ? group.title : 'All topics'}
+        description={group ? group.description : 'Every topic in the knowledge base. Filter by level, group, tag or your own progress.'}
+        icon={group ? groupIcon(group.id) : 'book'}
+        hue="info"
+        crumbs={group ? [{ label: 'All topics', to: '/topics' }, { label: group.title }] : undefined}
+      />
 
-      <div role="group" aria-label="Filters" className="mt-6 flex flex-wrap items-end gap-x-4 gap-y-3">
-        <fieldset>
-          <legend className="mb-1.5 text-xs font-semibold tracking-wide text-muted uppercase">Level</legend>
-          <div className="flex rounded-lg border border-line bg-surface p-0.5">
-            {[null, ...LEVELS].map((level) => (
-              <label
-                key={level ?? 'all'}
-                className="cursor-pointer rounded-md px-3 py-1.5 text-sm text-fg-soft transition-colors duration-200 hover:text-fg has-checked:bg-accent has-checked:text-on-accent has-focus-visible:outline-2 has-focus-visible:outline-accent"
-              >
-                <input type="radio" name="level" className="sr-only" checked={filters.level === level} onChange={() => update({ level })} />
-                {level ?? 'All'}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+      <div role="group" aria-label="Filters" className="rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[auto_repeat(3,minmax(0,1fr))] lg:items-end">
+          <fieldset className="sm:col-span-2 lg:col-span-1">
+            <legend className={labelClass}>Level</legend>
+            <div className={segmentGroupClass}>
+              {[null, ...LEVELS].map((level) => (
+                <label key={level ?? 'all'} className={segmentClass}>
+                  <input type="radio" name="level" className="sr-only" checked={filters.level === level} onChange={() => update({ level })} />
+                  {level ?? 'All'}
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
-        <label className="flex flex-col">
-          <span className="mb-1.5 text-xs font-semibold tracking-wide text-muted uppercase">Group</span>
-          <select value={filters.group ?? ''} onChange={(e) => update({ group: e.target.value || null })} className={selectClass}>
+          <Select label="Group" value={filters.group ?? ''} onChange={(e) => update({ group: e.target.value || null })}>
             <option value="">All groups</option>
             {groups.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.title}
               </option>
             ))}
-          </select>
-        </label>
+          </Select>
 
-        <label className="flex flex-col">
-          <span className="mb-1.5 text-xs font-semibold tracking-wide text-muted uppercase">Tag</span>
-          <select value={filters.tag ?? ''} onChange={(e) => update({ tag: e.target.value || null })} className={`${selectClass} max-w-[14rem]`}>
+          <Select label="Tag" value={filters.tag ?? ''} onChange={(e) => update({ tag: e.target.value || null })}>
             <option value="">All tags</option>
             {ALL_TAGS.map(({ tag, count }) => (
               <option key={tag} value={tag}>
                 #{tag} ({count})
               </option>
             ))}
-          </select>
-        </label>
+          </Select>
 
-        <label className="flex flex-col">
-          <span className="mb-1.5 text-xs font-semibold tracking-wide text-muted uppercase">Your status</span>
-          <select value={filters.state ?? ''} onChange={(e) => update({ status: e.target.value || null })} className={selectClass}>
+          <Select label="Your status" value={filters.state ?? ''} onChange={(e) => update({ status: e.target.value || null })}>
             <option value="">Any status</option>
             {TOPIC_STATES.map((s) => (
               <option key={s} value={s}>
                 {STATE_LABEL[s]}
               </option>
             ))}
-          </select>
-        </label>
+          </Select>
+        </div>
 
-        <label className="flex h-10 cursor-pointer items-center gap-2.5 text-sm text-fg-soft">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={filters.contentOnly}
-            onChange={(e) => update({ content: e.target.checked ? '1' : null })}
-            className="peer sr-only"
-          />
-          <span
-            aria-hidden="true"
-            className="relative h-6 w-10 rounded-full border border-line bg-subtle transition-colors duration-200 peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent after:absolute after:top-0.5 after:left-0.5 after:size-4.5 after:rounded-full after:bg-surface after:transition-transform after:duration-300 after:ease-(--ease-out-expo) peer-checked:after:translate-x-4"
-          />
-          With content only
-        </label>
-
-        {active && (
-          <button
-            type="button"
-            onClick={() => setParams({}, { replace: true, preventScrollReset: true })}
-            className="h-10 rounded-lg px-3 text-sm font-medium text-accent-ink transition-colors hover:bg-accent-soft"
-          >
-            Clear filters
-          </button>
-        )}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+          <Switch checked={filters.contentOnly} onChange={(on) => update({ content: on ? '1' : null })}>
+            With content only
+          </Switch>
+          <div className="flex items-center gap-3">
+            <p className="text-sm text-muted" role="status" aria-live="polite">
+              <span className="font-semibold text-fg">{shown.length}</span> of {topics.length} topics
+              {filters.tag && (
+                <>
+                  {' '}tagged <span className="font-semibold text-fg">#{filters.tag}</span>
+                </>
+              )}
+            </p>
+            {active && (
+              <Button variant="ghost" size="sm" onClick={clear} leading={<Icon name="x" className="size-4" />}>
+                Clear filters
+              </Button>
+            )}
+          </div>
+        </div>
       </div>
 
-      <p className="mt-4 text-sm text-muted" role="status" aria-live="polite">
-        {shown.length} of {topics.length} topics
-        {filters.tag && (
-          <>
-            {' '}tagged <span className="font-medium text-fg">#{filters.tag}</span>
-          </>
-        )}
-      </p>
-
       {byGroup.length === 0 ? (
-        <div className="mt-8 rounded-xl border border-dashed border-line p-10 text-center text-muted">No topics match these filters.</div>
+        <EmptyState
+          className="mt-8"
+          illustration={<SearchIllustration />}
+          title="No topics match these filters."
+          action={
+            <Button variant="secondary" onClick={clear}>
+              Clear all filters
+            </Button>
+          }
+        >
+          Try a different level or tag, or clear the filters to see all {topics.length} topics.
+        </EmptyState>
       ) : (
-        byGroup.map(({ group, items }) => (
-          <section key={group.id} aria-labelledby={`g-${group.id}`} className="mt-8 animate-page-in">
-            <h2 id={`g-${group.id}`} className="text-lg font-semibold text-fg">
-              {group.title}
+        byGroup.map(({ group: g, items }) => (
+          <section key={g.id} aria-labelledby={`g-${g.id}`} className="mt-10 animate-page-in">
+            <h2 id={`g-${g.id}`} className="flex items-center gap-3 text-xl font-bold text-fg">
+              <IconTile name={groupIcon(g.id)} hue="info" size="sm" />
+              {g.title}
+              <span aria-hidden="true" className="rounded-full bg-subtle px-2 py-0.5 text-xs font-semibold text-muted tabular-nums">
+                {items.length}
+              </span>
             </h2>
-            <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-              {items.map((t) => (
-                <li key={t.id}>
-                  <Link to={`/topics/${t.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 transition-colors hover:bg-subtle">
-                    <TopicStatusIcon state={progress[t.id]?.state} />
-                    <span className={`font-medium ${t.status === 'stub' ? 'text-muted' : 'text-fg'}`}>{t.title}</span>
-                    <LevelBadge level={t.level} />
-                    <StatusBadge status={t.status} />
-                    <span className="ml-auto text-xs text-muted">
-                      {t.estimatedMinutes} min{t.questionCount ? ` · ${t.questionCount} questions` : ''}
-                    </span>
-                  </Link>
+            <ul className="stagger mt-4 grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+              {items.map((t, i) => (
+                <li key={t.id} style={staggerIndex(i)}>
+                  <TopicCard t={t} state={stateOf(t, progress)} />
                 </li>
               ))}
             </ul>

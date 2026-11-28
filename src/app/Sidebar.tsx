@@ -6,41 +6,30 @@ import { useProgress } from '@/lib/progress/react';
 import { STATE_LABEL, StatusGlyph, StatusLabel } from '@/components/TopicStatusIcon';
 import { Icon, type IconName } from '@/components/Icon';
 import { groupIcon } from '@/components/groupIcons';
+import { HUE, type Hue } from '@/components/ui/hues';
 import { useDueCounts } from '@/lib/srs/useDueCounts';
+import { NAV, type NavItem } from './navItems';
 import { VersionFooter } from './VersionFooter';
 
-type NavItem = { to: string; label: string; icon: IconName; end?: boolean };
+const OVERVIEW: NavItem[] = [NAV.dashboard, NAV.topics, NAV.paths, NAV.summary];
+const LIBRARY: NavItem[] = [NAV.glossary, NAV.bookmarks];
 
-const OVERVIEW: NavItem[] = [
-  { to: '/', label: 'Dashboard', icon: 'dashboard', end: true },
-  { to: '/topics', label: 'All topics', icon: 'book', end: true },
-  { to: '/paths', label: 'Learning paths', icon: 'route' },
-  { to: '/summary', label: 'Content summary', icon: 'summary' },
-];
-const PRACTICE: NavItem[] = [
-  { to: '/interview', label: 'Interview mode', icon: 'chat' },
-  { to: '/flashcards', label: 'Flashcards', icon: 'layers' },
-];
-const LIBRARY: NavItem[] = [
-  { to: '/glossary', label: 'Glossary', icon: 'glossary' },
-  { to: '/bookmarks', label: 'Bookmarks', icon: 'bookmark' },
-];
-
-/** Row look shared by links and group toggles: soft fill on hover, accent fill when active, slight press. */
+/** Row look shared by links and group toggles: soft fill on hover, accent fill when active, slight press. 40 px tall. */
 const rowClass = (active: boolean) =>
-  `group/link relative flex w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left text-sm transition-[background-color,color,scale] duration-200 ease-(--ease-out-expo) active:scale-[0.98] ${
-    active ? 'bg-accent-soft font-medium text-accent-ink' : 'text-fg-soft hover:bg-subtle hover:text-fg'
+  `group/link relative flex min-h-10 w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left text-sm transition-[background-color,color,scale] duration-200 ease-(--ease-out-soft) active:scale-[0.98] ${
+    active ? 'bg-accent-soft font-semibold text-accent-ink' : 'font-medium text-fg-soft hover:bg-subtle hover:text-fg'
   }`;
 
-/** Leading icon: nudges on hover, takes the accent colour when its row is active. */
-function RowIcon({ name, active }: { name: IconName; active: boolean }) {
+/** Leading icon on a small tint of its section's colour; it nudges on hover. */
+function RowIcon({ name, hue = 'neutral', active }: { name: IconName; hue?: Hue; active: boolean }) {
+  const h = HUE[active && hue === 'neutral' ? 'accent' : hue];
   return (
     <span
-      className={`flex size-5 shrink-0 items-center justify-center transition-[color,translate,scale] duration-300 ease-(--ease-out-expo) group-hover/link:scale-110 ${
-        active ? 'text-accent-ink' : 'text-muted group-hover/link:text-fg-soft'
+      className={`flex size-7 shrink-0 items-center justify-center rounded-lg transition-[scale] duration-200 ease-(--ease-out-soft) group-hover/link:scale-110 ${h.soft} ${h.icon} ${
+        active ? 'ring-1 ring-current' : ''
       }`}
     >
-      <Icon name={name} className="size-4.5" />
+      <Icon name={name} className="size-4" />
     </span>
   );
 }
@@ -81,17 +70,17 @@ function NavRow({ item, anim: s, badge, trailing }: { item: NavItem; anim: Anim;
         {({ isActive }) => (
           <>
             <ActiveBar active={isActive} />
-            <RowIcon name={item.icon} active={isActive} />
+            <RowIcon name={item.icon} hue={item.hue} active={isActive} />
             <span className="flex-1 truncate">{item.label}</span>
             {!!badge && (
               <>
                 {/* Real spaces so assistive tech reads "Interview mode, 3 due", not "Interview mode3due". */}{' '}
-                <span key={badge} className="animate-pop-in rounded-full bg-accent px-1.5 py-px text-xs font-semibold text-on-accent tabular-nums">
+                <span key={badge} className="animate-pop rounded-full bg-warning-soft px-2 py-px text-xs font-bold text-warning-ink tabular-nums">
                   {badge} <span className="sr-only">due</span>
                 </span>
               </>
             )}
-            {trailing && <span aria-hidden="true" className="w-6 shrink-0" />}
+            {trailing && <span aria-hidden="true" className="w-8 shrink-0" />}
           </>
         )}
       </NavLink>
@@ -111,7 +100,7 @@ function GroupSection({ group, open, onToggle }: { group: Group; open: boolean; 
   return (
     <>
       <button type="button" aria-expanded={open} aria-controls={panelId} onClick={onToggle} className={rowClass(false)}>
-        <RowIcon name={groupIcon(group.id)} active={containsActive} />
+        <RowIcon name={groupIcon(group.id)} hue={containsActive ? 'accent' : 'neutral'} active={false} />
         <span className={`flex-1 truncate ${containsActive ? 'font-medium text-fg' : ''}`}>{group.title}</span>
         <span aria-hidden="true" className="text-xs text-muted tabular-nums">
           {learned > 0 ? `${learned}/${topics.length}` : topics.length}
@@ -131,7 +120,7 @@ function GroupSection({ group, open, onToggle }: { group: Group; open: boolean; 
       >
         <div className="overflow-hidden">
           {/* The guide line sits under the group icon; topics hang off it. */}
-          <ul data-open={open} className="nav-tree mt-0.5 mb-1.5 ml-[calc(1.25rem-0.5px)] space-y-px border-l border-line">
+          <ul data-open={open} className="nav-tree mt-0.5 mb-1.5 ml-[calc(1.375rem-0.5px)] space-y-px border-l border-line">
             {topics.map((t, i) => {
               const state = progress[t.id]?.state;
               return (
@@ -139,8 +128,8 @@ function GroupSection({ group, open, onToggle }: { group: Group; open: boolean; 
                   <NavLink
                     to={`/topics/${t.id}`}
                     className={({ isActive }) =>
-                      `group/link relative flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[0.8125rem] transition-colors duration-200 ${
-                        isActive ? 'bg-accent-soft font-medium text-accent-ink' : 'text-fg-soft hover:bg-subtle hover:text-fg'
+                      `group/link relative flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[0.8125rem] transition-colors duration-200 ${
+                        isActive ? 'bg-accent-soft font-semibold text-accent-ink' : 'text-fg-soft hover:bg-subtle hover:text-fg'
                       }`
                     }
                   >
@@ -201,7 +190,7 @@ export function Sidebar({ animateKey }: { animateKey: number }) {
       to="/notes?new=1"
       aria-label="New note"
       title="New note"
-      className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted transition-[color,background-color,rotate] duration-300 ease-(--ease-out-expo) hover:rotate-90 hover:bg-surface hover:text-fg"
+      className="absolute top-1/2 right-1 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition-[color,background-color,rotate] duration-300 ease-(--ease-out-expo) before:absolute before:-inset-1.5 before:content-[''] hover:rotate-90 hover:bg-surface hover:text-fg"
     >
       <Icon name="plus" className="size-4" />
     </Link>
@@ -220,8 +209,8 @@ export function Sidebar({ animateKey }: { animateKey: number }) {
         <section>
           <SectionHeading anim={stagger()}>Practice</SectionHeading>
           <ul className="space-y-0.5">
-            <NavRow item={PRACTICE[0]!} anim={stagger()} badge={due.questions} />
-            <NavRow item={PRACTICE[1]!} anim={stagger()} badge={due.flashcards} />
+            <NavRow item={NAV.interview} anim={stagger()} badge={due.questions} />
+            <NavRow item={NAV.flashcards} anim={stagger()} badge={due.flashcards} />
           </ul>
         </section>
 
@@ -232,7 +221,7 @@ export function Sidebar({ animateKey }: { animateKey: number }) {
               <NavRow key={item.to} item={item} anim={stagger()} />
             ))}
             {/* Notes titles live on the Notes page, not here. */}
-            <NavRow item={{ to: '/notes', label: 'Notes', icon: 'note' }} anim={stagger()} trailing={newNote} />
+            <NavRow item={NAV.notes} anim={stagger()} trailing={newNote} />
           </ul>
         </section>
 
@@ -247,7 +236,7 @@ export function Sidebar({ animateKey }: { animateKey: number }) {
                 title="Collapse all"
                 tabIndex={openGroups.size ? 0 : -1}
                 aria-hidden={!openGroups.size}
-                className={`flex size-6 items-center justify-center rounded-md text-muted transition-[opacity,color,background-color] duration-200 hover:bg-subtle hover:text-fg ${
+                className={`flex size-8 items-center justify-center rounded-lg text-muted transition-[opacity,color,background-color] duration-200 hover:bg-subtle hover:text-fg ${
                   openGroups.size ? 'opacity-100' : 'pointer-events-none opacity-0'
                 }`}
               >
@@ -273,7 +262,7 @@ export function Sidebar({ animateKey }: { animateKey: number }) {
       {/* Settings and the version stay in reach at the bottom while the menu scrolls. */}
       <footer className="sticky bottom-0 border-t border-line bg-surface px-3 pt-2 pb-2.5">
         <ul>
-          <NavRow item={{ to: '/settings', label: 'Settings', icon: 'settings' }} anim={stagger()} />
+          <NavRow item={NAV.settings} anim={stagger()} />
         </ul>
         <VersionFooter />
       </footer>

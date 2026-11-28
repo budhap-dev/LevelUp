@@ -1,58 +1,10 @@
 @import 'tailwindcss';
 @import './styles/themes.css';
+@import './styles/tokens.css';
 @plugin '@tailwindcss/typography';
 
 /* `dark:` follows the active theme's mode (the html element gets .dark for dark themes). */
 @custom-variant dark (&:where(.dark, .dark *));
-
-/* Theme tokens as Tailwind colours: bg-canvas, text-muted, border-line, bg-accent, ... */
-@theme inline {
-  --color-canvas: var(--canvas);
-  --color-surface: var(--surface);
-  --color-subtle: var(--subtle);
-  --color-line: var(--line);
-  --color-fg: var(--fg);
-  --color-fg-soft: var(--fg-soft);
-  --color-muted: var(--muted);
-  --color-accent: var(--accent);
-  --color-on-accent: var(--on-accent);
-  --color-accent-soft: var(--accent-soft);
-  --color-accent-ink: var(--accent-ink);
-  --color-code: var(--code);
-  --color-scrim: var(--scrim);
-  --color-danger: var(--danger);
-  --color-on-danger: var(--on-danger);
-}
-
-@theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  /* Motion */
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --animate-page-in: page-in 320ms var(--ease-out-expo) both;
-  --animate-pop-in: pop-in 180ms var(--ease-out-expo) both;
-  --animate-slide-in: slide-in 360ms var(--ease-out-expo) both;
-  --animate-progress: progress 1.2s ease-in-out infinite;
-
-  @keyframes page-in {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: none; }
-  }
-  @keyframes pop-in {
-    from { opacity: 0; transform: translateY(-4px) scale(0.97); }
-    to { opacity: 1; transform: none; }
-  }
-  @keyframes slide-in {
-    from { opacity: 0; transform: translateX(-12px); }
-    to { opacity: 1; transform: none; }
-  }
-  @keyframes progress {
-    0% { transform: translateX(-100%) scaleX(0.4); }
-    50% { transform: translateX(30%) scaleX(0.6); }
-    100% { transform: translateX(100%) scaleX(0.4); }
-  }
-}
 
 :root {
   color-scheme: light;
@@ -66,6 +18,7 @@
 body {
   background-color: var(--canvas);
   color: var(--fg);
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -78,9 +31,48 @@ body {
 /* In the base layer so utilities (e.g. focus-visible:outline-none) can override it. */
 @layer base {
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 3px solid var(--accent);
     outline-offset: 2px;
   }
+  /* Headings use the display face; Tailwind's font-sans on an element still overrides it. */
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+}
+
+/* ---------- Staggered entrance: children rise in one after another (set --i per child) ---------- */
+.stagger > * {
+  animation: var(--animate-card-in);
+  animation-delay: calc(min(var(--i, 0), 12) * 45ms);
+}
+
+/* ---------- Success tick: the check draws itself ---------- */
+.check-draw path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: check-draw 400ms var(--ease-out-soft) 150ms forwards;
+}
+@keyframes check-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+/* ---------- Confetti burst (src/components/ui/confetti.ts): solid pieces, transform + opacity only ---------- */
+.confetti-piece {
+  position: fixed;
+  z-index: 60;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  pointer-events: none;
+  animation: confetti 900ms var(--ease-out-soft) forwards;
+}
+@keyframes confetti {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); }
 }
 
 /* ---------- Prose: typography plugin coloured from theme tokens ---------- */
