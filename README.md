@@ -161,18 +161,15 @@ LevelUp is an installable Progressive Web App. Use the browser's **Install** but
 
 - **What's available offline:** the service worker (Workbox, via [`vite-plugin-pwa`](https://vite-pwa-org.netlify.app/)) precaches the app shell, every page and every topic, about 1.4 MB. Progress, notes and reviews are already stored on the device, so Interview mode and Flashcards work offline too.
 - **Diagrams:** Mermaid and its diagram chunks (about 6 MB) are *not* precached. They are cached the first time a diagram renders. A diagram you haven't seen before shows its source while you're offline and renders when the connection returns. [`scripts/pwa/precache-scope.ts`](scripts/pwa/precache-scope.ts) makes this split by walking the chunk graph from the entry and stopping at Mermaid.
-- **Updates:** when a new version is deployed, a toast offers **Reload**. Choosing **Later** keeps the current version until the next visit. Open tabs check for updates hourly and whenever the tab regains focus. The sidebar footer shows the running version — the build date (e.g. `v2026.11.24`) plus the commit — and keeps a **Reload** button while an update is waiting. Deploy with `npm run deploy`, which passes the commit to Vercel's build. While the browser is offline, an **Offline** badge appears in the header.
+- **Updates:** when a new version is deployed, a toast offers **Reload**. Choosing **Later** keeps the current version until the next visit. Open tabs check for updates hourly and whenever the tab regains focus. The sidebar footer shows the running version — the build date (e.g. `v2026.11.24`) plus the commit — and keeps a **Reload** button while an update is waiting. Merging to `main` deploys a new version. While the browser is offline, an **Offline** badge appears in the header.
 - **Icons:** [`public/`](public/) holds `pwa-192x192.png`, `pwa-512x512.png`, `maskable-512x512.png` and `apple-touch-icon.png`, rendered from the favicon's geometry. If you change the logo, regenerate them.
 - **Trying it locally:** the service worker is only built in production, so run `npm run build && npm run preview`.
 
 ## Deployment
 
-[`.github/workflows/ci-deploy.yml`](.github/workflows/ci-deploy.yml) runs `npm ci`, `npm test` and `npm run build` on every push to `main` and every PR, then uploads `dist/` to Azure Static Web Apps. Each PR gets its own preview URL, which is removed when the PR closes.
+The app is hosted on Vercel at https://upskillspace.vercel.app, and the Vercel project is connected to this GitHub repository.
 
-One-time setup:
-
-1. In the Azure portal, create a **Static Web App** (Free plan). For **Deployment source** choose **Other**, so Azure doesn't add its own workflow.
-2. Copy its **deployment token** (Overview → Manage deployment token).
-3. In GitHub, go to Settings → Secrets and variables → Actions and add it as `AZURE_STATIC_WEB_APPS_API_TOKEN`.
-
-Until that secret exists, the workflow still runs the tests and build and skips the deploy steps. [`public/staticwebapp.config.json`](public/staticwebapp.config.json) sends deep links (such as `/topics/caching`) to `index.html`, caches hashed assets for a year and never caches `index.html`, `sw.js` or the web manifest, so updates are picked up straight away.
+- **Production:** every merge to `main` deploys automatically. [`vercel.json`](vercel.json) sets the build, routes `/api/*` to the serverless router, sends deep links (such as `/topics/caching`) to `index.html`, caches hashed assets for a year and never caches `index.html`, `sw.js` or the web manifest, so updates are picked up straight away.
+- **Previews:** every PR gets its own preview deployment, and Vercel posts its URL on the PR. Previews use the same environment variables as production, including the notes database.
+- **CI:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `npm ci`, `npm test` and `npm run build` on every PR and every push to `main`. Its `build` job is a required check, so a PR can't merge while it fails.
+- **Manual deploy:** `npm run deploy` deploys the working tree straight to production from the Vercel CLI, passing the commit so the footer shows it. It's only needed when bypassing Git.
