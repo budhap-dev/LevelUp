@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { versionLabel } from '@/lib/version';
+import { buttonClass } from '@/components/ui/Button';
 
 const UPDATE_CHECK_MS = 60 * 60 * 1000; // People leave a study tab open for days; look for new versions hourly…
 const FOCUS_CHECK_MS = 60 * 1000; // …and whenever the tab comes back into view, at most once a minute.
@@ -115,7 +116,7 @@ export function PwaToasts() {
   return (
     <div
       role="status"
-      className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-md animate-slide-in items-center gap-3 rounded-xl border border-line bg-surface p-4 shadow-lg sm:right-6 sm:left-auto sm:mx-0"
+      className="fixed inset-x-4 bottom-[calc(var(--tabbar-h)+1rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md animate-toast-in items-center gap-3 rounded-2xl border border-line bg-surface p-4 shadow-lg sm:right-6 sm:left-auto sm:mx-0"
     >
       <div className="min-w-0 flex-1 text-sm">
         <p className="text-fg">{showUpdate ? 'A new version of LevelUp is available.' : 'LevelUp is ready to use offline.'}</p>
@@ -125,7 +126,7 @@ export function PwaToasts() {
         <button
           type="button"
           onClick={reload}
-          className="inline-flex h-9 shrink-0 items-center rounded-lg bg-accent px-3 text-sm font-medium text-on-accent transition-opacity hover:opacity-90"
+          className={buttonClass({ size: 'sm' })}
         >
           Reload
         </button>
@@ -133,7 +134,7 @@ export function PwaToasts() {
       <button
         type="button"
         onClick={() => (showUpdate ? setLaterClicked(true) : dismissOfflineReady())}
-        className="inline-flex h-9 shrink-0 items-center rounded-lg px-3 text-sm font-medium text-fg-soft transition-colors hover:bg-subtle"
+        className={buttonClass({ variant: 'ghost', size: 'sm' })}
       >
         {showUpdate ? 'Later' : 'Dismiss'}
       </button>

@@ -3,6 +3,13 @@ import { useProgress, useProgressController, useSaveStatus } from '@/lib/progres
 import { ProgressFormatError } from '@/lib/progress/normalise';
 import type { ProgressData } from '@/lib/progress/types';
 import { lockApp } from '@/lib/app-lock';
+import { Icon, type IconName } from '@/components/Icon';
+import { buttonClass } from '@/components/ui/Button';
+import { HUE, type Hue } from '@/components/ui/hues';
+import { IconTile } from '@/components/ui/IconTile';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { useToast } from '@/components/ui/Toast';
+import { NAV } from '@/app/navItems';
 
 function counts(d: ProgressData) {
   const topics = Object.values(d.topics);
@@ -16,25 +23,29 @@ function counts(d: ProgressData) {
   };
 }
 
-function Card({ title, description, children, tone }: { title: string; description?: string; children: ReactNode; tone?: 'danger' }) {
+function Card({ title, description, children, icon, hue = 'accent' }: { title: string; description?: string; children: ReactNode; icon: IconName; hue?: Hue }) {
   const id = useId(); // titles contain spaces, which would break aria-labelledby
   return (
     <section
       aria-labelledby={id}
-      className={`rounded-xl border bg-surface p-5 sm:p-6 ${tone === 'danger' ? 'border-danger' : 'border-line'}`}
+      className={`rounded-2xl border bg-surface p-5 shadow-sm sm:p-6 ${hue === 'danger' ? 'border-danger' : 'border-line'}`}
     >
-      <h2 id={id} className="text-lg font-semibold text-fg">
-        {title}
-      </h2>
-      {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+      <div className="flex items-start gap-4">
+        <IconTile name={icon} hue={hue} />
+        <div className="min-w-0">
+          <h2 id={id} className="text-lg font-bold text-fg">
+            {title}
+          </h2>
+          {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+        </div>
+      </div>
       <div className="mt-5">{children}</div>
     </section>
   );
 }
 
-const button = 'inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors disabled:opacity-50';
-const primary = `${button} bg-accent text-on-accent hover:opacity-90`;
-const secondary = `${button} border border-line bg-surface text-fg hover:border-accent`;
+const primary = buttonClass();
+const secondary = buttonClass({ variant: 'outline' });
 
 function download(filename: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -57,6 +68,7 @@ export function SettingsPage() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const resetRef = useRef<HTMLDialogElement>(null);
+  const toast = useToast();
 
   const onFile = async (file: File | undefined) => {
     setError('');
@@ -77,7 +89,9 @@ export function SettingsPage() {
   const applyImport = () => {
     if (!preview) return;
     progress.applyImport(preview.data, mode);
-    setMessage(mode === 'merge' ? `Merged progress from ${preview.name}.` : `Replaced your progress with ${preview.name}.`);
+    const done = mode === 'merge' ? `Merged progress from ${preview.name}.` : `Replaced your progress with ${preview.name}.`;
+    setMessage(done);
+    toast('success', mode === 'merge' ? 'Progress merged' : 'Progress replaced', { silent: true });
     setPreview(null);
   };
 
@@ -85,30 +99,36 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-3xl font-semibold tracking-tight text-fg">Settings</h1>
-        <p className="mt-2 text-muted">Your progress, bookmarks and notes are stored in this browser only. Export them to back up or move to another device.</p>
-      </div>
+      <PageHeader
+        title="Settings"
+        icon={NAV.settings.icon}
+        hue="accent"
+        className="mb-2"
+        description="Your progress, bookmarks and notes are stored in this browser only. Export them to back up or move to another device."
+      />
 
-      <Card title="Your data">
+      <Card title="Your data" icon="summary" hue="insight">
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {(
             [
-              ['Topics learned', c.learned],
-              ['Needs revision', c.revising],
-              ['Topics started', c.tracked],
-              ['Bookmarks', c.bookmarks],
-              ['Notes', c.notes],
-              ['Review cards', c.reviews],
+              ['Topics learned', c.learned, 'success', 'check'],
+              ['Needs revision', c.revising, 'warning', 'refresh'],
+              ['Topics started', c.tracked, 'info', 'book'],
+              ['Bookmarks', c.bookmarks, 'special', 'bookmark'],
+              ['Notes', c.notes, 'accent', 'note'],
+              ['Review cards', c.reviews, 'insight', 'layers'],
             ] as const
-          ).map(([label, value]) => (
-            <div key={label} className="rounded-lg bg-subtle p-3">
-              <dt className="text-xs text-muted">{label}</dt>
-              <dd className="mt-1 text-2xl font-semibold text-fg tabular-nums">{value}</dd>
+          ).map(([label, value, hue, icon]) => (
+            <div key={label} className={`rounded-xl p-3.5 ${HUE[hue].soft}`}>
+              <dt className={`flex items-center gap-1.5 text-xs font-semibold ${HUE[hue].ink}`}>
+                <Icon name={icon} className="size-3.5" />
+                {label}
+              </dt>
+              <dd className="mt-1 font-display text-2xl font-extrabold text-fg tabular-nums">{value}</dd>
             </div>
           ))}
         </dl>
-        <p className={`mt-4 text-sm ${status.state === 'error' ? 'text-red-700 dark:text-red-300' : 'text-muted'}`} role={status.state === 'error' ? 'alert' : 'status'}>
+        <p className={`mt-4 text-sm ${status.state === 'error' ? 'font-medium text-danger-ink' : 'text-muted'}`} role={status.state === 'error' ? 'alert' : 'status'}>
           {status.state === 'error'
             ? `Couldn't save to this browser (${status.error}). Storage may be full or blocked. Export a backup now.`
             : status.state === 'pending'
@@ -119,15 +139,25 @@ export function SettingsPage() {
         </p>
       </Card>
 
-      <Card title="Backup & restore" description="Export downloads a JSON file. Import lets you preview the file, then merge it with or replace your current progress.">
+      <Card
+        title="Backup & restore"
+        icon="download"
+        hue="info"
+        description="Export downloads a JSON file. Import lets you preview the file, then merge it with or replace your current progress."
+      >
         <div className="flex flex-wrap gap-3">
-          <button type="button" className={primary} onClick={() => download(`levelup-progress-${new Date().toISOString().slice(0, 10)}.json`, progress.exportJson())}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" />
-            </svg>
+          <button
+            type="button"
+            className={primary}
+            onClick={() => {
+              download(`levelup-progress-${new Date().toISOString().slice(0, 10)}.json`, progress.exportJson());
+              toast('success', 'Progress exported', { description: 'Check your downloads folder for the JSON file.' });
+            }}
+          >
+            <Icon name="download" className="size-4" />
             Export progress
           </button>
-          <label className={`${secondary} cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-accent`}>
+          <label className={`${secondary} cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent`}>
             <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 15V4m0 0-4 4m4-4 4 4M5 20h14" />
             </svg>
@@ -137,24 +167,30 @@ export function SettingsPage() {
         </div>
 
         {error && (
-          <p role="alert" className="mt-4 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-            {error}
+          <p role="alert" className="mt-4 flex animate-shake items-start gap-2 rounded-xl border border-danger bg-danger-soft p-3 text-sm text-danger-ink">
+            <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
+            <span>
+              {error}
+              {/* Say how to fix it, unless the message already does. */}
+              {!/Update the app/.test(error) && ' Choose a .json file exported from this Settings page.'}
+            </span>
           </p>
         )}
         {message && (
-          <p role="status" className="mt-4 rounded-lg bg-accent-soft p-3 text-sm text-accent-ink">
+          <p role="status" className="mt-4 flex items-center gap-2 rounded-xl bg-success-soft p-3 text-sm font-medium text-success-ink">
+            <Icon name="check" className="check-draw size-4 shrink-0" />
             {message}
           </p>
         )}
 
         {preview && p && (
-          <div className="mt-5 animate-pop-in rounded-lg border border-line bg-canvas p-4" aria-label="Import preview" role="region">
+          <div className="mt-5 animate-pop-in rounded-xl border border-line bg-canvas p-4" aria-label="Import preview" role="region">
             <p className="text-sm text-fg">
               <span className="font-medium">{preview.name}</span> contains {p.tracked} topics ({p.learned} learned), {p.bookmarks} bookmarks, {p.notes} notes and {p.reviews}{' '}
               review cards.
             </p>
             {preview.dropped > 0 && (
-              <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">
+              <p className="mt-2 text-sm font-medium text-warning-ink">
                 {preview.dropped} invalid {preview.dropped === 1 ? 'entry' : 'entries'} will be skipped.
               </p>
             )}
@@ -166,7 +202,10 @@ export function SettingsPage() {
                   ['replace', 'Replace', 'Discard your current progress and use the file instead.'],
                 ] as const
               ).map(([value, label, help]) => (
-                <label key={value} className="flex cursor-pointer gap-3 rounded-lg border border-line p-3 has-checked:border-accent has-checked:bg-accent-soft">
+                <label
+                  key={value}
+                  className="flex cursor-pointer gap-3 rounded-xl border-2 border-line bg-surface p-3 transition-colors duration-200 has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
+                >
                   <input type="radio" name="import-mode" value={value} checked={mode === value} onChange={() => setMode(value)} className="mt-1 accent-(--accent)" />
                   <span>
                     <span className="block text-sm font-medium text-fg">{label}</span>
@@ -187,16 +226,16 @@ export function SettingsPage() {
         )}
       </Card>
 
-      <Card title="Privacy" description="LevelUp is protected by a passphrase. Locking signs this browser out and removes its offline copy; your progress stays saved here.">
+      <Card title="Privacy" icon="lock" hue="neutral" description="LevelUp is protected by a passphrase. Locking signs this browser out and removes its offline copy; your progress stays saved here.">
         <button type="button" className={secondary} onClick={() => void lockApp()}>
           Lock LevelUp on this browser
         </button>
       </Card>
 
-      <Card title="Reset" description="Delete all progress, bookmarks, notes and review history from this browser." tone="danger">
+      <Card title="Reset" icon="trash" hue="danger" description="Delete all progress, bookmarks, notes and review history from this browser.">
         <button
           type="button"
-          className={`${button} border border-danger text-danger hover:bg-subtle`}
+          className={buttonClass({ variant: 'destructive' })}
           onClick={() => {
             const d = resetRef.current;
             if (typeof d?.showModal === 'function') d.showModal();
@@ -212,9 +251,12 @@ export function SettingsPage() {
         role="alertdialog"
         aria-labelledby="reset-title"
         aria-describedby="reset-desc"
-        className="palette m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-6 text-fg"
+        className="palette m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-6 text-fg shadow-lg"
       >
-        <h2 id="reset-title" className="text-lg font-semibold">
+        <span aria-hidden="true" className="flex size-11 items-center justify-center rounded-full bg-danger-soft text-danger">
+          <Icon name="alert" className="size-5" />
+        </span>
+        <h2 id="reset-title" className="mt-4 text-lg font-bold">
           Reset all progress?
         </h2>
         <p id="reset-desc" className="mt-2 text-sm text-muted">
@@ -226,7 +268,7 @@ export function SettingsPage() {
           </button>
           <button
             value="reset"
-            className={`${button} bg-danger text-on-danger hover:opacity-90`}
+            className={buttonClass({ variant: 'destructive' })}
             onClick={() => {
               progress.reset();
               setMessage('All progress was reset.');

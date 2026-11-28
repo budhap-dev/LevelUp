@@ -30,7 +30,13 @@ function contrast(a: string, b: string): number {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
-const TOKENS = ['canvas', 'surface', 'subtle', 'line', 'fg', 'fg-soft', 'muted', 'accent', 'on-accent', 'accent-soft', 'accent-ink', 'code', 'scrim', 'danger', 'on-danger'];
+const HUES = ['info', 'success', 'warning', 'danger', 'special', 'insight'] as const;
+
+const TOKENS = [
+  ...['canvas', 'surface', 'subtle', 'line', 'fg', 'fg-soft', 'muted', 'accent', 'on-accent', 'accent-soft', 'accent-ink', 'accent-strong', 'code', 'scrim'],
+  ...['danger', 'on-danger', 'danger-strong'],
+  ...HUES.flatMap((h) => [h, `${h}-ink`, `${h}-soft`]),
+].filter((t, i, all) => all.indexOf(t) === i);
 
 /** [foreground, background, minimum ratio] — WCAG AA: 4.5 for text, 3 for UI components. */
 const PAIRS: [string, string, number][] = [
@@ -55,6 +61,19 @@ const PAIRS: [string, string, number][] = [
   ['danger', 'surface', 4.5],
   ['danger', 'subtle', 4.5],
   ['on-danger', 'danger', 4.5],
+  ['on-accent', 'accent-strong', 4.5],
+  ['on-danger', 'danger-strong', 4.5],
+  // Semantic hues: ink is text, the base colour is icons and bars, soft is the tint behind both.
+  ...HUES.flatMap((h): [string, string, number][] => [
+    [`${h}-ink`, 'canvas', 4.5],
+    [`${h}-ink`, 'surface', 4.5],
+    [`${h}-ink`, 'subtle', 4.5],
+    [`${h}-ink`, `${h}-soft`, 4.5],
+    ['fg', `${h}-soft`, 4.5],
+    [h, 'canvas', 3],
+    [h, 'surface', 3],
+    [h, `${h}-soft`, 3],
+  ]),
 ];
 
 const themes = parseThemes(css);

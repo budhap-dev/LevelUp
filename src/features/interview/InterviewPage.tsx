@@ -3,6 +3,9 @@ import type { Question } from '@/lib/content/schema';
 import { useProgress } from '@/lib/progress/react';
 import { buildQueue } from '@/lib/srs/queue';
 import { LevelBadge } from '@/components/Badge';
+import { Button } from '@/components/ui/Button';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { NAV } from '@/app/navItems';
 import { AnswerBody } from '@/features/topic/QuestionList';
 import { SessionSetup, useLoadedTopics, usePersistedSetup, type SetupState } from '@/features/review/SessionSetup';
 import { RatingBar, SessionHeader, SessionSummary } from '@/features/review/SessionChrome';
@@ -24,7 +27,7 @@ function Timer({ running }: { running: boolean }) {
   const mm = String(Math.floor(seconds / 60)).padStart(2, '0');
   const ss = String(seconds % 60).padStart(2, '0');
   return (
-    <span className="font-mono text-sm text-muted tabular-nums" title="Time thinking" aria-label={`Thinking for ${Math.floor(seconds / 60)} minutes ${seconds % 60} seconds`} role="timer">
+    <span className="font-mono text-sm font-semibold text-warning-ink tabular-nums" title="Time thinking" aria-label={`Thinking for ${Math.floor(seconds / 60)} minutes ${seconds % 60} seconds`} role="timer">
       {mm}:{ss}
     </span>
   );
@@ -54,28 +57,23 @@ function InterviewSession({ cards, onRestart, onSetup }: { cards: InterviewCard[
   return (
     <div>
       <SessionHeader position={s.position} total={s.total} onEnd={s.finish} />
-      <article key={`${s.current.cardId}-${s.position}`} className="mt-6 animate-page-in rounded-2xl border border-line bg-surface p-5 sm:p-8">
+      <article key={`${s.current.cardId}-${s.position}`} className="mt-6 animate-page-in rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-8">
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
           <span>{topicTitle}</span>
           <LevelBadge level={question.level} />
         </div>
-        <h2 ref={headingRef} tabIndex={-1} className="mt-3 text-xl leading-snug font-semibold text-fg focus:outline-none sm:text-2xl">
+        <h2 ref={headingRef} tabIndex={-1} className="mt-3 text-xl leading-snug font-bold text-fg focus:outline-none sm:text-2xl">
           {question.question}
         </h2>
 
         {!s.revealed ? (
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-subtle p-4">
-            <p className="text-sm text-fg-soft">Answer out loud or jot notes as if you were in the interview, then reveal the model answer.</p>
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-xl bg-warning-soft p-4">
+            <p className="max-w-[50ch] text-sm text-warning-ink">Answer out loud or jot notes as if you were in the interview, then reveal the model answer.</p>
             <div className="flex items-center gap-4">
               <Timer running={!s.revealed} />
-              <button
-                type="button"
-                onClick={s.reveal}
-                aria-keyshortcuts="Space"
-                className="h-10 rounded-xl bg-accent px-4 text-sm font-semibold text-on-accent transition-opacity hover:opacity-90"
-              >
-                Reveal answer <kbd className="ml-1 hidden font-sans text-xs opacity-75 sm:inline">Space</kbd>
-              </button>
+              <Button onClick={s.reveal} aria-keyshortcuts="Space">
+                Reveal answer <kbd className="hidden rounded border border-current px-1 font-sans text-xs sm:inline">Space</kbd>
+              </Button>
             </div>
           </div>
         ) : (
@@ -119,12 +117,15 @@ export function InterviewPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <h1 className="text-3xl font-semibold tracking-tight text-fg">Interview mode</h1>
-      {!session && (
-        <p className="mt-2 mb-6 text-muted">
-          Questions you rate are scheduled with spaced repetition: hard ones come back sooner, easy ones later. Due questions come first, then new ones at random.
-        </p>
-      )}
+      <PageHeader
+        title="Interview mode"
+        icon={NAV.interview.icon}
+        hue={NAV.interview.hue}
+        className={session ? 'mb-0' : 'mb-6'}
+        description={
+          session ? undefined : 'Questions you rate are scheduled with spaced repetition: hard ones come back sooner, easy ones later. Due questions come first, then new ones at random.'
+        }
+      />
       <div className={session ? 'mt-6' : ''}>
         {session ? (
           <InterviewSession key={session.key} cards={session.cards} onRestart={() => start()} onSetup={() => setSession(null)} />

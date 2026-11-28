@@ -6,38 +6,51 @@ import { LEVELS, SECTIONS, TARGET_QUESTION_MIX, TARGET_QUESTIONS } from '@/lib/c
 import { Badge, LevelBadge } from '@/components/Badge';
 import { Icon, type IconName } from '@/components/Icon';
 import { ProgressBar } from '@/components/ProgressBar';
+import { groupIcon } from '@/components/groupIcons';
+import { CountUp } from '@/components/ui/CountUp';
+import { cardClass, staggerIndex } from '@/components/ui/Card';
+import { HUE, type Hue } from '@/components/ui/hues';
+import { IconTile } from '@/components/ui/IconTile';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { NAV } from '@/app/navItems';
+import type { Level } from '@/lib/content/constants';
 
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
 
 const STATUS_LABEL: Record<TopicStatus, string> = { complete: 'Complete', draft: 'Draft', stub: 'Not started' };
 
 function StatusPill({ status }: { status: TopicStatus }) {
-  return <Badge tone={status === 'complete' ? 'soft' : status === 'draft' ? 'neutral' : 'outline'}>{STATUS_LABEL[status]}</Badge>;
+  return <Badge tone={status === 'complete' ? 'success' : status === 'draft' ? 'warning' : 'outline'}>{STATUS_LABEL[status]}</Badge>;
 }
 
-function Stat({ label, value, detail, children }: { label: string; value: ReactNode; detail?: ReactNode; children?: ReactNode }) {
+function Stat({ label, value, detail, icon, hue, children }: { label: string; value: ReactNode; detail?: ReactNode; icon: IconName; hue: Hue; children?: ReactNode }) {
   return (
-    <div className="rounded-xl border border-line bg-surface p-5">
-      <p className="text-xs font-semibold tracking-wide text-muted uppercase">{label}</p>
-      <p className="mt-2 text-3xl font-semibold text-fg tabular-nums">{value}</p>
+    <div className={cardClass(false, 'h-full p-5')}>
+      <div className="flex items-center gap-3">
+        <IconTile name={icon} hue={hue} size="sm" />
+        <p className={`text-xs font-semibold tracking-[0.06em] uppercase ${HUE[hue].ink}`}>{label}</p>
+      </div>
+      <p className="mt-3 font-display text-3xl font-extrabold text-fg tabular-nums">{value}</p>
       {detail && <p className="mt-1 text-sm text-muted">{detail}</p>}
       {children && <div className="mt-3">{children}</div>}
     </div>
   );
 }
 
+const LEVEL_HUE: Record<Level, Hue> = { Foundation: 'neutral', Senior: 'info', Architect: 'special' };
+
 /** One proportional bar split into complete / draft / not started. */
 function StatusBar({ list }: { list: readonly TopicMeta[] }) {
   const count = (s: TopicStatus) => list.filter((t) => t.status === s).length;
   const parts: { status: TopicStatus; n: number; className: string }[] = [
-    { status: 'complete', n: count('complete'), className: 'bg-accent' },
-    { status: 'draft', n: count('draft'), className: 'bg-muted' },
+    { status: 'complete', n: count('complete'), className: 'bg-success' },
+    { status: 'draft', n: count('draft'), className: 'bg-warning' },
     { status: 'stub', n: count('stub'), className: 'bg-subtle' },
   ];
   return (
     <div>
       <div className="flex h-2.5 overflow-hidden rounded-full bg-subtle" aria-hidden="true">
-        {parts.map((p) => p.n > 0 && <div key={p.status} className={`${p.className} transition-[width] duration-700`} style={{ width: `${(p.n / list.length) * 100}%` }} />)}
+        {parts.map((p) => p.n > 0 && <div key={p.status} className={p.className} style={{ width: `${(p.n / list.length) * 100}%` }} />)}
       </div>
       <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
         {parts.map((p) => (
@@ -67,31 +80,33 @@ function GroupSection({ groupId, defaultOpen }: { groupId: string; defaultOpen: 
   const questions = list.reduce((n, t) => n + t.questionCount, 0);
 
   return (
-    <section className="rounded-xl border border-line bg-surface">
+    <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-xs">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-4 rounded-xl p-4 text-left transition-colors hover:bg-subtle sm:p-5"
+        className="flex w-full items-center gap-4 p-4 text-left transition-colors hover:bg-subtle focus-visible:outline-offset-[-3px] sm:p-5"
       >
+        <IconTile name={groupIcon(groupId)} hue="info" className="max-sm:hidden" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-3">
-            <h3 className="text-base font-semibold text-fg">{group.title}</h3>
+            <h3 className="text-base font-bold text-fg">{group.title}</h3>
             <span className="text-sm text-muted tabular-nums">
               {complete}/{list.length} complete · {questions} questions
             </span>
           </div>
           <div className="mt-3 max-w-md">
-            <ProgressBar value={complete} max={list.length} label={`${group.title}: ${complete} of ${list.length} topics complete`} />
+            <ProgressBar value={complete} max={list.length} label={`${group.title}: ${complete} of ${list.length} topics complete`} hue="success" />
           </div>
         </div>
-        <span className="text-lg font-semibold text-fg tabular-nums">{pct(complete, list.length)}%</span>
+        <span className="font-display text-lg font-extrabold text-fg tabular-nums">{pct(complete, list.length)}%</span>
         <Icon name="chevron" className={`size-4 shrink-0 text-muted transition-transform duration-300 ${open ? 'rotate-90' : ''}`} />
       </button>
       {open && (
-        <div className="overflow-x-auto border-t border-line">
-          <table className="w-full min-w-[44rem] table-fixed text-sm">
-            <colgroup>
+        <div className="border-t border-line md:overflow-x-auto">
+          {/* Below 768 px each row becomes a stacked card: cells show their column name from data-label. */}
+          <table className="w-full text-sm max-md:block md:min-w-[44rem] md:table-fixed">
+            <colgroup className="max-md:hidden">
               <col className="w-[30%]" />
               <col className="w-[13%]" />
               <col className="w-[12%]" />
@@ -101,7 +116,7 @@ function GroupSection({ groupId, defaultOpen }: { groupId: string; defaultOpen: 
               <col className="w-[8%]" />
               <col className="w-[8%]" />
             </colgroup>
-            <thead>
+            <thead className="max-md:sr-only">
               <tr className="text-left text-xs text-muted">
                 <th className="px-5 py-2 font-medium">Topic</th>
                 <th className="px-3 py-2 font-medium">Status</th>
@@ -113,34 +128,34 @@ function GroupSection({ groupId, defaultOpen }: { groupId: string; defaultOpen: 
                 <th className="px-3 py-2 font-medium" title="Claims marked VERIFY: that still need checking">To verify</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="max-md:block max-md:space-y-2 max-md:p-3">
               {list.map((t) => (
-                <tr key={t.id} className="border-t border-line">
-                  <td className="px-5 py-2.5">
+                <tr key={t.id} className="border-t border-line max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-2 max-md:rounded-xl max-md:border max-md:p-3">
+                  <td className="px-5 py-2.5 max-md:col-span-2 max-md:p-0">
                     <Link to={`/topics/${t.id}`} className="font-medium text-fg hover:text-accent-ink hover:underline">
                       {t.title}
                     </Link>
                     <span className="ml-2 text-xs text-muted">{t.estimatedMinutes} min</span>
                   </td>
-                  <td className="px-3 py-2.5">
+                  <td data-label="Status" className="px-3 py-2.5 max-md:flex max-md:flex-col max-md:items-start max-md:gap-1 max-md:p-0 max-md:before:text-xs max-md:before:font-semibold max-md:before:text-muted max-md:before:content-[attr(data-label)]">
                     <StatusPill status={t.status} />
                   </td>
-                  <td className="px-3 py-2.5">
+                  <td data-label="Level" className="px-3 py-2.5 max-md:flex max-md:flex-col max-md:items-start max-md:gap-1 max-md:p-0 max-md:before:text-xs max-md:before:font-semibold max-md:before:text-muted max-md:before:content-[attr(data-label)]">
                     <LevelBadge level={t.level} />
                   </td>
-                  <td className="px-3 py-2.5 tabular-nums">
+                  <td data-label="Questions" className="px-3 py-2.5 tabular-nums max-md:flex max-md:flex-col max-md:items-start max-md:gap-1 max-md:p-0 max-md:before:text-xs max-md:before:font-semibold max-md:before:text-muted max-md:before:content-[attr(data-label)]">
                     <span className={t.questionCount >= TARGET_QUESTIONS ? 'text-fg' : 'text-muted'}>
                       {t.questionCount}/{TARGET_QUESTIONS}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5">
+                  <td data-label="F / S / A" className="px-3 py-2.5 max-md:flex max-md:flex-col max-md:items-start max-md:gap-1 max-md:p-0 max-md:before:text-xs max-md:before:font-semibold max-md:before:text-muted max-md:before:content-[attr(data-label)]">
                     <QuestionMix t={t} />
                   </td>
-                  <td className="px-3 py-2.5 text-fg-soft tabular-nums">{t.flashcardCount}</td>
-                  <td className="px-3 py-2.5 text-fg-soft tabular-nums">
+                  <td data-label="Flashcards" className="px-3 py-2.5 text-fg-soft tabular-nums max-md:flex max-md:flex-col max-md:items-start max-md:gap-1 max-md:p-0 max-md:before:text-xs max-md:before:font-semibold max-md:before:text-muted max-md:before:content-[attr(data-label)]">{t.flashcardCount}</td>
+                  <td data-label="Sections" className="px-3 py-2.5 text-fg-soft tabular-nums max-md:flex max-md:flex-col max-md:items-start max-md:gap-1 max-md:p-0 max-md:before:text-xs max-md:before:font-semibold max-md:before:text-muted max-md:before:content-[attr(data-label)]">
                     {t.sectionIds.length}/{SECTIONS.length}
                   </td>
-                  <td className="px-3 py-2.5 tabular-nums">{t.verifyCount ? <Badge tone="warning">{t.verifyCount}</Badge> : <span className="text-muted">—</span>}</td>
+                  <td data-label="To verify" className="px-3 py-2.5 tabular-nums max-md:flex max-md:flex-col max-md:items-start max-md:gap-1 max-md:p-0 max-md:before:text-xs max-md:before:font-semibold max-md:before:text-muted max-md:before:content-[attr(data-label)]">{t.verifyCount ? <Badge tone="warning">{t.verifyCount}</Badge> : <span className="text-muted">—</span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -151,16 +166,16 @@ function GroupSection({ groupId, defaultOpen }: { groupId: string; defaultOpen: 
   );
 }
 
-const FEATURES: { icon: IconName; title: string; to: string; text: string }[] = [
-  { icon: 'dashboard', title: 'Dashboard', to: '/', text: 'Continue where you left off, progress overview, due reviews.' },
-  { icon: 'book', title: 'Topic library', to: '/topics', text: 'Nine-section topics with diagrams, filters by group, level, tag and status.' },
-  { icon: 'route', title: 'Learning paths', to: '/paths', text: 'Curated sequences for Staff, Solution Architect and Engineering Manager.' },
-  { icon: 'chat', title: 'Interview mode', to: '/interview', text: 'Practise questions with model answers and SM-2 spaced repetition.' },
-  { icon: 'layers', title: 'Flashcards', to: '/flashcards', text: 'Cheat-sheet bullets as spaced-repetition cards.' },
-  { icon: 'bookmark', title: 'Bookmarks & topic notes', to: '/bookmarks', text: 'Save questions and sections; private notes per topic.' },
-  { icon: 'note', title: 'Notes', to: '/notes', text: 'Rich-text notes with attachments and Mermaid/draw.io diagrams, synced to the cloud.' },
-  { icon: 'glossary', title: 'Glossary', to: '/glossary', text: 'Key terms with definitions, details and use cases.' },
-  { icon: 'settings', title: 'Search, themes & offline', to: '/settings', text: 'Ctrl/⌘ K search, 7 themes, export/import, installable PWA that works offline.' },
+const FEATURES: { icon: IconName; hue: Hue; title: string; to: string; text: string }[] = [
+  { ...NAV.dashboard, title: 'Dashboard', text: 'Continue where you left off, progress overview, due reviews.' },
+  { ...NAV.topics, title: 'Topic library', text: 'Nine-section topics with diagrams, filters by group, level, tag and status.' },
+  { ...NAV.paths, title: 'Learning paths', text: 'Curated sequences for Staff, Solution Architect and Engineering Manager.' },
+  { ...NAV.interview, title: 'Interview mode', text: 'Practise questions with model answers and SM-2 spaced repetition.' },
+  { ...NAV.flashcards, title: 'Flashcards', text: 'Cheat-sheet bullets as spaced-repetition cards.' },
+  { ...NAV.bookmarks, title: 'Bookmarks & topic notes', text: 'Save questions and sections; private notes per topic.' },
+  { ...NAV.notes, title: 'Notes', text: 'Rich-text notes with attachments and Mermaid/draw.io diagrams, synced to the cloud.' },
+  { ...NAV.glossary, title: 'Glossary', text: 'Key terms with definitions, details and use cases.' },
+  { ...NAV.settings, title: 'Search, themes & offline', text: 'Ctrl/⌘ K search, 7 themes, export/import, installable PWA that works offline.' },
 ];
 
 export function SummaryPage() {
@@ -176,35 +191,44 @@ export function SummaryPage() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <h1 className="text-3xl font-semibold tracking-tight text-fg">Content summary</h1>
-      <p className="mt-2 max-w-3xl text-muted">
-        Every module in the knowledge base and how complete it is. A topic is complete when it has all {SECTIONS.length} sections, {TARGET_QUESTIONS} interview
-        questions ({LEVELS.map((l) => `${TARGET_QUESTION_MIX[l]} ${l}`).join(', ')}) and a cheat sheet.
-      </p>
+      <PageHeader
+        title="Content summary"
+        icon={NAV.summary.icon}
+        hue={NAV.summary.hue}
+        description={`Every module in the knowledge base and how complete it is. A topic is complete when it has all ${SECTIONS.length} sections, ${TARGET_QUESTIONS} interview questions (${LEVELS.map((l) => `${TARGET_QUESTION_MIX[l]} ${l}`).join(', ')}) and a cheat sheet.`}
+      />
 
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Topics complete" value={`${pct(complete.length, topics.length)}%`} detail={`${complete.length} of ${topics.length} topics`}>
-          <ProgressBar value={complete.length} max={topics.length} label="Topics complete" />
-        </Stat>
-        <Stat label="Interview questions" value={questions} detail={`of ${targetQuestions} target`}>
-          <ProgressBar value={questions} max={targetQuestions} label="Interview questions written" />
-        </Stat>
-        <Stat label="Flashcards" value={flashcards} detail={`${glossaryCount} glossary terms`} />
-        <Stat label="Study time" value={`${studyHours} h`} detail={`across complete topics · ${verify} claims marked VERIFY to check`} />
-      </div>
+      <ul className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <li style={staggerIndex(0)}>
+          <Stat label="Topics complete" icon="check" hue="success" value={`${pct(complete.length, topics.length)}%`} detail={`${complete.length} of ${topics.length} topics`}>
+            <ProgressBar value={complete.length} max={topics.length} label="Topics complete" hue="success" />
+          </Stat>
+        </li>
+        <li style={staggerIndex(1)}>
+          <Stat label="Interview questions" icon="chat" hue="warning" value={<CountUp value={questions} />} detail={`of ${targetQuestions} target`}>
+            <ProgressBar value={questions} max={targetQuestions} label="Interview questions written" hue="warning" />
+          </Stat>
+        </li>
+        <li style={staggerIndex(2)}>
+          <Stat label="Flashcards" icon="layers" hue="warning" value={<CountUp value={flashcards} />} detail={`${glossaryCount} glossary terms`} />
+        </li>
+        <li style={staggerIndex(3)}>
+          <Stat label="Study time" icon="clock" hue="insight" value={`${studyHours} h`} detail={`across complete topics · ${verify} claims marked VERIFY to check`} />
+        </li>
+      </ul>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <div className="rounded-xl border border-line bg-surface p-5 lg:col-span-2">
-          <h2 className="text-sm font-semibold text-fg">Topic status</h2>
+        <div className={cardClass(false, 'p-5 lg:col-span-2')}>
+          <h2 className="text-base font-bold text-fg">Topic status</h2>
           <div className="mt-3">
             <StatusBar list={topics} />
           </div>
-          <h2 className="mt-6 text-sm font-semibold text-fg">Questions by level</h2>
+          <h2 className="mt-6 text-base font-bold text-fg">Questions by level</h2>
           <ul className="mt-3 space-y-3">
             {levelTotals.map(({ level, n, target }) => (
               <li key={level} className="grid grid-cols-[7rem_1fr_5rem] items-center gap-3 text-sm">
                 <LevelBadge level={level} />
-                <ProgressBar value={n} max={target} label={`${level} questions`} />
+                <ProgressBar value={n} max={target} label={`${level} questions`} hue={LEVEL_HUE[level]} size="md" />
                 <span className="text-right text-muted tabular-nums">
                   {n}/{target}
                 </span>
@@ -212,8 +236,8 @@ export function SummaryPage() {
             ))}
           </ul>
         </div>
-        <div className="rounded-xl border border-line bg-surface p-5">
-          <h2 className="text-sm font-semibold text-fg">Learning paths</h2>
+        <div className={cardClass(false, 'p-5')}>
+          <h2 className="text-base font-bold text-fg">Learning paths</h2>
           <ul className="mt-3 space-y-4">
             {paths.map((p) => {
               const ready = p.steps.filter((s) => topics.find((t) => t.id === s.topicId)?.status === 'complete').length;
@@ -237,7 +261,7 @@ export function SummaryPage() {
         </div>
       </div>
 
-      <h2 className="mt-10 text-lg font-semibold text-fg">Modules</h2>
+      <h2 className="mt-12 text-xl font-bold text-fg">Modules</h2>
       <p className="mt-1 text-sm text-muted">Select a module to see its topics. F / S / A is the Foundation, Senior and Architect question count.</p>
       <div className="mt-4 space-y-3">
         {groups.map((g) => (
@@ -245,17 +269,15 @@ export function SummaryPage() {
         ))}
       </div>
 
-      <h2 className="mt-10 text-lg font-semibold text-fg">What's built</h2>
-      <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {FEATURES.map((f) => (
-          <li key={f.title}>
-            <Link to={f.to} className="flex h-full gap-3 rounded-xl border border-line bg-surface p-4 transition-colors hover:border-accent">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-ink">
-                <Icon name={f.icon} className="size-4" />
-              </span>
+      <h2 className="mt-12 text-xl font-bold text-fg">What's built</h2>
+      <ul className="stagger mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {FEATURES.map((f, i) => (
+          <li key={f.title} style={staggerIndex(i)}>
+            <Link to={f.to} className={cardClass(true, 'flex h-full gap-3 p-4')}>
+              <IconTile name={f.icon} hue={f.hue} size="sm" />
               <span>
-                <span className="flex items-center gap-1.5 text-sm font-semibold text-fg">
-                  {f.title} <Icon name="check" className="size-3.5 text-accent-ink" />
+                <span className="flex items-center gap-1.5 text-sm font-bold text-fg">
+                  {f.title} <Icon name="check" className="size-3.5 text-success" />
                 </span>
                 <span className="mt-0.5 block text-sm text-muted">{f.text}</span>
               </span>

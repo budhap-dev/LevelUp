@@ -3,6 +3,10 @@ import { Link, useLoaderData, useLocation, type LoaderFunctionArgs } from 'react
 import { getGroup, getTopicMeta, loadTopic } from '@/lib/content';
 import type { Topic } from '@/lib/content/schema';
 import { Badge, LevelBadge, StatusBadge } from '@/components/Badge';
+import { Icon } from '@/components/Icon';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { NotesIllustration } from '@/components/ui/illustrations';
+import { Breadcrumbs } from '@/components/ui/PageHeader';
 import { Prose } from '@/components/Prose';
 import { QuestionList } from './QuestionList';
 import { SectionHeading, TocChips, TocSidebar, type TocItem } from './TopicToc';
@@ -69,13 +73,15 @@ export function TopicPage() {
     <div className="mx-auto max-w-6xl xl:grid xl:grid-cols-[minmax(0,1fr)_13rem] xl:gap-12">
       <article className="max-w-4xl min-w-0">
         <header className="mb-6">
-          <nav aria-label="Breadcrumb" className="text-sm text-muted">
-            <Link to={`/topics?group=${meta.group}`} className="hover:text-accent-ink hover:underline">
-              {group?.title}
-            </Link>
-          </nav>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-fg sm:text-4xl">{meta.title}</h1>
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+          <Breadcrumbs
+            items={[
+              { label: 'Topics', to: '/topics' },
+              { label: group?.title ?? meta.group, to: `/topics?group=${meta.group}` },
+              { label: meta.title },
+            ]}
+          />
+          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-fg sm:text-4xl">{meta.title}</h1>
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
             <LevelBadge level={meta.level} />
             <StatusBadge status={meta.status} />
             {meta.verifyCount > 0 && (
@@ -83,7 +89,8 @@ export function TopicPage() {
                 {meta.verifyCount} unverified claim{meta.verifyCount === 1 ? '' : 's'}
               </Badge>
             )}
-            <span className="text-muted">
+            <span className="inline-flex items-center gap-1.5 text-muted">
+              <Icon name="clock" className="size-4" />
               {meta.estimatedMinutes} min · reviewed {meta.lastReviewed}
             </span>
           </div>
@@ -93,7 +100,7 @@ export function TopicPage() {
                 <li key={t}>
                   <Link
                     to={`/topics?tag=${encodeURIComponent(t)}`}
-                    className="inline-flex rounded-full border border-line bg-subtle px-2 py-0.5 text-xs font-medium text-fg-soft transition-colors hover:border-accent hover:text-accent-ink"
+                    className="inline-flex min-h-7 items-center rounded-full border border-line bg-surface px-2.5 text-xs font-semibold text-fg-soft transition-[border-color,color] duration-200 hover:border-info hover:text-info-ink"
                   >
                     #{t}
                   </Link>
@@ -105,16 +112,13 @@ export function TopicPage() {
         </header>
 
         {meta.status === 'stub' ? (
-          <div className="mt-10 rounded-xl border border-dashed border-line p-8 text-center">
-            <h2 className="text-lg font-semibold text-fg">No content yet</h2>
-            <p className="mt-2 text-muted">
-              Generate it with <code className="text-sm">docs/prompts/generate-topic.md</code>, then save it to{' '}
-              <code className="text-sm">
-                content/{meta.group}/{meta.id}.md
-              </code>
-              .
-            </p>
-          </div>
+          <EmptyState className="mt-10" illustration={<NotesIllustration />} title="No content yet">
+            Generate it with <code className="text-sm">docs/prompts/generate-topic.md</code>, then save it to{' '}
+            <code className="text-sm">
+              content/{meta.group}/{meta.id}.md
+            </code>
+            .
+          </EmptyState>
         ) : (
           <>
             <TocChips items={toc} active={active} />
@@ -130,18 +134,20 @@ export function TopicPage() {
         <NotesPanel topicId={meta.id} />
 
         {meta.related.length > 0 && (
-          <aside className="mt-16 border-t border-line pt-6" aria-labelledby="related-h">
-            <h2 id="related-h" className="text-sm font-semibold tracking-wide text-muted uppercase">
+          <aside className="mt-16 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6" aria-labelledby="related-h">
+            <h2 id="related-h" className="flex items-center gap-2 text-base font-bold text-fg">
+              <Icon name="network" className="size-5 text-info" />
               Related topics
             </h2>
-            <ul className="mt-3 flex flex-wrap gap-2">
+            <ul className="mt-4 flex flex-wrap gap-2">
               {meta.related.map((id) => (
                 <li key={id}>
                   <Link
                     to={`/topics/${id}`}
-                    className="inline-block rounded-lg border border-line bg-surface px-3 py-1.5 text-sm transition-colors hover:border-accent hover:text-accent-ink"
+                    className="group inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line bg-canvas px-3.5 text-sm font-medium text-fg-soft transition-[border-color,color,transform] duration-200 hover:-translate-y-0.5 hover:border-info hover:text-info-ink"
                   >
                     {getTopicMeta(id)?.title ?? id}
+                    <Icon name="arrowRight" className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
                   </Link>
                 </li>
               ))}

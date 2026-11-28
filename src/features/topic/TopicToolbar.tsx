@@ -1,14 +1,24 @@
 import { useState } from 'react';
 import type { TopicMeta } from '@/lib/content/schema';
+import { Icon } from '@/components/Icon';
+import { buttonClass } from '@/components/ui/Button';
+import { confettiFrom } from '@/components/ui/confetti';
+import { segmentGroupClass } from '@/components/ui/controls';
+import { useToast } from '@/components/ui/Toast';
 import { useProgress, useProgressController } from '@/lib/progress/react';
 import type { TopicState } from '@/lib/progress/types';
 import { scrollToAnchor } from './useActiveSection';
 
-const STATES: { value: TopicState; label: string }[] = [
-  { value: 'in-progress', label: 'Learning' },
-  { value: 'learned', label: 'Learned' },
-  { value: 'needs-revision', label: 'Needs revision' },
+/** Each status in its meaning colour (learning blue, learned green, revision amber), as a tint so the text stays AA. */
+const STATES: { value: TopicState; label: string; checked: string }[] = [
+  { value: 'in-progress', label: 'Learning', checked: 'has-checked:bg-info-soft has-checked:text-info-ink has-checked:ring-info' },
+  { value: 'learned', label: 'Learned', checked: 'has-checked:bg-success-soft has-checked:text-success-ink has-checked:ring-success' },
+  { value: 'needs-revision', label: 'Needs revision', checked: 'has-checked:bg-warning-soft has-checked:text-warning-ink has-checked:ring-warning' },
 ];
+
+const segment =
+  'flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium text-fg-soft ring-inset transition-[background-color,color,transform] duration-200 ease-(--ease-out-soft) ' +
+  'hover:bg-subtle hover:text-fg active:scale-[0.97] has-checked:font-semibold has-checked:ring-2 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent';
 
 const ANNOUNCE: Partial<Record<TopicState, string>> = {
   learned: 'Marked as learned',
@@ -31,32 +41,35 @@ export function TopicToolbar({ meta }: { meta: TopicMeta }) {
   const bookmarked = useProgress((d) => !!d.bookmarks[meta.id]);
   const hasNote = useProgress((d) => !!d.notes[meta.id]);
   const [announcement, setAnnouncement] = useState('');
+  const toast = useToast();
   const current: TopicState = state && state !== 'not-started' ? state : 'in-progress';
 
   return (
-    <div className="mt-5 flex flex-wrap items-center gap-2">
+    <div className="mt-6 flex flex-wrap items-center gap-2.5">
       {meta.status !== 'stub' && (
-        <fieldset className="flex rounded-lg border border-line bg-surface p-0.5">
+        <fieldset className={segmentGroupClass}>
           <legend className="sr-only">Your status for this topic</legend>
           {STATES.map((s) => (
-            <label
-              key={s.value}
-              className="flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-sm text-fg-soft transition-colors duration-200 hover:text-fg has-checked:bg-accent has-checked:font-medium has-checked:text-on-accent has-focus-visible:outline-2 has-focus-visible:outline-accent"
-            >
+            <label key={s.value} className={`${segment} ${s.checked}`}>
               <input
                 type="radio"
                 name={`state-${meta.id}`}
                 value={s.value}
                 checked={current === s.value}
-                onChange={() => {
+                onChange={(e) => {
                   progress.setTopicState(meta.id, s.value);
                   setAnnouncement(ANNOUNCE[s.value] ?? '');
+                  if (s.value === 'learned') {
+                    // A small celebration; the status line above already tells screen readers.
+                    confettiFrom(e.currentTarget.parentElement);
+                    toast('success', 'Topic learned', { description: `${meta.title} now counts towards your paths.`, silent: true });
+                  }
                 }}
                 className="sr-only"
               />
               {s.value === 'learned' && current === 'learned' && (
-                <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 animate-pop-in" fill="currentColor">
-                  <path d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0z" />
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="check-draw size-4" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M20 6 9 17l-5-5" />
                 </svg>
               )}
               {s.label}
@@ -72,11 +85,9 @@ export function TopicToolbar({ meta }: { meta: TopicMeta }) {
           const added = progress.toggleBookmark({ topicId: meta.id, label: meta.title });
           setAnnouncement(added ? 'Bookmarked' : 'Bookmark removed');
         }}
-        className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm transition-colors duration-200 ${
-          bookmarked ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line bg-surface text-fg-soft hover:border-accent hover:text-fg'
-        }`}
+        className={buttonClass({ variant: bookmarked ? 'special' : 'outline', size: 'sm' })}
       >
-        <BookmarkIcon filled={bookmarked} className={`size-4 ${bookmarked ? 'animate-pop-in' : ''}`} />
+        <BookmarkIcon filled={bookmarked} className={`size-4 ${bookmarked ? 'animate-pop' : ''}`} />
         {bookmarked ? 'Bookmarked' : 'Bookmark'}
       </button>
 
@@ -87,11 +98,9 @@ export function TopicToolbar({ meta }: { meta: TopicMeta }) {
           scrollToAnchor('notes');
           document.getElementById('notes-input')?.focus({ preventScroll: true });
         }}
-        className="flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm text-fg-soft transition-colors hover:border-accent hover:text-fg"
+        className={buttonClass({ variant: 'outline', size: 'sm' })}
       >
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-          <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" />
-        </svg>
+        <Icon name="pencil" className="size-4" />
         {hasNote ? 'Your notes' : 'Add notes'}
         {hasNote && <span aria-hidden="true" className="size-1.5 rounded-full bg-accent" />}
       </a>

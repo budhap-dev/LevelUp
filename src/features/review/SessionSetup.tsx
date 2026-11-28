@@ -4,6 +4,9 @@ import { LEVELS, type Level } from '@/lib/content/constants';
 import type { Topic, TopicMeta } from '@/lib/content/schema';
 import { Icon } from '@/components/Icon';
 import { groupIcon } from '@/components/groupIcons';
+import { Badge } from '@/components/Badge';
+import { Button } from '@/components/ui/Button';
+import { inputClass, Switch } from '@/components/ui/controls';
 
 export const CONTENT_TOPICS = topics.filter((t) => t.status !== 'stub');
 
@@ -74,8 +77,8 @@ export function useLoadedTopics(ids: string[]): { loaded: Map<string, Topic>; re
 function Chip({ label, checked, onToggle, count }: { label: string; checked: boolean; onToggle: () => void; count?: number }) {
   return (
     <label
-      className={`inline-flex cursor-pointer items-center gap-2 rounded-full border py-1.5 pr-3 pl-1.5 text-sm transition-[background-color,border-color,color,scale] duration-200 ease-(--ease-out-expo) select-none active:scale-[0.97] has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${
-        checked ? 'border-accent bg-accent-soft text-accent-ink' : 'border-line bg-surface text-fg-soft hover:border-accent hover:text-fg'
+      className={`inline-flex cursor-pointer items-center gap-2 rounded-full border py-1.5 pr-3 pl-1.5 text-sm transition-[background-color,border-color,color,scale] duration-200 ease-(--ease-out-expo) select-none active:scale-[0.97] has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent ${
+        checked ? 'border-accent bg-accent-soft font-medium text-accent-ink' : 'border-line bg-surface text-fg-soft hover:border-accent hover:text-fg'
       }`}
     >
       <input type="checkbox" className="sr-only" checked={checked} onChange={onToggle} />
@@ -89,7 +92,7 @@ function Chip({ label, checked, onToggle, count }: { label: string; checked: boo
       </span>
       <span className="leading-snug">{label}</span>
       {count !== undefined && (
-        <span aria-hidden="true" className={`text-xs tabular-nums ${checked ? 'text-accent-ink/70' : 'text-muted'}`}>
+        <span aria-hidden="true" className={`text-xs font-semibold tabular-nums ${checked ? 'text-accent-ink' : 'text-muted'}`}>
           {count}
         </span>
       )}
@@ -110,7 +113,7 @@ function GroupToggle({ label, chosen, total, onChange }: { label: string; chosen
       aria-label={`All ${label}`}
       checked={chosen === total}
       onChange={() => onChange(chosen < total)}
-      className="size-4 shrink-0 cursor-pointer accent-accent"
+      className="size-5 shrink-0 cursor-pointer accent-accent"
     />
   );
 }
@@ -119,7 +122,7 @@ function Field({ legend, hint, actions, children }: { legend: string; hint?: str
   return (
     <fieldset className="border-t border-line pt-5 first:border-0 first:pt-0">
       <div className="flex items-center justify-between gap-3">
-        <legend className="text-sm font-semibold text-fg">
+        <legend className="font-display text-base font-bold text-fg">
           {legend}
           {hint && <span className="ml-2 text-xs font-normal text-muted">{hint}</span>}
         </legend>
@@ -167,18 +170,18 @@ export function SessionSetup({
   const countOf = (t: TopicMeta) => (showLevels ? state.levels.reduce((n, l) => n + (t.questionLevels[l] ?? 0), 0) : t.flashcardCount);
 
   return (
-    <div className="space-y-5 rounded-2xl border border-line bg-surface p-5 sm:p-6">
+    <div className="space-y-5 rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
       <Field
         legend="Topics"
         hint={`${state.topicIds.length} of ${CONTENT_TOPICS.length} chosen`}
         actions={
           <div className="flex gap-1 text-sm">
-            <button type="button" className="rounded-md px-2 py-1 text-accent-ink hover:bg-accent-soft" onClick={() => onChange({ ...state, topicIds: CONTENT_TOPICS.map((t) => t.id) })}>
+            <Button variant="ghost" size="sm" onClick={() => onChange({ ...state, topicIds: CONTENT_TOPICS.map((t) => t.id) })}>
               All
-            </button>
-            <button type="button" className="rounded-md px-2 py-1 text-accent-ink hover:bg-accent-soft" onClick={() => onChange({ ...state, topicIds: [] })}>
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => onChange({ ...state, topicIds: [] })}>
               None
-            </button>
+            </Button>
           </div>
         }
       >
@@ -195,7 +198,7 @@ export function SessionSetup({
                   key={g.id}
                   aria-label={g.title}
                   style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}
-                  className={`mb-3 animate-page-in break-inside-avoid rounded-xl border p-3.5 transition-colors duration-200 ${chosen ? 'border-accent/40 bg-accent-soft/30' : 'border-line bg-subtle/40'}`}
+                  className={`mb-3 animate-page-in break-inside-avoid rounded-xl border p-3.5 transition-colors duration-200 ${chosen ? 'border-accent bg-surface shadow-xs' : 'border-line bg-canvas'}`}
                 >
                   <header className="flex items-center gap-3">
                     <span
@@ -208,7 +211,7 @@ export function SessionSetup({
                       aria-expanded={isOpen}
                       aria-controls={bodyId}
                       onClick={() => toggleOpen(g.id)}
-                      className="group/head flex min-w-0 flex-1 items-center gap-2 rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      className="group/head flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md text-left focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold text-fg">{g.title}</span>
@@ -257,7 +260,7 @@ export function SessionSetup({
             <select
               value={state.size}
               onChange={(e) => onChange({ ...state, size: Number(e.target.value) })}
-              className="h-9 rounded-lg border border-line bg-surface px-2 text-sm text-fg hover:border-accent"
+              className={`${inputClass} w-auto cursor-pointer`}
             >
               {SIZES.map((n) => (
                 <option key={n} value={n}>
@@ -267,41 +270,40 @@ export function SessionSetup({
             </select>
             {unit}
           </label>
-          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-fg-soft">
-            <input type="checkbox" role="switch" checked={state.ahead} onChange={(e) => onChange({ ...state, ahead: e.target.checked })} className="peer sr-only" />
-            <span
-              aria-hidden="true"
-              className="relative h-6 w-10 rounded-full border border-line bg-subtle transition-colors duration-200 peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent after:absolute after:top-0.5 after:left-0.5 after:size-4.5 after:rounded-full after:bg-surface after:transition-transform after:duration-300 after:ease-(--ease-out-expo) peer-checked:after:translate-x-4"
-            />
+          <Switch checked={state.ahead} onChange={(ahead) => onChange({ ...state, ahead })}>
             Practise ahead (include {unit} not due yet)
-          </label>
+          </Switch>
         </div>
       </Field>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-        <p className="text-sm text-muted" role="status" aria-live="polite">
+        <p className="flex flex-wrap items-center gap-2 text-sm text-muted" role="status" aria-live="polite">
           {counts ? (
             <>
-              <span className="font-medium text-fg">{counts.due}</span> due · <span className="font-medium text-fg">{counts.fresh}</span> new ·{' '}
-              <span className="font-medium text-fg">{counts.later}</span> scheduled later
+              <Badge tone="warning">{counts.due} due</Badge>
+              {' · '}
+              <Badge tone="info">{counts.fresh} new</Badge>
+              {' · '}
+              <Badge tone="neutral">{counts.later} scheduled later</Badge>
             </>
           ) : (
             'Loading…'
           )}
         </p>
-        <button
-          type="button"
-          onClick={onStart}
-          disabled={!counts || sessionSize === 0}
-          className="h-11 rounded-xl bg-accent px-5 text-sm font-semibold text-on-accent transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-        >
+        <Button size="lg" onClick={onStart} loading={!counts} disabled={!counts || sessionSize === 0} leading={<Icon name="play" className="size-4" />}>
           {sessionSize ? `Start ${sessionSize} ${unit}` : `No ${unit} to review`}
-        </button>
+        </Button>
       </div>
       {counts && sessionSize === 0 && (state.topicIds.length === 0 || (showLevels && state.levels.length === 0) ? (
-        <p className="text-sm text-muted">Choose at least one topic{showLevels ? ' and level' : ''}.</p>
+        <p className="flex animate-shake items-center gap-2 rounded-xl bg-warning-soft p-3 text-sm text-warning-ink">
+          <Icon name="alert" className="size-4 shrink-0" />
+          Choose at least one topic{showLevels ? ' and level' : ''}.
+        </p>
       ) : (
-        <p className="text-sm text-muted">Nothing is due right now. Turn on “Practise ahead” to review early, or add more topics.</p>
+        <p className="flex items-center gap-2 rounded-xl bg-info-soft p-3 text-sm text-info-ink">
+          <Icon name="info" className="size-4 shrink-0" />
+          Nothing is due right now. Turn on “Practise ahead” to review early, or add more topics.
+        </p>
       ))}
     </div>
   );

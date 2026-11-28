@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react';
 import { Link, Outlet, ScrollRestoration, useLocation, useNavigation } from 'react-router';
+import { Icon } from '@/components/Icon';
 import { Logo } from '@/components/Logo';
+import { ToastProvider } from '@/components/ui/Toast';
+import { buttonClass } from '@/components/ui/Button';
 import { ThemePicker } from '@/components/ThemePicker';
 import { CommandPalette } from '@/features/search/CommandPalette';
 import { SearchButton } from '@/features/search/SearchButton';
@@ -9,18 +12,7 @@ import { ProgressProvider } from '@/lib/progress/react';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { OfflineBadge, PwaProvider, PwaToasts } from './PwaStatus';
 import { Sidebar } from './Sidebar';
-
-/** Three bars that morph into an X. */
-function HamburgerIcon({ open }: { open: boolean }) {
-  const bar = 'absolute left-0 h-0.5 w-5 rounded-full bg-current transition-all duration-300 ease-(--ease-drawer)';
-  return (
-    <span aria-hidden="true" className="relative block h-3.5 w-5">
-      <span className={`${bar} ${open ? 'top-1.5 rotate-45' : 'top-0'}`} />
-      <span className={`${bar} top-1.5 ${open ? 'scale-x-0 opacity-0' : ''}`} />
-      <span className={`${bar} ${open ? 'top-1.5 -rotate-45' : 'top-3'}`} />
-    </span>
-  );
-}
+import { BottomTabs } from './BottomTabs';
 
 /** Thin accent bar while a route (e.g. a topic chunk) is loading. */
 function NavigationProgress() {
@@ -41,7 +33,9 @@ export function Layout() {
     <ThemeProvider>
       <ProgressProvider>
         <PwaProvider>
-          <Shell />
+          <ToastProvider>
+            <Shell />
+          </ToastProvider>
         </PwaProvider>
       </ProgressProvider>
     </ThemeProvider>
@@ -147,33 +141,15 @@ function Shell() {
       </a>
 
       <header className="sticky top-0 z-40 flex h-16 items-center gap-2 border-b border-line bg-surface px-3 sm:px-5">
-        <button
-          ref={menuButtonRef}
-          type="button"
-          className="flex size-10 items-center justify-center rounded-lg text-fg-soft transition-colors hover:bg-subtle lg:hidden"
-          aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-          aria-expanded={drawerOpen}
-          aria-controls="sidebar"
-          onClick={() => (menuOpen ? closeMenu() : openMenu())}
-        >
-          <HamburgerIcon open={drawerOpen} />
-        </button>
         <Link to="/" className="logo-link rounded-lg p-1" aria-label="LevelUp Engineer — home">
           <Logo />
         </Link>
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <OfflineBadge />
           <SearchButton onClick={() => setSearchOpen(true)} />
-          <Link
-            to="/notes?new=1"
-            aria-label="New note"
-            title="New note"
-            className="flex h-10 items-center gap-1.5 rounded-lg text-fg-soft transition-colors hover:bg-subtle hover:text-fg max-sm:w-10 max-sm:justify-center sm:px-3"
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0 sm:size-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 20h9M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.86.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86z" />
-            </svg>
-            <span className="hidden text-sm font-medium sm:inline">Note</span>
+          <Link to="/notes?new=1" aria-label="New note" title="New note" className={buttonClass({ variant: 'ghost', size: 'md', className: 'max-sm:w-11 max-sm:px-0' })}>
+            <Icon name="pencil" className="size-5 shrink-0 sm:size-4" />
+            <span className="hidden sm:inline">Note</span>
           </Link>
           <ThemePicker />
         </div>
@@ -186,7 +162,7 @@ function Shell() {
           ref={scrimRef}
           aria-hidden="true"
           onClick={() => closeMenu()}
-          className={`fixed inset-0 top-16 z-30 bg-scrim transition-opacity duration-300 lg:hidden ${
+          className={`fixed inset-x-0 top-16 bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] z-30 bg-scrim transition-opacity duration-300 lg:hidden ${
             drawerOpen ? 'opacity-50' : 'pointer-events-none opacity-0'
           }`}
         />
@@ -200,20 +176,26 @@ function Shell() {
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}
           onTouchCancel={onTouchEnd}
-          className={`fixed top-16 bottom-0 left-0 z-30 w-[min(20rem,85vw)] shrink-0 overflow-y-auto overscroll-contain border-r border-line bg-surface transition-transform duration-[400ms] ease-(--ease-drawer) lg:sticky lg:h-[calc(100dvh-4rem)] lg:w-72 lg:translate-x-0 lg:transition-none ${
+          className={`fixed top-16 bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] left-0 z-30 w-[min(20rem,85vw)] shrink-0 overflow-y-auto overscroll-contain border-r border-line bg-surface transition-transform duration-[400ms] ease-(--ease-drawer) lg:sticky lg:h-[calc(100dvh-4rem)] lg:w-72 lg:translate-x-0 lg:transition-none ${
             drawerOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
           <Sidebar animateKey={isDesktop ? 0 : openCount} />
         </aside>
 
-        <main id="main" tabIndex={-1} inert={drawerOpen} className="min-w-0 flex-1 px-4 pt-6 pb-16 focus:outline-none sm:px-8 sm:pt-8 lg:px-12">
+        <main
+          id="main"
+          tabIndex={-1}
+          inert={drawerOpen}
+          className="min-w-0 flex-1 px-4 pt-6 pb-[calc(var(--tabbar-h)+4rem+env(safe-area-inset-bottom))] focus:outline-none sm:px-8 sm:pt-10 lg:px-12"
+        >
           {/* Re-keyed per route so each page animates in. */}
           <div key={location.pathname} className="animate-page-in">
             <Outlet />
           </div>
         </main>
       </div>
+      {!isDesktop && <BottomTabs ref={menuButtonRef} menuOpen={drawerOpen} onMenu={() => (menuOpen ? closeMenu() : openMenu())} />}
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
       <PwaToasts />
       <ScrollRestoration

@@ -3,6 +3,7 @@ import { Layout } from './Layout';
 import { RouteError } from './RouteError';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { NotFound } from './NotFound';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 /**
  * The dashboard is the landing page, so it ships in the main bundle. Every other page is a
@@ -13,6 +14,12 @@ export const routes: RouteObject[] = [
     path: '/',
     element: <Layout />,
     errorElement: <RouteError />,
+    // First visit straight to a lazy page: show its shape while the chunk loads, not a blank screen.
+    hydrateFallbackElement: (
+      <div className="px-4 pt-10 sm:px-8 lg:px-12">
+        <PageSkeleton />
+      </div>
+    ),
     children: [
       {
         errorElement: <RouteError />,
