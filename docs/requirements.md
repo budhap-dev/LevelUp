@@ -22,7 +22,7 @@ We ship one PR at a time, squash-merged to `main`. Every merge to `main` deploys
 
 | PR | Scope | Contents | Status |
 |---|---|---|---|
-| 0 | Chore | Remove the never-run Azure Static Web Apps step from `.github/workflows/ci-deploy.yml`. This also confirms Git auto-deploy works on a trivial change. | ☐ |
+| 0 | Chore | Remove the never-run Azure Static Web Apps step from `.github/workflows/ci-deploy.yml`. This also confirms Git auto-deploy works on a trivial change. | ✅ |
 | 1 | Feature | Design Challenges (section 2) plus challenges C1–C4 | ☐ |
 | 2 | Topics | T1 enterprise-architecture, T2 integration-patterns, T3 applied-cryptography | ☐ |
 | 3 | Challenges | C5 monolith-to-cloud migration, C6 retail integration tender, C7 fintech mobile threat model | ☐ |
