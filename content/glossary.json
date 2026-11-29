@@ -9765,5 +9765,422 @@
     "related": [
       "cutover-go-live-planning"
     ]
+  },
+  {
+    "id": "business-capability-map",
+    "term": "Business Capability Map",
+    "aka": [
+      "Capability map",
+      "Capability heat map"
+    ],
+    "group": "architecture-design",
+    "definition": "A hierarchical model of what a business does (such as Price products or Fulfil orders), described independently of its org chart, processes and systems.",
+    "details": [
+      "Capabilities are stable for years, while organisations and systems change, so the map makes a lasting shared language.",
+      "Start with 20–50 level-1 capabilities on one page and go deeper only where a decision needs it.",
+      "A heat map colours capabilities by strategic importance, maturity, cost or risk to direct investment."
+    ],
+    "useCases": [
+      "Deciding where to invest, standardise or buy.",
+      "Finding duplicate applications that support the same capability."
+    ],
+    "related": [
+      "enterprise-architecture",
+      "business-requirement-gathering"
+    ]
+  },
+  {
+    "id": "togaf-adm",
+    "term": "TOGAF ADM",
+    "aka": [
+      "Architecture Development Method",
+      "TOGAF"
+    ],
+    "group": "architecture-design",
+    "definition": "The Open Group Architecture Framework's cycle for developing enterprise architecture: Preliminary, phases A–H, and requirements management at the centre.",
+    "details": [
+      "Phases run from Architecture Vision through business, information systems and technology architecture to migration planning, governance and change management.",
+      "Most successful practices tailor it heavily and run short cycles focused on one business problem.",
+      "Its vocabulary (baseline, target, transition architecture, work package) is useful even without the full method."
+    ],
+    "useCases": [
+      "A checklist of questions for a large transformation.",
+      "A common vocabulary between architects in different business units."
+    ],
+    "related": [
+      "enterprise-architecture"
+    ]
+  },
+  {
+    "id": "transition-architecture",
+    "term": "Transition Architecture",
+    "aka": [
+      "Plateau",
+      "Baseline and target architecture"
+    ],
+    "group": "architecture-design",
+    "definition": "A stable intermediate state between the current (baseline) and target architecture, where the business keeps working and has gained something useful.",
+    "details": [
+      "Each transition should be a sensible place to stop if funding or priorities change.",
+      "The gaps between states become work packages, sequenced by dependency, value and risk into a roadmap.",
+      "Transition states often include temporary integrations or duplicate data that must be planned for and later removed."
+    ],
+    "useCases": [
+      "Turning a multi-year target state into fundable steps.",
+      "Planning a migration that can't be done as a big bang."
+    ],
+    "related": [
+      "enterprise-architecture",
+      "zero-downtime-migrations"
+    ]
+  },
+  {
+    "id": "time-model",
+    "term": "TIME Model",
+    "aka": [
+      "Tolerate, Invest, Migrate, Eliminate",
+      "Application portfolio rationalisation"
+    ],
+    "group": "architecture-design",
+    "definition": "A portfolio rationalisation model that places each application on business value and technical condition, then decides to tolerate, invest in, migrate or eliminate it.",
+    "details": [
+      "High value and good condition: invest. High value and poor condition: migrate. Low value and good condition: tolerate. Low value and poor condition: eliminate.",
+      "Scores should come from business owners and engineers together, with evidence such as usage, incidents and cost.",
+      "Every eliminate decision needs a destination for users, data and records."
+    ],
+    "useCases": [
+      "Reducing a large application estate and its licence costs.",
+      "Rationalising duplicate systems after a merger."
+    ],
+    "related": [
+      "enterprise-architecture",
+      "technical-debt"
+    ]
+  },
+  {
+    "id": "architecture-principle",
+    "term": "Architecture Principle",
+    "aka": [
+      "Design principle"
+    ],
+    "group": "architecture-design",
+    "definition": "An enduring rule that guides architecture decisions, written as a statement with its rationale and implications.",
+    "details": [
+      "Good principles are few (about 10), specific enough to rule options out, and come with implications that say what changes.",
+      "For example: Buy for parity, build for differentiation, with the implication that custom builds of commodity capabilities need an exception.",
+      "Principles let teams decide alone in most cases, so reviews can focus on exceptions."
+    ],
+    "useCases": [
+      "Guiding routine decisions without a review board.",
+      "Explaining why an exception needs justification."
+    ],
+    "related": [
+      "enterprise-architecture",
+      "technical-strategy"
+    ]
+  },
+  {
+    "id": "reference-architecture",
+    "term": "Reference Architecture",
+    "aka": [
+      "Golden path",
+      "Blueprint"
+    ],
+    "group": "architecture-design",
+    "definition": "A proven, reusable design for a recurring type of solution, with the main decisions already made and the reasons recorded.",
+    "details": [
+      "It's broader than a standard (one technology choice) and more concrete than a pattern (a general idea).",
+      "The best ones ship as working templates or platform modules, not only as documents.",
+      "Teams following it should pass architecture review automatically, which is what makes it attractive to use."
+    ],
+    "useCases": [
+      "An internet-facing web application or an event-driven integration that many teams build.",
+      "Speeding up review by approving the reference once."
+    ],
+    "related": [
+      "enterprise-architecture",
+      "platform-engineering"
+    ]
+  },
+  {
+    "id": "enterprise-service-bus",
+    "term": "Enterprise Service Bus",
+    "aka": [
+      "ESB",
+      "Hub-and-spoke integration"
+    ],
+    "group": "backend-apis",
+    "definition": "A central integration platform that routes, transforms and orchestrates messages between applications, so they connect to the hub instead of to each other.",
+    "details": [
+      "It reduces point-to-point connections from roughly n² towards n, and centralises monitoring and mapping.",
+      "The common failure is putting business logic in the bus, which creates a central bottleneck team and a hard-to-change monolith.",
+      "Modern equivalents keep the hub thin (routing, transformation) and leave business rules in the services."
+    ],
+    "useCases": [
+      "Connecting many packaged applications (ERP, CRM, warehouse) in a large enterprise.",
+      "Mediating between protocols and formats, such as files, SOAP and REST."
+    ],
+    "related": [
+      "integration-patterns",
+      "messaging-event-streaming"
+    ]
+  },
+  {
+    "id": "ipaas",
+    "term": "iPaaS",
+    "aka": [
+      "Integration platform as a service"
+    ],
+    "group": "backend-apis",
+    "definition": "A cloud-hosted integration platform with prebuilt connectors, mapping, orchestration and monitoring for connecting SaaS and on-premises systems.",
+    "details": [
+      "Examples include MuleSoft, Boomi, Workato and Azure Logic Apps.",
+      "Connectors handle authentication, pagination and rate limits for popular SaaS products.",
+      "Costs grow with connections or message volume, and complex logic in low-code flows is hard to test and review."
+    ],
+    "useCases": [
+      "SaaS-heavy organisations connecting CRM, HR, finance and marketing tools.",
+      "Teams without capacity to build and run their own integration services."
+    ],
+    "related": [
+      "integration-patterns"
+    ]
+  },
+  {
+    "id": "api-led-connectivity",
+    "term": "API-led Connectivity",
+    "aka": [
+      "System, process and experience APIs"
+    ],
+    "group": "backend-apis",
+    "definition": "An approach that organises integrations into three API layers: system APIs that expose systems of record, process APIs that combine them, and experience APIs shaped for each consumer.",
+    "details": [
+      "System APIs hide each backend's quirks, so consumers don't couple to the ERP or mainframe directly.",
+      "It pays off when many consumers reuse the same data; for a single integration it adds layers without benefit.",
+      "Each layer adds latency and an extra deployable to run."
+    ],
+    "useCases": [
+      "Exposing core systems to web, mobile and partner channels.",
+      "Replacing a backend behind a stable system API."
+    ],
+    "related": [
+      "integration-patterns",
+      "api-styles"
+    ]
+  },
+  {
+    "id": "canonical-data-model",
+    "term": "Canonical Data Model",
+    "aka": [
+      "CDM",
+      "Enterprise data model"
+    ],
+    "group": "backend-apis",
+    "definition": "A shared, organisation-wide format for a business entity (such as Customer) that every integration translates into and out of.",
+    "details": [
+      "It reduces the number of mappings from n² towards 2n.",
+      "The trap: one model for the whole enterprise grows into a slow-moving compromise that fits nobody and needs a committee to change.",
+      "Keeping canonical models small and scoped to one domain or exchange avoids most of the pain."
+    ],
+    "useCases": [
+      "A hub connecting many systems that exchange the same entity.",
+      "Standard events shared across a domain."
+    ],
+    "related": [
+      "integration-patterns",
+      "domain-driven-design"
+    ]
+  },
+  {
+    "id": "anti-corruption-layer",
+    "term": "Anti-corruption Layer",
+    "aka": [
+      "ACL",
+      "Translation layer"
+    ],
+    "group": "backend-apis",
+    "definition": "A translation layer between your model and an external or legacy system, so the other system's concepts, codes and quirks don't leak into your design.",
+    "details": [
+      "It translates data and protocols in both directions and is the only code that knows the legacy model.",
+      "It comes from domain-driven design, where it protects one bounded context from another.",
+      "It's also where you handle the legacy system's failure modes, batching and odd encodings."
+    ],
+    "useCases": [
+      "Integrating with a mainframe or a packaged ERP.",
+      "Replacing a legacy system gradually behind a stable interface."
+    ],
+    "related": [
+      "integration-patterns",
+      "domain-driven-design",
+      "architecture-patterns"
+    ]
+  },
+  {
+    "id": "authenticated-encryption",
+    "term": "Authenticated Encryption",
+    "aka": [
+      "AEAD",
+      "AES-GCM",
+      "ChaCha20-Poly1305"
+    ],
+    "group": "quality-security",
+    "definition": "Encryption that provides confidentiality and integrity together: decryption fails if the ciphertext, its tag or its associated data was changed.",
+    "details": [
+      "AES-GCM and ChaCha20-Poly1305 are the standard choices; both use a 96-bit nonce and a 128-bit tag.",
+      "Associated data (such as a tenant id) is authenticated but not encrypted, binding the ciphertext to its context.",
+      "Plain AES in ECB, CBC or CTR mode gives no integrity, which allows tampering and padding-oracle attacks."
+    ],
+    "useCases": [
+      "Field-level encryption of sensitive data.",
+      "Every TLS 1.3 connection."
+    ],
+    "related": [
+      "applied-cryptography",
+      "networking-fundamentals"
+    ]
+  },
+  {
+    "id": "nonce",
+    "term": "Nonce",
+    "aka": [
+      "IV",
+      "Initialisation vector",
+      "Number used once"
+    ],
+    "group": "quality-security",
+    "definition": "A value used once per encryption under a key, so that encrypting the same plaintext twice gives different ciphertexts.",
+    "details": [
+      "AES-GCM and ChaCha20-Poly1305 require nonces to be unique per key; they don't need to be secret.",
+      "Reusing a GCM nonce reveals the XOR of the plaintexts and lets an attacker forge messages.",
+      "XChaCha20 (192-bit nonce) and misuse-resistant modes such as AES-GCM-SIV make accidental reuse far less dangerous."
+    ],
+    "useCases": [
+      "Every authenticated encryption call.",
+      "Deciding how many messages one key may encrypt."
+    ],
+    "related": [
+      "applied-cryptography"
+    ]
+  },
+  {
+    "id": "hmac",
+    "term": "HMAC",
+    "aka": [
+      "Message authentication code",
+      "MAC",
+      "Keyed hash"
+    ],
+    "group": "quality-security",
+    "definition": "A message authentication code built from a hash function and a shared secret key, proving that a message came from a key holder and wasn't changed.",
+    "details": [
+      "HMAC-SHA-256 is the common choice; concatenating a key and a message and hashing them is not a safe substitute because of length-extension attacks.",
+      "Verify HMACs with a constant-time comparison.",
+      "Unlike a signature, it can't prove to a third party who created the message, since every key holder can."
+    ],
+    "useCases": [
+      "Signing webhook payloads and internal tokens.",
+      "Keyed fingerprints (blind indexes) for searching encrypted fields."
+    ],
+    "related": [
+      "applied-cryptography",
+      "api-styles"
+    ]
+  },
+  {
+    "id": "key-derivation-function",
+    "term": "Key Derivation Function",
+    "aka": [
+      "KDF",
+      "HKDF",
+      "Argon2id"
+    ],
+    "group": "quality-security",
+    "definition": "A function that turns input key material into one or more keys of the right length and quality.",
+    "details": [
+      "HKDF derives several labelled keys from a strong secret quickly, giving each purpose its own key.",
+      "Password KDFs (Argon2id, scrypt, bcrypt) are deliberately slow and memory-hard to resist guessing.",
+      "Never use a plain hash of a password as a key, and never use HKDF on a password."
+    ],
+    "useCases": [
+      "Separate encryption and MAC keys per tenant from one master key.",
+      "Storing passwords or deriving a key from a passphrase."
+    ],
+    "related": [
+      "applied-cryptography",
+      "authentication-authorisation"
+    ]
+  },
+  {
+    "id": "hardware-security-module",
+    "term": "Hardware Security Module",
+    "aka": [
+      "HSM",
+      "KMS",
+      "Key management service"
+    ],
+    "group": "quality-security",
+    "definition": "Tamper-resistant hardware that generates, stores and uses cryptographic keys without exporting them in clear.",
+    "details": [
+      "Cloud KMS services are managed, multi-tenant services built on HSMs, with IAM, rotation and audit logs.",
+      "Dedicated or single-tenant HSMs suit payment schemes, sovereignty requirements and special algorithms, at the cost of running availability yourself.",
+      "HSMs are validated against FIPS 140-2 or 140-3, typically at level 3."
+    ],
+    "useCases": [
+      "The root of an envelope-encryption key hierarchy.",
+      "Signing keys for software releases or a certificate authority."
+    ],
+    "related": [
+      "applied-cryptography",
+      "cloud-fundamentals",
+      "azure"
+    ]
+  },
+  {
+    "id": "tokenisation",
+    "term": "Tokenisation",
+    "aka": [
+      "Tokenization",
+      "Token vault"
+    ],
+    "group": "quality-security",
+    "definition": "Replacing a sensitive value, such as a card number, with a random token that has no mathematical link to it, keeping the real value only in a secured vault.",
+    "details": [
+      "Systems that hold only tokens and can't detokenise can be taken out of PCI DSS scope; encrypted card numbers generally stay in scope where the key can be reached.",
+      "The vault becomes a critical dependency that needs high availability and tightly authorised, rate-limited detokenisation.",
+      "Format-preserving tokens keep the shape of the original for legacy systems."
+    ],
+    "useCases": [
+      "Card payments, keeping PANs out of order, CRM and analytics systems.",
+      "Pseudonymising national identifiers."
+    ],
+    "related": [
+      "applied-cryptography",
+      "data-privacy"
+    ]
+  },
+  {
+    "id": "post-quantum-cryptography",
+    "term": "Post-quantum Cryptography",
+    "aka": [
+      "PQC",
+      "ML-KEM",
+      "ML-DSA",
+      "Crypto agility"
+    ],
+    "group": "quality-security",
+    "definition": "Public-key algorithms designed to resist attacks by large quantum computers, which would break RSA and elliptic-curve cryptography.",
+    "details": [
+      "NIST standardised ML-KEM (FIPS 203) for key establishment and ML-DSA (FIPS 204) and SLH-DSA (FIPS 205) for signatures in 2024.",
+      "Harvest now, decrypt later means recorded traffic is already at risk, so hybrid key exchange (X25519 with ML-KEM) comes first.",
+      "Migrating needs crypto agility: an inventory of algorithm use, versioned data and central crypto libraries."
+    ],
+    "useCases": [
+      "Protecting data that must stay confidential for 10 years or more.",
+      "Planning replacements for long-lived signing keys and roots of trust."
+    ],
+    "related": [
+      "applied-cryptography",
+      "networking-fundamentals"
+    ]
   }
 ]

@@ -3,7 +3,7 @@
 This is the working backlog for the next round of LevelUp Engineer. It covers a new feature (Design Challenges), 9 new topics and 13 challenges, delivered over 8 PRs. Tick items off here as they merge.
 
 - **Agreed:** 2026-11-28
-- **Status:** in progress (PR 1 done, PR 2 next)
+- **Status:** in progress (PR 2 done, PR 3 next)
 
 ## Contents
 
@@ -24,7 +24,7 @@ We ship one PR at a time, squash-merged to `main`. Every merge to `main` deploys
 |---|---|---|---|
 | 0 | Chore | Remove the never-run Azure Static Web Apps step from `.github/workflows/ci-deploy.yml`. This also confirms Git auto-deploy works on a trivial change. | ✅ |
 | 1 | Feature | Design Challenges (section 2) plus challenges C1–C4 | ✅ |
-| 2 | Topics | T1 enterprise-architecture, T2 integration-patterns, T3 applied-cryptography | ☐ |
+| 2 | Topics | T1 enterprise-architecture, T2 integration-patterns, T3 applied-cryptography | ✅ |
 | 3 | Challenges | C5 monolith-to-cloud migration, C6 retail integration tender, C7 fintech mobile threat model | ☐ |
 | 4 | Topics | T4 transactions-concurrency-control, T5 ai-evaluation-engineering, T6 compliance-governance | ☐ |
 | 5 | Challenges | C8 news feed, C9 public API platform, C10 AI support assistant | ☐ |

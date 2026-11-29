@@ -36,7 +36,8 @@ describe('pathProgress', () => {
     const all = Object.fromEntries(staff.steps.filter((s) => !s.optional).map((s) => [s.topicId, learned()]));
     const pp = pathProgress(staff, all);
     expect(pp.learned).toBe(pp.required);
-    expect(pp.next?.meta.id).toBe('llms-rag-agents'); // only the optional step is left
+    // only optional steps are left, so "next" is the first of them
+    expect(pp.next?.meta.id).toBe(staff.steps.find((s) => s.optional)?.topicId);
   });
 });
 
