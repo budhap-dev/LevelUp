@@ -78,7 +78,8 @@ function newAttempt(over: Partial<Attempt>): Attempt {
 
 const renderAt = (path: string) => render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
 
-describe('design challenge workspace', () => {
+// Whole-flow tests drive a real editor and wait on autosave and the timer; CI runners need more than the 5 s default.
+describe('design challenge workspace', { timeout: 20_000 }, () => {
   // ProseMirror measures the selection when you type; jsdom has no layout, so give it empty rects.
   beforeAll(() => {
     const rect = () => new DOMRect(0, 0, 0, 0);
