@@ -1,14 +1,29 @@
 import { readdir, readFile, mkdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { z } from 'zod';
-import { GlossaryFile, GroupsFile, PathsFile, type GlossaryEntry, type Manifest, type SearchRecord, type Topic } from '../../src/lib/content/schema.ts';
+import {
+  GlossaryFile,
+  GroupsFile,
+  PathsFile,
+  type ChallengeBrief,
+  type ChallengeSolution,
+  type GlossaryEntry,
+  type Manifest,
+  type SearchRecord,
+  type Topic,
+} from '../../src/lib/content/schema.ts';
 import { Diagnostics } from './diagnostics.ts';
 import { buildTopic, type BuiltTopic } from './build-topic.ts';
+import { buildChallenge, type BuiltChallenge } from './build-challenge.ts';
+
+/** content/challenges holds design challenges, not a topic group. */
+export const CHALLENGES_DIR = 'challenges';
 
 export interface ContentBuild {
   manifest: Manifest;
   topics: Topic[];
   glossary: GlossaryEntry[];
+  challenges: { brief: ChallengeBrief; solution: ChallengeSolution }[];
   search: SearchRecord[];
   diagnostics: Diagnostics;
 }
@@ -45,7 +60,14 @@ export async function buildContent(contentDir: string): Promise<ContentBuild> {
 
   const entries = await readdir(contentDir, { withFileTypes: true });
   const files: string[] = [];
+  const challengeFiles: string[] = [];
   for (const entry of entries) {
+    if (entry.isDirectory() && entry.name === CHALLENGES_DIR) {
+      if (groupIds.has(CHALLENGES_DIR)) diag.error('groups.json', `"${CHALLENGES_DIR}" is reserved for design challenges`);
+      const inner = await readdir(path.join(contentDir, entry.name), { withFileTypes: true });
+      for (const f of inner) if (f.isFile() && f.name.endsWith('.md') && !f.name.startsWith('_')) challengeFiles.push(`${entry.name}/${f.name}`);
+      continue;
+    }
     if (entry.isDirectory()) {
       if (!groupIds.has(entry.name)) {
         diag.error(`${entry.name}/`, `folder is not a group in groups.json`);
@@ -89,6 +111,25 @@ export async function buildContent(contentDir: string): Promise<ContentBuild> {
     }
   }
 
+  // Design challenges, checked against the topics, their questions and the paths.
+  const challenges: BuiltChallenge[] = [];
+  for (const file of challengeFiles.sort()) {
+    const built = await buildChallenge({ file, source: await readFile(path.join(contentDir, file), 'utf8') }, diag);
+    if (built) challenges.push(built);
+  }
+  const questionRefs = new Set(topics.flatMap((t) => t.questions.map((q) => `${t.meta.id}#${q.id}`)));
+  const pathIds = new Set(paths.map((p) => p.id));
+  const challengeIds = new Set<string>();
+  for (const { brief } of challenges) {
+    const { meta } = brief;
+    const file = `${CHALLENGES_DIR}/${meta.id}.md`;
+    if (challengeIds.has(meta.id)) diag.error(file, `duplicate challenge id "${meta.id}"`);
+    challengeIds.add(meta.id);
+    for (const r of meta.relatedTopics) if (!byId.has(r)) diag.error(file, `related topic "${r}" does not exist`);
+    for (const q of meta.relatedQuestions) if (!questionRefs.has(q)) diag.error(file, `related question "${q}" does not exist`);
+    for (const p of meta.paths) if (!pathIds.has(p)) diag.error(file, `path "${p}" does not exist`);
+  }
+
   const seenTerms = new Map<string, string>();
   for (const g of glossary) {
     const termKey = g.term.toLowerCase();
@@ -115,10 +156,18 @@ export async function buildContent(contentDir: string): Promise<ContentBuild> {
   topics.sort((a, b) => (groupOrder.get(a.meta.group) ?? 99) - (groupOrder.get(b.meta.group) ?? 99) || a.meta.title.localeCompare(b.meta.title));
 
   return {
-    manifest: { generatedAt: new Date().toISOString(), groups, topics: topics.map((t) => t.meta), paths, glossaryCount: sortedGlossary.length },
+    manifest: {
+      generatedAt: new Date().toISOString(),
+      groups,
+      topics: topics.map((t) => t.meta),
+      paths,
+      glossaryCount: sortedGlossary.length,
+      challenges: challenges.map((c) => c.brief.meta),
+    },
     topics: topics.map(({ search: _search, ...topic }) => topic),
     glossary: sortedGlossary,
-    search: [...topics.flatMap((t) => t.search), ...glossarySearch],
+    challenges: challenges.map(({ brief, solution }) => ({ brief, solution })),
+    search: [...topics.flatMap((t) => t.search), ...glossarySearch, ...challenges.map((c) => c.search)],
     diagnostics: diag,
   };
 }
@@ -131,7 +180,7 @@ async function writeIfChanged(file: string, content: string) {
 /** Write the build to disk, touching only files whose content changed (keeps Vite HMR quiet). */
 export async function writeContent(outDir: string, build: ContentBuild) {
   const topicsDir = path.join(outDir, 'topics');
-  await mkdir(topicsDir, { recursive: true });
+  await mkdir(outDir, { recursive: true });
 
   // generatedAt changes every run, so compare without it to avoid needless rewrites (and HMR reloads).
   const manifestFile = path.join(outDir, 'manifest.json');
@@ -144,13 +193,20 @@ export async function writeContent(outDir: string, build: ContentBuild) {
   await writeIfChanged(path.join(outDir, 'search.json'), JSON.stringify(build.search));
   await writeIfChanged(path.join(outDir, 'glossary.json'), JSON.stringify(build.glossary));
 
+  await writeAll(topicsDir, build.topics.map((t) => [t.meta.id, t]));
+  await writeAll(path.join(outDir, 'challenges'), build.challenges.map((c) => [c.brief.meta.id, c.brief]));
+  await writeAll(path.join(outDir, 'challenge-solutions'), build.challenges.map((c) => [c.solution.id, c.solution]));
+}
+
+/** Write `<id>.json` per item into `dir`, removing files for items that no longer exist. */
+async function writeAll(dir: string, items: [string, unknown][]) {
+  await mkdir(dir, { recursive: true });
   const keep = new Set<string>();
-  for (const topic of build.topics) {
-    const name = `${topic.meta.id}.json`;
-    keep.add(name);
-    await writeIfChanged(path.join(topicsDir, name), JSON.stringify(topic));
+  for (const [id, value] of items) {
+    keep.add(`${id}.json`);
+    await writeIfChanged(path.join(dir, `${id}.json`), JSON.stringify(value));
   }
-  for (const name of await readdir(topicsDir)) {
-    if (!keep.has(name)) await rm(path.join(topicsDir, name));
+  for (const name of await readdir(dir)) {
+    if (!keep.has(name)) await rm(path.join(dir, name));
   }
 }

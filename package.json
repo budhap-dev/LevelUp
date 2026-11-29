@@ -18,6 +18,7 @@
     "topic": "bash scripts/topic.sh",
     "notes": "npm run -s notes:vendor -- --quiet && tsx scripts/notes/cli.ts",
     "notes:vendor": "tsx scripts/notes/bundle-sanitizer.ts",
+    "challenges": "npm run -s content -- --quiet && npm run -s notes:vendor -- --quiet && tsx scripts/challenges/cli.ts",
     "deploy": "npx vercel deploy --prod --yes --build-env GIT_SHA=$(git rev-parse --short=7 HEAD)"
   },
   "dependencies": {

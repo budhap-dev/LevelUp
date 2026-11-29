@@ -15,6 +15,7 @@ export const NAV = {
   summary: { to: '/summary', label: 'Content summary', icon: 'summary', hue: 'insight' },
   interview: { to: '/interview', label: 'Interview mode', icon: 'chat', hue: 'warning' },
   flashcards: { to: '/flashcards', label: 'Flashcards', icon: 'layers', hue: 'warning' },
+  challenges: { to: '/challenges', label: 'Design challenges', icon: 'target', hue: 'warning' },
   glossary: { to: '/glossary', label: 'Glossary', icon: 'glossary', hue: 'info' },
   bookmarks: { to: '/bookmarks', label: 'Bookmarks', icon: 'bookmark', hue: 'special' },
   notes: { to: '/notes', label: 'Notes', icon: 'note', hue: 'accent' },

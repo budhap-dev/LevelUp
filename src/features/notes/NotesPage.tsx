@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { lockApp } from '@/lib/app-lock';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { NotesApiError, notesApi } from '@/lib/notes/client';
@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { NotesIllustration, SearchIllustration } from '@/components/ui/illustrations';
 import { ListSkeleton } from '@/components/ui/Skeleton';
 import { NoteEditor } from './NoteEditor';
+import { LockScreen } from '@/components/LockScreen';
 
 type Access = 'checking' | 'locked' | 'unlocked' | { error: string };
 
@@ -40,7 +41,7 @@ export function NotesPage() {
       </div>
     );
   }
-  if (access === 'locked') return <LockScreen onUnlocked={() => setAccess('unlocked')} />;
+  if (access === 'locked') return <LockScreen title="Notes are locked" onUnlocked={() => setAccess('unlocked')} />;
   if (access === 'unlocked') return <Workspace onLocked={() => setAccess('locked')} />;
   return (
     <div className="mx-auto max-w-md py-10 text-center">
@@ -51,61 +52,6 @@ export function NotesPage() {
       <Button onClick={check} className="mt-5" leading={<Icon name="refresh" className="size-4" />}>
         Try again
       </Button>
-    </div>
-  );
-}
-
-function LockScreen({ onUnlocked }: { onUnlocked: () => void }) {
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await notesApi.unlock(password);
-      onUnlocked();
-    } catch (err) {
-      setError(message(err));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="mx-auto mt-8 max-w-sm rounded-2xl border border-line bg-surface p-6 shadow-md sm:mt-16">
-      <span className="flex size-11 items-center justify-center rounded-xl bg-accent-soft text-accent-ink">
-        <Icon name="lock" className="size-5" />
-      </span>
-      <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-fg">Notes are locked</h1>
-      <p className="mt-1 text-sm text-muted">Enter your passphrase. This browser stays unlocked for 30 days.</p>
-      <form onSubmit={(e) => void submit(e)} className="mt-5 space-y-3">
-        <label htmlFor="notes-passphrase" className="block text-sm font-medium text-fg">
-          Passphrase
-        </label>
-        <input
-          id="notes-passphrase"
-          type="password"
-          autoComplete="current-password"
-          autoFocus
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          aria-invalid={!!error}
-          aria-describedby={error ? 'notes-passphrase-error' : undefined}
-          className={`${inputClass} ${error ? 'animate-shake border-danger' : ''}`}
-        />
-        {error && (
-          <p id="notes-passphrase-error" role="alert" className="flex items-center gap-1.5 text-sm font-medium text-danger-ink">
-            <Icon name="alert" className="size-4 shrink-0" />
-            {error}
-          </p>
-        )}
-        <Button type="submit" loading={busy} disabled={!password} className="w-full">
-          {busy ? 'Unlocking…' : 'Unlock'}
-        </Button>
-      </form>
     </div>
   );
 }

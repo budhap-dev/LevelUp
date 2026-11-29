@@ -84,8 +84,8 @@ describe('notes section', () => {
     expect(within(nav).getByRole('heading', { name: 'Library' })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Notes' })).toHaveAttribute('href', '/notes');
     for (const link of screen.getAllByRole('link', { name: 'New note' })) expect(link).toHaveAttribute('href', '/notes?new=1');
-    // The menu never lists note titles, so it doesn't call the API on every page.
-    expect(api.fetchMock).not.toHaveBeenCalled();
+    // The menu never lists note titles, so it doesn't call the notes API on every page.
+    expect(api.calls.filter((c) => c.includes('/api/notes'))).toEqual([]);
   });
 
   it('opens a fresh note from a New note link, once', async () => {

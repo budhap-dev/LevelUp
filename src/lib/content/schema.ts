@@ -3,9 +3,9 @@
  * Keep this file free of browser/Node-specific imports.
  */
 import { z } from 'zod';
-import { LEVELS, SECTIONS, type SectionId } from './constants';
+import { CHALLENGE_AREAS, CHALLENGE_LEVELS, LEVELS, SECTIONS, type ChallengeArea, type ChallengeLevel, type SectionId } from './constants';
 
-export { LEVELS, SECTIONS, type SectionId };
+export { LEVELS, SECTIONS, type SectionId, type ChallengeArea, type ChallengeLevel };
 export const Level = z.enum(LEVELS);
 export type Level = z.infer<typeof Level>;
 
@@ -115,8 +115,9 @@ export const PathsFile = z.array(LearningPath);
  *   section  — a top-level section, or an H3 sub-heading inside one
  *   question — an interview question (anchor opens it on the topic page)
  *   cheat    — a cheat-sheet flashcard
+ *   challenge — a design challenge (title and scenario only; never the reference solution)
  */
-export type SearchKind = 'topic' | 'section' | 'question' | 'cheat' | 'glossary';
+export type SearchKind = 'topic' | 'section' | 'question' | 'cheat' | 'glossary' | 'challenge';
 
 export interface SearchRecord {
   /** Unique across the index. */
@@ -141,6 +142,8 @@ export interface Manifest {
   paths: LearningPath[];
   /** Number of glossary entries; the entries themselves load lazily (src/generated/glossary.json). */
   glossaryCount: number;
+  /** Design challenges; each brief and each reference solution is a separate lazy chunk. */
+  challenges: ChallengeMeta[];
 }
 
 /** One glossary entry (content/glossary.json). Plain text; `backticks` render as code. */
@@ -157,3 +160,68 @@ export const GlossaryEntry = z.strictObject({
 });
 export type GlossaryEntry = z.output<typeof GlossaryEntry>;
 export const GlossaryFile = z.array(GlossaryEntry);
+
+/* ------------------------------------------------------------ Design challenges */
+
+const ChallengeAreaId = z.enum(CHALLENGE_AREAS.map((a) => a.id) as [ChallengeArea, ...ChallengeArea[]]);
+
+/** `topic-id#question-id`, checked against the compiled topics. */
+const QuestionRef = z.string().regex(/^[a-z0-9-]+#[a-z0-9-]+$/, 'must look like "topic-id#question-id"');
+
+export const ChallengeFrontmatter = z.strictObject({
+  id: slug,
+  title: z.string().min(1),
+  /** One sentence for cards and search. */
+  summary: z.string().min(1),
+  area: ChallengeAreaId,
+  level: z.enum(CHALLENGE_LEVELS),
+  timedMinutes: z.number().int().positive().default(45),
+  takeHomeHours: z.number().positive(),
+  relatedTopics: z.array(slug).min(1),
+  relatedQuestions: z.array(QuestionRef).default([]),
+  paths: z.array(slug).default([]),
+  lastReviewed: IsoDate,
+});
+export type ChallengeFrontmatter = z.output<typeof ChallengeFrontmatter>;
+
+export interface Deliverable {
+  /** Slug of the heading; keys the learner's answer for this deliverable. */
+  key: string;
+  title: string;
+  promptHtml: string;
+}
+
+export interface RubricDimension {
+  /** Slug of the heading; keys self-scores and reviews. */
+  key: string;
+  title: string;
+  descriptionHtml: string;
+  /** What each score looks like. 1 and 4 are always present; 2 and 3 are optional. */
+  anchors: Partial<Record<1 | 2 | 3 | 4, string>>;
+}
+
+export interface ChallengeMeta extends ChallengeFrontmatter {
+  deliverableCount: number;
+  rubricKeys: string[];
+}
+
+/** Everything the learner sees before submitting. */
+export interface ChallengeBrief {
+  meta: ChallengeMeta;
+  scenarioHtml: string;
+  requirementsHtml: string;
+  constraintsHtml: string;
+  deliverables: Deliverable[];
+  rubric: RubricDimension[];
+  hintsHtml: string[];
+}
+
+/** Revealed after submission: a separate chunk, so the page never loads it early. */
+export interface ChallengeSolution {
+  id: string;
+  /** Reference answer per deliverable key. */
+  byDeliverable: Record<string, string>;
+  /** Anything in the solution not under a deliverable heading (e.g. "Trade-offs taken"). */
+  extraHtml: string;
+  commonMistakesHtml: string;
+}

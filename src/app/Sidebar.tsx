@@ -211,6 +211,7 @@ export function Sidebar({ animateKey }: { animateKey: number }) {
           <ul className="space-y-0.5">
             <NavRow item={NAV.interview} anim={stagger()} badge={due.questions} />
             <NavRow item={NAV.flashcards} anim={stagger()} badge={due.flashcards} />
+            <NavRow item={NAV.challenges} anim={stagger()} />
           </ul>
         </section>
 

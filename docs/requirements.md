@@ -3,7 +3,7 @@
 This is the working backlog for the next round of LevelUp Engineer. It covers a new feature (Design Challenges), 9 new topics and 13 challenges, delivered over 8 PRs. Tick items off here as they merge.
 
 - **Agreed:** 2026-11-28
-- **Status:** planned, not started
+- **Status:** in progress (PR 1 in review)
 
 ## Contents
 
@@ -23,7 +23,7 @@ We ship one PR at a time, squash-merged to `main`. Every merge to `main` deploys
 | PR | Scope | Contents | Status |
 |---|---|---|---|
 | 0 | Chore | Remove the never-run Azure Static Web Apps step from `.github/workflows/ci-deploy.yml`. This also confirms Git auto-deploy works on a trivial change. | ✅ |
-| 1 | Feature | Design Challenges (section 2) plus challenges C1–C4 | ☐ |
+| 1 | Feature | Design Challenges (section 2) plus challenges C1–C4 | 🟡 in review |
 | 2 | Topics | T1 enterprise-architecture, T2 integration-patterns, T3 applied-cryptography | ☐ |
 | 3 | Challenges | C5 monolith-to-cloud migration, C6 retail integration tender, C7 fintech mobile threat model | ☐ |
 | 4 | Topics | T4 transactions-concurrency-control, T5 ai-evaluation-engineering, T6 compliance-governance | ☐ |
@@ -138,16 +138,16 @@ In-app review through the Claude API is **out of scope** for now (see 6.2).
 
 ### 2.8 Acceptance criteria (PR 1)
 
-- [ ] The pipeline validates challenge files: frontmatter, required sections, deliverables ≥ 3, rubric 5–6 dimensions with 1 and 4 anchors, hints 3–5, and that related topic and question ids exist. A broken file fails the build.
+- [x] The pipeline validates challenge files: frontmatter, required sections, deliverables ≥ 3, rubric 5–6 dimensions with 1 and 4 anchors, hints 3–5, and that related topic and question ids exist. A broken file fails the build.
 - [ ] Catalogue, brief, workspace and results screens work in all 7 themes, on mobile and desktop.
-- [ ] Timed and take-home attempts can be started, autosaved, reloaded and submitted. The timer auto-submits on expiry.
-- [ ] Before submission, the reference solution is not in the page, the network responses or the search index.
-- [ ] Self-scores and the reflection save after submission.
+- [x] Timed and take-home attempts can be started, autosaved, reloaded and submitted. The timer auto-submits on expiry.
+- [x] Before submission, the reference solution is not in the page, the network responses or the search index.
+- [x] Self-scores and the reflection save after submission.
 - [ ] The CLI `list`, `show`, `review` and `delete-review` work against the database. `review` rejects unknown dimensions or out-of-range scores.
-- [ ] A Claude review appears in the results view.
-- [ ] Unit tests cover the parser and validation, attempt state rules and the CLI review validation. A component test covers the workspace flow.
+- [x] A Claude review appears in the results view.
+- [x] Unit tests cover the parser and validation, attempt state rules and the CLI review validation. A component test covers the workspace flow.
 - [ ] Mermaid diagrams in reference solutions render (`data-state=rendered`).
-- [ ] C1–C4 are written to the standard in section 5.2.
+- [x] C1–C4 are written to the standard in section 5.2.
 
 ---
 
