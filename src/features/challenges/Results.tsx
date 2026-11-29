@@ -165,18 +165,21 @@ function AskForReview({ attempt, title }: { attempt: Attempt; title: string }) {
     }
   };
   return (
-    <Card className="flex flex-wrap items-start gap-4 p-5 sm:p-6">
+    <Card className="flex items-start gap-4 p-5 sm:p-6">
       <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-special-soft text-special">
         <Icon name="sparkles" className="size-5" />
       </span>
       <div className="min-w-0 flex-1">
         <h2 className="text-lg font-bold text-fg">Not reviewed yet</h2>
         <p className="mt-1 text-sm text-muted">Ask Claude in Claude Code to review it. The review scores every rubric dimension and appears here when it’s done.</p>
-        <code className="mt-3 block rounded-lg bg-subtle px-3 py-2 text-sm break-all text-fg-soft">{text}</code>
+        {/* The Copy button sits under the request on phones, so the request gets the full width. */}
+        <div className="mt-3 flex flex-col items-start gap-2 sm:flex-row">
+          <code className="block w-full min-w-0 flex-1 rounded-lg bg-subtle px-3 py-2 text-sm [overflow-wrap:anywhere] text-fg-soft">{text}</code>
+          <Button variant="outline" size="sm" className="shrink-0" onClick={() => void copy()}>
+            Copy
+          </Button>
+        </div>
       </div>
-      <Button variant="outline" size="sm" onClick={() => void copy()}>
-        Copy
-      </Button>
     </Card>
   );
 }
