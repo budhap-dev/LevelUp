@@ -9,7 +9,8 @@ export class NotesApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** A same-origin call to /api/<path>. Shared with the challenges client. */
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api/${path}`, {
@@ -18,7 +19,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       headers: { [CLIENT_HEADER]: '1', ...init.headers },
     });
   } catch {
-    throw new NotesApiError(0, navigator.onLine === false ? 'You’re offline. Notes need a connection.' : 'Couldn’t reach the server.');
+    throw new NotesApiError(0, navigator.onLine === false ? 'You’re offline. Notes and challenge attempts need a connection.' : 'Couldn’t reach the server.');
   }
   if (res.status === 204) return undefined as T;
   const body = (await res.json().catch(() => ({}))) as { error?: string } & T;
@@ -26,7 +27,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body;
 }
 
-const sendJson = (method: string, body: unknown): RequestInit => ({
+export const sendJson = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify(body),

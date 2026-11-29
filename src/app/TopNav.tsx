@@ -385,6 +385,7 @@ export function TopNav() {
         <TopLink item={NAV.paths} label="Paths" />
         <TopLink item={NAV.interview} label="Interview" badge={due.questions} />
         <TopLink item={NAV.flashcards} badge={due.flashcards} />
+        <TopLink item={NAV.challenges} label="Challenges" />
         <LibraryMenu />
         <TopLink item={NAV.settings} className="ml-auto" />
       </ul>

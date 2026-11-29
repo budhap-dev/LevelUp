@@ -35,6 +35,21 @@ export const routes: RouteObject[] = [
           },
           { path: 'interview', lazy: async () => ({ Component: (await import('@/features/interview/InterviewPage')).InterviewPage }) },
           { path: 'flashcards', lazy: async () => ({ Component: (await import('@/features/flashcards/FlashcardsPage')).FlashcardsPage }) },
+          { path: 'challenges', lazy: async () => ({ Component: (await import('@/features/challenges/ChallengesPage')).ChallengesPage }) },
+          {
+            path: 'challenges/:challengeId',
+            lazy: async () => {
+              const m = await import('@/features/challenges/ChallengePage');
+              return { Component: m.ChallengePage, loader: m.loader };
+            },
+          },
+          {
+            path: 'challenges/:challengeId/attempts/:attemptId',
+            lazy: async () => {
+              const m = await import('@/features/challenges/AttemptPage');
+              return { Component: m.AttemptPage, loader: m.loader };
+            },
+          },
           { path: 'paths', lazy: async () => ({ Component: (await import('@/features/paths/PathsPage')).PathsPage }) },
           { path: 'paths/:pathId', lazy: async () => ({ Component: (await import('@/features/paths/PathPage')).PathPage }) },
           { path: 'bookmarks', lazy: async () => ({ Component: (await import('@/features/bookmarks/BookmarksPage')).BookmarksPage }) },

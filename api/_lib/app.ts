@@ -10,10 +10,15 @@ import {
 } from './auth.js';
 import { htmlToText, sanitizeNoteHtml } from './html.js';
 import type { NotesRepo } from './repo.js';
+import type { AttemptWrite, ChallengesRepo } from './challenges-repo.js';
+import { DEADLINE_GRACE_SEC, MAX_REFLECTION, MAX_TIME_LIMIT_MIN, type AttemptStatus, type AttemptSummary } from '../../src/lib/challenges/types.js';
+import { RUBRIC_MAX, RUBRIC_MIN } from '../../src/lib/content/constants.js';
 
 export interface AppConfig {
   /** Called lazily so a missing DATABASE_URL only fails requests that need the database. */
   repo: () => NotesRepo;
+  /** Design-challenge attempts. Optional so a deployment without it still serves notes. */
+  challenges?: () => ChallengesRepo;
   password: string | undefined;
   sessionSecret: string | undefined;
 }
@@ -71,6 +76,69 @@ function noteWrite(body: Record<string, unknown>) {
     input.contentHtml = sanitizeNoteHtml(body.contentHtml);
   }
   return { ...input, contentText: input.contentHtml === undefined ? undefined : htmlToText(input.contentHtml) };
+}
+
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const MAX_SECTIONS = 20;
+const MAX_ELAPSED_SEC = 60 * 60 * 24 * 30;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** Validates an attempt PATCH/submit body. Sections are sanitised exactly like notes. */
+function attemptWrite(body: Record<string, unknown>): AttemptWrite {
+  const out: AttemptWrite = {};
+  if (body.sections !== undefined) {
+    if (!isRecord(body.sections)) throw new HttpError(400, 'sections must be an object');
+    const entries = Object.entries(body.sections);
+    if (entries.length > MAX_SECTIONS) throw new HttpError(400, 'Too many sections');
+    out.sections = {};
+    for (const [key, html] of entries) {
+      if (!SLUG.test(key) || typeof html !== 'string') throw new HttpError(400, 'sections must map deliverable keys to HTML');
+      out.sections[key] = sanitizeNoteHtml(html);
+    }
+  }
+  if (body.hintsRevealed !== undefined) {
+    const h = body.hintsRevealed;
+    if (!Array.isArray(h) || h.length > MAX_SECTIONS || !h.every((n) => Number.isInteger(n) && n >= 0 && n < MAX_SECTIONS)) {
+      throw new HttpError(400, 'hintsRevealed must be a list of hint numbers');
+    }
+    out.hintsRevealed = [...new Set(h as number[])].sort((a, b) => a - b);
+  }
+  if (body.elapsedSec !== undefined) {
+    const e = body.elapsedSec;
+    if (!Number.isInteger(e) || (e as number) < 0 || (e as number) > MAX_ELAPSED_SEC) throw new HttpError(400, 'elapsedSec must be a whole number of seconds');
+    out.elapsedSec = e as number;
+  }
+  if (body.selfScores !== undefined) {
+    if (!isRecord(body.selfScores)) throw new HttpError(400, 'selfScores must be an object');
+    const entries = Object.entries(body.selfScores);
+    if (entries.length > MAX_SECTIONS || !entries.every(([k, v]) => SLUG.test(k) && Number.isInteger(v) && (v as number) >= RUBRIC_MIN && (v as number) <= RUBRIC_MAX)) {
+      throw new HttpError(400, `selfScores must map rubric keys to ${RUBRIC_MIN}–${RUBRIC_MAX}`);
+    }
+    out.selfScores = Object.fromEntries(entries) as Record<string, number>;
+  }
+  if (body.reflection !== undefined) {
+    if (typeof body.reflection !== 'string') throw new HttpError(400, 'reflection must be a string');
+    out.reflection = body.reflection.slice(0, MAX_REFLECTION);
+  }
+  return out;
+}
+
+const DRAFT_FIELDS = ['sections', 'hintsRevealed', 'elapsedSec'] as const;
+const AFTER_SUBMIT_FIELDS = ['selfScores', 'reflection'] as const;
+
+/** True once a timed attempt is past its deadline plus the grace period. */
+export function pastDeadline(a: Pick<AttemptSummary, 'mode' | 'timeLimitMin' | 'startedAt'>, now = Date.now()): boolean {
+  if (a.mode !== 'timed' || a.timeLimitMin === null) return false;
+  return now > Date.parse(a.startedAt) + (a.timeLimitMin * 60 + DEADLINE_GRACE_SEC) * 1000;
+}
+
+function allowedFor(status: AttemptStatus, write: AttemptWrite) {
+  const allowed: readonly string[] = status === 'draft' ? DRAFT_FIELDS : AFTER_SUBMIT_FIELDS;
+  const bad = Object.keys(write).filter((k) => !allowed.includes(k));
+  if (bad.length) {
+    throw new HttpError(409, status === 'draft' ? `Submit the attempt before scoring it (${bad.join(', ')})` : `A submitted attempt can't be edited (${bad.join(', ')})`);
+  }
 }
 
 const clientKey = (request: Request) =>
@@ -135,10 +203,67 @@ export function createApp(config: AppConfig) {
     }
 
     // Everything below needs a session.
-    if (resource !== 'notes' && resource !== 'attachments') return fail(404, 'Not found');
+    if (resource !== 'notes' && resource !== 'attachments' && resource !== 'attempts') return fail(404, 'Not found');
     if (!verifySessionToken(readCookie(request, SESSION_COOKIE), secret)) return fail(401, 'Locked');
     if (id !== undefined && !UUID.test(id)) return fail(404, 'Not found');
     if (rest.length) return fail(404, 'Not found');
+
+    // ----- Design-challenge attempts -----
+    if (resource === 'attempts') {
+      if (!config.challenges) return fail(503, 'Challenges are not configured on this server');
+      const attempts = config.challenges();
+      if (!id) {
+        if (method === 'GET') {
+          const challengeId = url.searchParams.get('challenge') ?? undefined;
+          if (challengeId !== undefined && !SLUG.test(challengeId)) return fail(400, 'Unknown challenge');
+          return json({ attempts: await attempts.list(challengeId) });
+        }
+        if (method === 'POST') {
+          const body = await readJson(request);
+          if (typeof body.challengeId !== 'string' || !SLUG.test(body.challengeId)) return fail(400, 'challengeId is required');
+          if (body.mode !== 'timed' && body.mode !== 'take-home') return fail(400, 'mode must be "timed" or "take-home"');
+          let timeLimitMin: number | null = null;
+          if (body.mode === 'timed') {
+            const t = body.timeLimitMin;
+            if (!Number.isInteger(t) || (t as number) < 1 || (t as number) > MAX_TIME_LIMIT_MIN) return fail(400, `timeLimitMin must be 1–${MAX_TIME_LIMIT_MIN}`);
+            timeLimitMin = t as number;
+          }
+          return json({ attempt: await attempts.create({ challengeId: body.challengeId, mode: body.mode, timeLimitMin }) }, 201);
+        }
+        return fail(405, 'Method not allowed');
+      }
+
+      if (!sub) {
+        if (method === 'GET') {
+          const attempt = await attempts.get(id);
+          return attempt ? json({ attempt }) : fail(404, 'Attempt not found');
+        }
+        if (method === 'PATCH') {
+          const current = await attempts.get(id);
+          if (!current) return fail(404, 'Attempt not found');
+          const write = attemptWrite(await readJson(request));
+          allowedFor(current.status, write);
+          if (current.status === 'draft' && pastDeadline(current)) return fail(409, 'Time is up for this attempt');
+          return json({ attempt: await attempts.update(id, write) });
+        }
+        if (method === 'DELETE') return (await attempts.remove(id)) ? empty() : fail(404, 'Attempt not found');
+        return fail(405, 'Method not allowed');
+      }
+
+      if (sub === 'submit') {
+        if (method !== 'POST') return fail(405, 'Method not allowed');
+        const current = await attempts.get(id);
+        if (!current) return fail(404, 'Attempt not found');
+        if (current.status !== 'draft') return fail(409, 'This attempt is already submitted');
+        const write = attemptWrite(await readJson(request));
+        allowedFor('draft', write);
+        // Out of time: submit what was saved before the deadline and drop late changes.
+        const attempt = await attempts.submit(id, pastDeadline(current) ? {} : write);
+        return attempt ? json({ attempt }) : fail(409, 'This attempt is already submitted');
+      }
+      return fail(404, 'Not found');
+    }
+
     const repo = config.repo();
 
     // ----- Notes -----

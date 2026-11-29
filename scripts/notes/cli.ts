@@ -24,6 +24,7 @@ import remarkRehype from 'remark-rehype';
 import { unified } from 'unified';
 import { htmlToText, sanitizeNoteHtml } from '../../api/_lib/html.ts';
 import { SCHEMA, createNeonRepo } from '../../api/_lib/repo.ts';
+import { CHALLENGES_SCHEMA } from '../../api/_lib/challenges-repo.ts';
 import { MAX_ATTACHMENT_BYTES, SNIPPET_MARK_END, SNIPPET_MARK_START } from '../../src/lib/notes/types.ts';
 import { neon } from '@neondatabase/serverless';
 
@@ -104,8 +105,10 @@ async function main() {
   switch (command) {
     case 'migrate': {
       const sql = neon(url);
-      for (const statement of SCHEMA) await sql.query(statement);
-      console.log(`Schema up to date (${SCHEMA.length} statements).`);
+      // Challenge attempts share the database, so one migrate sets up both.
+      const statements = [...SCHEMA, ...CHALLENGES_SCHEMA];
+      for (const statement of statements) await sql.query(statement);
+      console.log(`Schema up to date (${statements.length} statements).`);
       break;
     }
     case 'list': {

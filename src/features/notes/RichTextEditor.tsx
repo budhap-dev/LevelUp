@@ -9,13 +9,18 @@ import { CodeBlockWithDiagrams, Drawio, DrawioDialog, insertMermaid } from './di
 interface Props {
   /** Initial HTML. The editor is uncontrolled: remount it (via `key`) to load a different note. */
   initialHtml: string;
-  onChange: (html: string, text: string) => void;
+  onChange?: (html: string, text: string) => void;
   /** Files pasted or dropped into the editor. */
   onFiles?: (files: File[]) => void;
   label: string;
+  /** False renders the content read-only (diagrams included) without the toolbar. */
+  editable?: boolean;
+  placeholder?: string;
+  /** Classes for the editing area's minimum height. */
+  minHeight?: string;
 }
 
-export function RichTextEditor({ initialHtml, onChange, onFiles, label }: Props) {
+export function RichTextEditor({ initialHtml, onChange, onFiles, label, editable = true, placeholder = 'Start writing…', minHeight = 'min-h-[40vh]' }: Props) {
   // The editor is created once; read the latest callbacks through refs.
   const onChangeRef = useRef(onChange);
   const onFilesRef = useRef(onFiles);
@@ -33,16 +38,16 @@ export function RichTextEditor({ initialHtml, onChange, onFiles, label }: Props)
       Drawio,
       TaskList,
       TaskItem.configure({ nested: true }),
-      Placeholder.configure({ placeholder: 'Start writing…' }),
+      Placeholder.configure({ placeholder }),
     ],
     content: initialHtml,
+    editable,
     shouldRerenderOnTransaction: false,
     editorProps: {
       attributes: {
-        class: 'prose max-w-none min-h-[40vh] py-4 focus:outline-none prose-pre:p-4 prose-p:my-2 prose-li:my-0.5',
+        class: `prose max-w-none ${editable ? minHeight : ''} py-4 focus:outline-none prose-pre:p-4 prose-p:my-2 prose-li:my-0.5`,
         'aria-label': label,
-        'aria-multiline': 'true',
-        role: 'textbox',
+        ...(editable ? { 'aria-multiline': 'true', role: 'textbox' } : { 'aria-readonly': 'true' }),
       },
       handlePaste: (_view, event) => {
         const files = [...(event.clipboardData?.files ?? [])];
@@ -58,12 +63,12 @@ export function RichTextEditor({ initialHtml, onChange, onFiles, label }: Props)
         return true;
       },
     },
-    onUpdate: ({ editor: e }) => onChangeRef.current(e.getHTML(), e.getText()),
+    onUpdate: ({ editor: e }) => onChangeRef.current?.(e.getHTML(), e.getText()),
   });
 
   return (
     <div>
-      <Toolbar editor={editor} />
+      {editable && <Toolbar editor={editor} />}
       <EditorContent editor={editor} className="notes-editor" />
     </div>
   );

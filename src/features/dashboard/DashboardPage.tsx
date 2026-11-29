@@ -15,6 +15,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { SECTIONS } from '@/lib/content/constants';
 import { useProgress } from '@/lib/progress/react';
 import { useDueCounts } from '@/lib/srs/useDueCounts';
+import { DashboardChallenges } from '@/features/challenges/DashboardChallenges';
 
 function greeting(now = new Date()) {
   const h = now.getHours();
@@ -131,6 +132,8 @@ export function DashboardPage() {
           <StatTile to="/bookmarks" icon="bookmark" hue="special" value={bookmarks} label={bookmarks === 1 ? 'bookmark' : 'bookmarks'} />
         </li>
       </ul>
+
+      <DashboardChallenges />
 
       {revision.length > 0 && (
         <section aria-labelledby="revision-h" className="mt-6 rounded-2xl border border-line bg-warning-soft p-5">

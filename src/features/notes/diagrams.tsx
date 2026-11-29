@@ -144,9 +144,11 @@ function MermaidBlock({ node, editor, getPos }: ReactNodeViewProps) {
         <span className="flex items-center gap-1.5">
           <Icon name="flowchart" className="size-3.5" /> Mermaid diagram
         </span>
-        <button type="button" className="note-diagram-button" onClick={editing ? done : edit}>
-          {editing ? 'Done' : 'Edit code'}
-        </button>
+        {editor.isEditable && (
+          <button type="button" className="note-diagram-button" onClick={editing ? done : edit}>
+            {editing ? 'Done' : 'Edit code'}
+          </button>
+        )}
       </div>
       <pre className={editing ? 'note-diagram-source' : 'hidden'}>
         <NodeViewContent<'code'> as="code" className="language-mermaid" />
@@ -166,7 +168,7 @@ function MermaidBlock({ node, editor, getPos }: ReactNodeViewProps) {
             data-state="rendered"
             role="img"
             aria-label={`Diagram: ${source.split('\n')[0]?.trim() ?? 'diagram'}`}
-            onDoubleClick={edit}
+            onDoubleClick={editor.isEditable ? edit : undefined}
             // Mermaid renders with securityLevel 'strict', which sanitises labels and drops scripts.
             dangerouslySetInnerHTML={{ __html: preview.svg }}
           />
@@ -235,7 +237,7 @@ export const Drawio = Node.create({
   },
 });
 
-function DrawioView({ node, updateAttributes, deleteNode, selected }: ReactNodeViewProps) {
+function DrawioView({ node, editor, updateAttributes, deleteNode, selected }: ReactNodeViewProps) {
   const [open, setOpen] = useState(false);
   const src = node.attrs.src as string | null;
   const onSave = useCallback((next: string) => updateAttributes({ src: next }), [updateAttributes]);
@@ -251,16 +253,18 @@ function DrawioView({ node, updateAttributes, deleteNode, selected }: ReactNodeV
         <span className="flex items-center gap-1.5">
           <Icon name="shapes" className="size-3.5" /> draw.io diagram
         </span>
-        <span className="flex gap-1">
-          <button type="button" className="note-diagram-button" onClick={() => setOpen(true)}>
-            Edit diagram
-          </button>
-          <button type="button" className="note-diagram-button is-danger" aria-label="Remove diagram" title="Remove diagram" onClick={() => void remove()}>
-            <Icon name="trash" className="size-3.5" />
-          </button>
-        </span>
+        {editor.isEditable && (
+          <span className="flex gap-1">
+            <button type="button" className="note-diagram-button" onClick={() => setOpen(true)}>
+              Edit diagram
+            </button>
+            <button type="button" className="note-diagram-button is-danger" aria-label="Remove diagram" title="Remove diagram" onClick={() => void remove()}>
+              <Icon name="trash" className="size-3.5" />
+            </button>
+          </span>
+        )}
       </div>
-      <div contentEditable={false} className="note-drawio-canvas" onDoubleClick={() => setOpen(true)}>
+      <div contentEditable={false} className="note-drawio-canvas" onDoubleClick={() => editor.isEditable && setOpen(true)}>
         {src && DRAWIO_SRC.test(src) ? <img src={src} alt="draw.io diagram" draggable={false} /> : <p className="text-sm text-muted">This diagram is empty.</p>}
       </div>
       {open && <DrawioDialog src={src} onSave={onSave} onClose={onClose} />}
