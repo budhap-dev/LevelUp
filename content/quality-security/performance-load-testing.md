@@ -6,19 +6,38 @@ tags: [performance, load-testing, capacity, k6]
 level: Senior
 estimatedMinutes: 70
 related: [testing-strategy, system-design, observability-sre, resilience-patterns]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Performance testing answers specific questions: **does it meet its latency SLO at expected load, where does it break, how does it degrade, and does it stay healthy over time?** Different test types (load, stress, spike, soak, breakpoint) answer different questions. Decide the question before writing a script.
-- A test is only as good as its **workload model**: realistic mix of operations, data, think times and arrival patterns. Use an **open model** (requests arrive at a fixed rate) for public services. A closed model hides overload, because slow responses automatically slow the load.
-- Measure **percentiles** (p95, p99) and **throughput together with errors**, from both client and server sides. Beware **coordinated omission**, where a load generator that waits for slow responses under-reports latency dramatically.
-- Run tests in a **production-like environment** with production-like data volumes, and observe everything (traces, saturation metrics, database stats) so a failure leads to a **bottleneck**, not just a number.
+- **Performance testing** sends realistic, simulated traffic at a system to answer specific questions. Does it meet its speed target (its latency **SLO**) at the expected load? Where does it break? How does it degrade? Does it stay healthy over many hours? Different test types (load, stress, spike, soak, breakpoint) answer different questions, so decide the question before writing a script.
+- A test is only as good as its **workload model**: a realistic mix of operations, test data, pauses between user actions (**think time**) and arrival patterns. Use an **open model** (requests arrive at a set rate, however the system is coping) for public services. A **closed model** (a fixed number of simulated users, each waiting for a reply before continuing) hides overload, because slow responses automatically slow the load.
+- Measure **percentiles** (p95, p99: the time within which 95% or 99% of requests finish) and **throughput together with errors**, from both the client and server sides. Beware **coordinated omission**: a load generator that waits for slow responses under-reports latency dramatically.
+- Run tests in a **production-like environment** with production-like data volumes, and observe everything (traces, saturation metrics, database statistics), so a failure leads you to a **bottleneck** (the component limiting capacity), not just a number.
 - Make performance **continuous**: small checks in CI with thresholds, regular full load tests before big launches, and capacity planning based on measured limits plus headroom.
 
 ## Core Concepts
+
+### Why this matters
+
+A marketing campaign goes out at 09:00 and traffic triples. Will checkout cope? The only honest answers are "we tested it at that load and it held", or "we tested it, it broke at twice normal, and we fixed the database pool". Performance testing turns "it should be fine" into evidence, and tells you where the limits are before customers find them.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Load | The amount of traffic: requests per second, or concurrent users. |
+| Throughput | How many requests the system completes per second. |
+| Latency, p95 / p99 | How long a request takes. The **p95** is the time within which 95% of requests finish. |
+| SLO | Service level objective: the agreed target, such as "p95 under 300 ms". |
+| Virtual user (VU) | A simulated user created by the load-testing tool. |
+| Think time | The pause a real user takes between actions, which a realistic test includes. |
+| Saturation | How "full" a resource is: CPU near 100%, a connection pool with requests waiting. |
+| Bottleneck | The resource that limits the whole system's capacity. |
+| Headroom | Spare capacity kept above expected peak, for safety. |
+| k6 | A popular open-source load-testing tool, scripted in JavaScript or TypeScript. |
 
 ### Test types
 
@@ -46,7 +65,7 @@ A realistic workload model specifies:
 - **Closed model**: a fixed number of virtual users, each sending a request and waiting for the response before sending the next. When the system slows down, the load automatically drops. Realistic for systems with a fixed population (call-centre agents, batch workers), but it hides overload for public services.
 - **Open model**: requests arrive at a target rate regardless of how fast responses come back, as with real internet traffic. When the system slows down, requests pile up, exactly as they would in production.
 
-Use an open model (in k6, `constant-arrival-rate` or `ramping-arrival-rate` executors) for most web APIs.
+Use an open model for most web APIs. In k6, that means the `constant-arrival-rate` or `ramping-arrival-rate` **executors** (the component that decides how and when virtual users send requests). The script below models a shop: browsing ramps up to 400 requests per second, checkout runs at a steady 20, and **thresholds** fail the test if the latency targets are missed.
 
 ```ts
 // k6 script (TypeScript is supported natively in recent k6 versions): open model, realistic mix, SLO thresholds.
@@ -99,32 +118,32 @@ export function checkout() {
 
 - **Latency percentiles** (p50, p95, p99, max) per operation, not averages.
 - **Throughput** (requests per second) and **error rate**, reported together. A fast response that's an error isn't success.
-- **Saturation** on the server side: CPU, memory, garbage collection, thread or event-loop lag, connection pool usage, queue depths, database locks and I/O. These explain *why*.
+- **Saturation** on the server side: CPU, memory, **garbage collection** (the runtime pausing to free memory), thread or **event-loop lag** (in Node.js, how long tasks wait for their turn), connection pool usage, queue depths, database locks and disk I/O. These explain *why*.
 - **Client-side health**: the load generator itself must not be the bottleneck (watch its CPU and network).
 
 ### Coordinated omission
 
-If a load generator sends the next request only after the previous one returns, a 5-second stall produces **one** slow sample instead of the hundreds of requests that real users would have sent (and experienced as slow) during that stall. The reported p99 looks fine while users suffer. Gil Tene named this **coordinated omission**. Avoid it with open-model (arrival-rate) generators that measure from the intended send time, and compare against server-side and real-user data.
+If a load generator sends the next request only after the previous one returns, a 5-second stall produces **one** slow sample, instead of the hundreds of requests that real users would have sent (and experienced as slow) during that stall. The reported p99 looks fine while users suffer. Gil Tene named this **coordinated omission**: the generator unintentionally "coordinates" with the system and omits the bad measurements. Avoid it with open-model (arrival-rate) generators that measure from the time each request *should* have been sent, and compare against server-side and real-user data.
 
 ### Little's Law and capacity
 
-**L = λ × W**: average concurrency (L) equals arrival rate (λ) times time in the system (W). At 500 requests per second with 200 ms average latency, about 100 requests are in flight. It sizes virtual users, connection pools and thread pools, and explains why latency increases cause concurrency (and resource use) to explode.
+**Little's Law** is a simple, always-true relationship: **L = λ × W**. The average number of requests in progress (L, the **concurrency**) equals the arrival rate (λ) times the average time each spends in the system (W). At 500 requests per second with 200 ms average latency, about 100 requests are **in flight** at any moment. It sizes virtual users, connection pools and thread pools. It also explains why rising latency makes concurrency, and therefore resource use, explode.
 
-As load rises, latency stays roughly flat until a resource nears saturation, then rises sharply (queueing). The **Universal Scalability Law** (Neil Gunther) explains why throughput eventually *falls* when adding load or nodes: contention (serialised work) and coherency costs (coordination between nodes).
+As load rises, latency stays roughly flat until a resource nears saturation, then rises sharply as requests start queueing. That turning point is the **knee** of the curve. The **Universal Scalability Law** (Neil Gunther) explains why throughput eventually *falls* when you add load or nodes. Two costs grow: **contention** (work that has to happen one at a time, such as waiting for a lock) and **coherency** (coordination between nodes to keep their data consistent).
 
 ### Environments and data
 
 - **Production-like**: same instance types, configuration, topology and dependencies (or realistic stubs with real latencies), and **production-scale data volumes**, since query plans change with table size.
-- **Isolation**: don't share the environment with other tests during a run. Note noisy-neighbour effects in shared clouds.
-- **Third parties**: stub or use sandbox endpoints with realistic latency and rate limits. Don't load test a payment provider without agreement.
-- **Test data**: synthetic or masked, large and varied, and reset between runs so results are comparable.
+- **Isolation**: don't share the environment with other tests during a run. Watch for **noisy-neighbour** effects in shared clouds (other customers' workloads on the same hardware slowing yours).
+- **Third parties**: stub them, or use their **sandbox** (test) endpoints, with realistic latency and rate limits. Don't load test a payment provider without agreement.
+- **Test data**: **synthetic** (made up) or **masked** (real data with personal details scrambled), large and varied, and reset between runs so results are comparable.
 
 ### Performance testing in CI
 
 Full load tests are too slow for every pull request, but a few things can run continuously:
-- **Micro-benchmarks** for hot code paths, with regression thresholds.
-- **A short, small load test** against an ephemeral environment on main, with thresholds on p95 and errors. It catches large regressions (an N+1 query, a missing index).
-- **Query analysis**: tests that fail on N+1 queries or full table scans on large tables.
+- **Micro-benchmarks** (timing small pieces of code precisely) for hot code paths, with regression thresholds.
+- **A short, small load test** against an **ephemeral environment** (a temporary copy of the system created for the test) on the main branch, with thresholds on p95 and errors. It catches large regressions, such as an **N+1 query** (one database query per item in a list, instead of one for all of them) or a missing index.
+- **Query analysis**: tests that fail on N+1 queries or **full table scans** (reading every row because no index fits) on large tables.
 - **Bundle size and web performance budgets** for frontends.
 
 Schedule full load and soak tests (nightly or weekly) and before major launches.
@@ -133,11 +152,11 @@ Schedule full load and soak tests (nightly or weekly) and before major launches.
 
 A checkout API expects a launch peak of **1,200 requests per second**, three times normal. The SLO is p95 under 300 ms.
 
-**Step 1, measure one instance:** a breakpoint test on a single instance shows p95 stays under 300 ms up to about 200 requests per second, then rises sharply. Planning at about 75% of that knee gives **150 requests per second per instance** of safe working capacity.
+**Step 1, measure one instance:** a breakpoint test on a single instance shows p95 stays under 300 ms up to about 200 requests per second, then rises sharply. Planning at about 75% of that knee leaves headroom, giving **150 requests per second per instance** of safe working capacity.
 
 **Step 2, instances for the peak:** 1,200 ÷ 150 = **8 instances**.
 
-**Step 3, survive losing a zone:** the service runs across 3 availability zones. If one zone fails, the other two must still carry the peak, so the fleet needs 8 ÷ (2/3) = **12 instances**, 4 per zone.
+**Step 3, survive losing a zone:** the service runs across 3 **availability zones** (separate data centres in one cloud region). If one zone fails, the other two must still carry the peak, so the fleet needs 8 ÷ (2/3) = **12 instances**, 4 per zone.
 
 **Step 4, database connections with Little's Law:** each request holds a database connection for about 20 ms on average.
 - Average connections in use = arrival rate × time held = 1,200 × 0.020 = **24**.
@@ -171,6 +190,8 @@ flowchart LR
   BN --> FIX["Fix or scale"]
   FIX --> RUN
 ```
+
+Every run starts from a question and ends with a report or a fix. The **USE method** checks the utilisation, saturation and errors of every resource on the request path.
 
 ### Latency versus load
 
@@ -234,7 +255,7 @@ Tools: **k6** (JavaScript/TypeScript, open-model executors, Grafana Cloud for di
 - **Ignoring errors** — "throughput was great" while 30% of responses were 503s.
 - **Testing too late** — a load test a week before launch, with no time to fix what it finds.
 - **No observability during tests** — a failed test with no traces or saturation metrics teaches nothing.
-- **Warm-up ignored** — JIT compilation, cache warming and autoscaling lag distort the first minutes. Report steady-state separately.
+- **Warm-up ignored** — **JIT compilation** (the runtime optimising code while it runs), caches filling up, and autoscaling lag distort the first minutes. Report the **steady state** separately.
 
 ## Real-world Scenario
 
@@ -292,7 +313,7 @@ A workload model describes the load the test should reproduce:
 - **Data**: the range of users, items and queries touched, so caches and databases behave realistically.
 - **Payloads**: sizes and content.
 
-Build it from **production data**: access logs, APM or tracing data, analytics (journeys and funnels), and database statistics. For new systems, estimate from business forecasts and comparable systems, and state assumptions explicitly. Revisit it as usage changes.
+Build it from **production data**: access logs, **APM** (application performance monitoring) or tracing data, analytics (journeys and **funnels**, the steps users take towards a goal), and database statistics. For new systems, estimate from business forecasts and comparable systems, and state assumptions explicitly. Revisit it as usage changes.
 
 **What the interviewer is looking for:**
 Mix, rates, behaviour and data, all derived from production data where possible.

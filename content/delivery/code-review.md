@@ -6,31 +6,52 @@ tags: [code-review, pull-requests, collaboration, quality]
 level: Senior
 estimatedMinutes: 60
 related: [solid-clean-code, ci-cd-pipelines, dora-metrics, mentorship]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Code review's biggest payoffs are **shared understanding, design consistency and mentoring**, more than catching bugs. Research at Microsoft and Google found knowledge transfer and awareness to be central outcomes. Automated tests and tools catch most defects more cheaply.
-- **Small pull requests reviewed quickly** are the core of a healthy process. Review quality drops sharply on large changes, and waiting days for review destroys flow and encourages even bigger batches.
-- **Automate the mechanical** (formatting, linting, types, tests, security scanning, size limits) so humans review **design, behaviour, readability and risk**.
-- Comments should be **kind, specific and labelled by importance** ("nit", "suggestion", "blocking"). Approve when the change improves the codebase, even if it isn't perfect.
-- Match the review mode to the risk. Use **pairing or mobbing** for complex work, **Ship/Show/Ask** to skip pre-merge review for trivial changes, and **required owners or a second reviewer** where compliance or risk demands it.
+- **Code review** means another engineer reading a change before (or soon after) it's merged. Its biggest payoffs are **shared understanding, design consistency and mentoring**, more than catching bugs. Research at Microsoft and Google found knowledge transfer and awareness to be central outcomes. Automated tests and tools catch most defects more cheaply.
+- **Small pull requests reviewed quickly** are the core of a healthy process. (A **pull request**, or PR, is a proposed change submitted for review and merging.) Review quality drops sharply on large changes, and waiting days for review destroys **flow** (steady progress) and encourages even bigger batches.
+- **Automate the mechanical checks** (formatting, **linting**, type checking, tests, security scanning, size limits), so humans review **design, behaviour, readability and risk**.
+- Comments should be **kind, specific and labelled by importance** ("nit" for something trivial, "suggestion", "blocking"). Approve when the change improves the codebase, even if it isn't perfect.
+- Match the way you review to the risk. Use **pairing or mobbing** (writing code together) for complex work, **Ship/Show/Ask** to skip pre-merge review for trivial changes, and **required owners or a second reviewer** where compliance or risk demands it.
 
 ## Core Concepts
+
+### Why this matters
+
+A change sits unreviewed for four days. Its author has moved on to something else, then has to switch back to answer questions. Meanwhile they've bundled three more changes into it "to save review time", which makes it even harder to review. When someone finally looks, they skim 1,400 lines and write "LGTM" ("looks good to me"). Review becomes a slow formality that catches nothing.
+
+Done well, review is fast, focused on what matters, and spreads knowledge of the code across the team. This topic covers how.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Pull request (PR) | A proposed change, shown as a **diff** (the lines added and removed), submitted for review before merging. GitLab calls it a merge request. |
+| Merge | Combining an approved change into the main branch. |
+| CI | Continuous integration: automated build and tests that run on every change. |
+| Linting | Automated checks for suspicious or non-standard code patterns. |
+| Static analysis / SAST | Tools that analyse code without running it. **SAST** (static application security testing) looks for security flaws. |
+| Nit | A minor, non-blocking comment, often about style. |
+| CODEOWNERS | A file mapping folders to the teams that must review changes to them. |
+| Branch protection | Repository rules, such as "main can only change through an approved pull request with passing checks". |
+| Feature flag | A setting that turns new code on or off without a deployment, so merging and releasing are separate. |
+| Pair / mob programming | Two people (pair) or the whole team (mob) writing code together at one screen. |
 
 ### What review is for
 
 | Goal | How review delivers it | Cheaper alternatives for part of it |
 |---|---|---|
-| Knowledge sharing | At least two people understand every change, which reduces key-person risk | Pairing, mobbing, documentation |
-| Design and consistency | Catches misplaced responsibilities, leaky abstractions, inconsistent patterns | Design discussions before coding, ADRs, architecture fitness functions |
+| Knowledge sharing | At least two people understand every change, which reduces **key-person risk** (depending on one person who might leave) | Pairing, mobbing, documentation |
+| Design and consistency | Catches misplaced responsibilities, **leaky abstractions** (interfaces that expose internal details), inconsistent patterns | Design discussions before coding, ADRs (architecture decision records), architecture **fitness functions** (automated checks of design rules) |
 | Readability and maintainability | A fresh reader spots what's confusing | — |
 | Defect finding | Spots logic errors and missing cases, especially in edge cases and concurrency | Tests, static analysis, type checking |
-| Security | Spots risky patterns and sensitive changes | SAST, dependency scanning, threat modelling |
+| Security | Spots risky patterns and sensitive changes | SAST, dependency scanning, **threat modelling** (structured thinking about how a system could be attacked) |
 | Mentoring | Both directions: juniors learn from feedback, seniors learn new approaches | Pairing |
-| Compliance (separation of duties) | A second person approves every production change | Automated evidence from pipelines |
+| Compliance (**separation of duties**: no single person can both write and release a change) | A second person approves every production change | Automated evidence from pipelines |
 
 Bacchelli and Bird's 2013 study at Microsoft found that developers *expected* review to find defects, but much of its actual value was knowledge transfer, awareness and finding alternative solutions. Google's 2018 case study found most of its changes are small and reviewed by one reviewer, with a median wait of a few hours.
 
@@ -41,7 +62,7 @@ Bacchelli and Bird's 2013 study at Microsoft found that developers *expected* re
 - **Self-reviewed first**: the author reads their own diff, removes debugging code and adds comments where the reviewer will have questions.
 - **Separate refactors from behaviour changes**, in separate commits or pull requests.
 - **Green CI before asking for review.**
-- **Stacked** when a feature is large: a chain of small dependent pull requests, each reviewable on its own.
+- **Stacked** when a feature is large: a chain of small pull requests, each building on the previous one and each reviewable on its own.
 
 ```markdown
 ## Why
@@ -78,13 +99,13 @@ A pull request titled "Add bank transfer payments" has been waiting four days. N
 | # | Pull request | Lines | Reviewer focus | Safe to merge because |
 |---|---|---|---|---|
 | 1 | Rename and move, **no behaviour change** | 420 | Quick scan, since it's mechanical. The description says how it was done (IDE refactoring) and tests are unchanged | Nothing behaves differently |
-| 2 | Add a nullable `bank_reference` column (expand only) | 30 | Platform or DBA: locks and compatibility | Old code ignores the column |
+| 2 | Add a nullable `bank_reference` column (the "expand" step of expand and contract) | 30 | Platform or **DBA** (database administrator): locks and compatibility | Old code ignores the column |
 | 3 | `BankTransferProvider` client and tests, not wired in | 380 | Payments team: API handling, retries, error mapping | Unused code |
 | 4 | Wire into checkout behind the `bank-transfer` flag, off by default | 120 | Payments: the flow and its failure handling | The flag is off |
 | 5 | Checkout UI behind the same flag | 310 | Frontend: UX, accessibility | The flag is off |
 | 6 | After rollout: remove the card-only paths and the flag | 80 | Owning team | All traffic uses the new path |
 
-The backfill becomes a separate job, run between PRs 2 and 4.
+The **backfill** (filling the new column for existing rows) becomes a separate job, run between PRs 2 and 4.
 
 What changes:
 - Each pull request takes **under 30 minutes** to review, so reviews arrive the same day instead of after four days.
@@ -92,7 +113,7 @@ What changes:
 - Problems surface earlier and in isolation. A design objection to the provider client doesn't block the rename.
 - **Rollout is controlled by the flag**, not the merge, so merging early carries little risk.
 
-Plan the stack before writing the code next time. The split follows the same seams as expand and contract and feature flags.
+Plan the stack before writing the code next time. The split follows the same seams as **expand and contract** (add the new structure, migrate, then remove the old one; see Zero-Downtime Migrations) and feature flags.
 
 ### What reviewers look at
 
@@ -109,9 +130,9 @@ The standard: **approve once the change definitely improves the overall health o
 
 ### Writing comments
 
-- **Be kind and specific**: comment on the code, not the person. "This loop runs a query per item, which could be N+1 with large baskets. Could we batch it?" rather than "This is inefficient."
+- **Be kind and specific**: comment on the code, not the person. "This loop runs a query per item, which becomes an N+1 query problem with large baskets. Could we batch it?" rather than "This is inefficient."
 - **Explain why**, and link to docs or examples.
-- **Label severity**, for example with Conventional Comments: `nit:`, `suggestion:`, `question:`, `issue (blocking):`, `praise:`.
+- **Label severity**, for example with **Conventional Comments** (a standard set of comment prefixes): `nit:`, `suggestion:`, `question:`, `issue (blocking):`, `praise:`.
 - **Ask questions** when you're unsure. The author may know something you don't.
 - **Praise good work**. Review isn't only about faults.
 - **Move long discussions to a call**, then record the outcome in the pull request.
@@ -138,7 +159,7 @@ if (changed.some((f) => f.startsWith('db/migrations/'))) {
 }
 ```
 
-Formatting (Prettier), linting (ESLint), type checking, tests, coverage on changed lines, dependency and secret scanning, SAST and size warnings all belong in CI, so human attention goes to what machines can't judge.
+**Danger JS** (used above) runs custom checks on each pull request in CI. Formatting (Prettier), linting (ESLint), type checking, tests, coverage on changed lines, dependency and secret scanning, SAST and size warnings all belong in CI too, so human attention goes to what machines can't judge.
 
 ### Ownership and approvals
 
@@ -161,7 +182,7 @@ With branch protection set to "require review from code owners", these teams mus
 | **Pair programming** | Two people write the code together, so review is continuous | Complex or risky changes, onboarding, knowledge transfer |
 | **Mob or ensemble programming** | The whole team works on one change | Hard design problems, spreading knowledge quickly |
 | **Ship / Show / Ask** | *Ship*: merge without review. *Show*: merge, then ask for post-merge feedback. *Ask*: open a pull request and wait | High-trust teams with strong automation, mixing modes by change risk |
-| **Post-commit review** | Review after merge to trunk | Trunk-based teams with very strong tests and feature flags |
+| **Post-commit review** | Review after merging to **trunk** (the main branch) | **Trunk-based** teams (everyone merges small changes to main frequently) with very strong tests and feature flags |
 
 ### Review latency
 
@@ -565,6 +586,8 @@ Data-driven diagnosis, systemic fixes, piloting, and checking quality alongside 
 **Level:** Architect
 
 **Model answer:**
+(**SOC 2** is a widely used security audit standard for service companies, and **PCI DSS** is the card-payment industry's security standard. Both expect that no one person can push a change to production alone.)
+
 Separation of duties requires that no single person can make and release a production change unchecked. Code review is the common control. To meet it efficiently:
 
 - **Enforce in tooling, not process documents**: branch protection requiring an approval from someone other than the author, no direct pushes to main, admins included, and status checks required.
@@ -744,13 +767,13 @@ Pushing back on size first, separating mechanical from behavioural changes, guid
 Reviewers don't need to be security specialists, but they should recognise the common patterns behind real vulnerabilities, and know when to call in a specialist.
 
 **Look for:**
-- **Input reaching dangerous places**: user-controlled data in SQL (use parameters), shell commands, file paths, HTML output (escaping), redirects, URLs fetched by the server (SSRF), and deserialisation.
+- **Input reaching dangerous places**: user-controlled data in SQL (use parameters), shell commands, file paths, HTML output (escaping), redirects, URLs fetched by the server (**SSRF**, server-side request forgery), and **deserialisation** (turning untrusted bytes back into objects).
 - **Authorisation**: does every new endpoint or query check that *this user* may access *this resource*? Insecure direct object references (`/orders/{id}` without an ownership check) are one of the commonest serious bugs.
-- **Authentication and sessions**: changes to login, tokens, password reset, cookies (`Secure`, `HttpOnly`, `SameSite`) and CORS.
+- **Authentication and sessions**: changes to login, tokens, password reset, cookies (`Secure`, `HttpOnly`, `SameSite`) and **CORS** (the browser rules for which other websites may call your API).
 - **Secrets and sensitive data**: credentials in code or config, personal data in logs, error messages that reveal internals.
 - **Dependencies**: new packages. Are they needed, maintained, popular, and spelled correctly (typosquatting)?
 - **Cryptography**: home-made crypto, weak algorithms, predictable random values for tokens.
-- **Infrastructure and pipeline changes**: public exposure, broad IAM permissions, workflow changes that grant secrets to untrusted code.
+- **Infrastructure and pipeline changes**: public exposure, broad **IAM** (identity and access management) permissions, and workflow changes that give secrets to untrusted code.
 
 **Make it systematic:**
 - Automated checks catch much of this first: SAST, dependency and secret scanning, and IaC policy checks. Reviewers focus on logic, especially authorisation, which tools handle poorly.
