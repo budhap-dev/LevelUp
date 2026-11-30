@@ -6,23 +6,42 @@ tags: [planning, forecasting]
 level: Senior
 estimatedMinutes: 45
 related: [agile-scrum-kanban-safe, prioritisation]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
 - Estimates exist to **support decisions** (should we do this? what fits? when can we commit?). Match the effort to the decision — not every item needs a precise number.
-- Software estimates are **uncertain by nature**: express them as **ranges with confidence** ("6–10 weeks, 80% confident"), not single dates, and narrow them as you learn (the cone of uncertainty).
-- **Relative estimation** (story points, t-shirt sizes) is fast and useful for team planning; **historical throughput** and **Monte Carlo forecasting** are often more accurate than summing estimates.
-- Big estimates go wrong because of unknowns, the planning fallacy, missing work (integration, testing, deployment, coordination) and optimism under pressure. Counter with decomposition, reference-class data, spikes and explicit assumptions.
+- Software estimates are **uncertain by nature**: express them as **ranges with confidence** ("6–10 weeks, 80% confident"), not single dates, and narrow them as you learn (the **cone of uncertainty**: early estimates are very uncertain, and the range shrinks as the work becomes better understood).
+- **Relative estimation** (sizing items against each other with **story points** or **t-shirt sizes**, rather than in hours) is fast and useful for team planning. **Historical throughput** (how many items the team actually finishes per week) and **Monte Carlo forecasting** (simulating thousands of possible futures from that history) are often more accurate than adding up estimates.
+- Big estimates go wrong because of unknowns, the **planning fallacy** (people's tendency to underestimate their own tasks), missing work (integration, testing, deployment, coordination) and optimism under pressure. Counter with breaking work down, data from similar past projects, **spikes** (short, time-boxed investigations of an unknown) and explicit assumptions.
 - **Estimates are not commitments**; commitments are business decisions taken with the estimate's uncertainty in view, usually by flexing scope.
 
 ## Core Concepts
 
+### Why this matters
+
+"How long will it take?" is one of the most common questions engineers get, and one of the most dangerous. A number given casually in a corridor becomes a date in a sales contract. Engineers pad estimates to protect themselves, managers cut them to look ambitious, and the project misses anyway because nobody counted testing, reviews and waiting for other teams. Good estimation isn't about predicting the future perfectly. It's about giving decision-makers an honest picture of the likely range, the assumptions behind it and how it will narrow.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Estimate vs commitment | A forecast with uncertainty, versus a promise the business decides to make. |
+| Story points | Relative units of size and uncertainty, compared with reference items the team knows. |
+| T-shirt sizes | Coarse buckets (S, M, L, XL) for quick, early sizing. |
+| Throughput | Items finished per week (or per sprint). |
+| Percentile (P50, P85) | P85 means an 85% chance of finishing by that date; P50 is a coin flip. |
+| Cone of uncertainty | The idea that estimate ranges start wide and narrow as work becomes better understood. |
+| Three-point estimate / PERT | Estimating best, likely and worst cases and combining them. |
+| Monte Carlo forecast | Simulating many possible futures from historical data to get a range of dates. |
+| Reference class | Similar past projects, used as a reality check on a new estimate. |
+| Spike | A short, time-boxed investigation to reduce a specific unknown. |
+
 ### Why estimate?
 
-- **Prioritisation:** value vs cost (Cost of Delay ÷ duration).
+- **Prioritisation:** value against cost. For example, **Cost of Delay** (how much value is lost for each week the work isn't done) divided by duration, covered in the Prioritisation topic.
 - **Feasibility and go/no-go:** is it worth doing at all?
 - **Coordination:** marketing launches, contracts, dependent teams, regulatory dates.
 - **Capacity planning:** what fits in the next quarter.
@@ -40,20 +59,20 @@ If no decision depends on the estimate, skip it.
 
 ### Ranges, confidence and the cone of uncertainty
 
-Early in a project, actual outcomes can plausibly range widely around the estimate — the classic "cone of uncertainty" (Boehm/McConnell) shows the range narrowing as requirements and design solidify. The often-quoted 0.25×–4× range at initial concept comes from Boehm's data as popularised by McConnell; treat it as illustrative, not a law.
+Early in a project, actual outcomes can plausibly range widely around the estimate. The classic "cone of uncertainty" (from Barry Boehm's research, popularised by Steve McConnell's books) shows the range narrowing as requirements and design become clearer. The often-quoted range at the initial-concept stage, from a quarter of the estimate to four times it, comes from Boehm's data; treat it as illustrative, not a law.
 
 Practical rules:
-- Give **ranges** with an explicit **confidence level** (P50 vs P85).
+- Give **ranges** with an explicit **confidence level**: **P50** (50% likely, a coin flip) versus **P85** (85% likely).
 - State **assumptions** ("assumes payment provider sandbox is available by week 2").
 - **Re-estimate** at milestones and when assumptions change.
 
 ### Three-point estimation (PERT)
 
-For each task: optimistic (O), most likely (M), pessimistic (P). PERT mean ≈ (O + 4M + P) / 6; standard deviation ≈ (P − O) / 6. Summing means across tasks and combining variances gives a total with a range. Useful for larger work packages; the value is mostly in forcing people to think about the pessimistic case.
+**PERT** (Program Evaluation and Review Technique, from 1950s US Navy projects) asks for three estimates per task: optimistic (O), most likely (M) and pessimistic (P). PERT mean ≈ (O + 4M + P) / 6; standard deviation ≈ (P − O) / 6. Adding up the means across tasks, and combining the **variances** (standard deviation squared), gives a total with a range. For example, O = 2, M = 4, P = 12 days gives a mean of (2 + 16 + 12) / 6 = 5 days. Useful for larger work packages; the value is mostly in forcing people to think about the pessimistic case.
 
 ### Forecasting with historical data
 
-Instead of estimating every item, use **throughput** (items finished per week) and **Monte Carlo simulation**:
+Instead of estimating every item, use **throughput** (items finished per week) and **Monte Carlo simulation** (named after the casino: running thousands of random trials to see the spread of likely outcomes):
 1. Slice backlog items to a similar, small size.
 2. Take historical weekly throughput samples (e.g. last 12 weeks: 4, 6, 3, 7, 5…).
 3. Simulate thousands of possible futures by randomly sampling weeks until the backlog (including expected growth from discovered work) is done.
@@ -100,16 +119,18 @@ Two things make it work: items sliced to a similar size (so counting them is mea
 
 ### Why estimates go wrong
 
-- **Planning fallacy:** people underestimate their own tasks even when they know similar tasks overran (Kahneman & Tversky).
+- **Planning fallacy:** people underestimate their own tasks even when they know similar tasks overran (identified by the psychologists Daniel Kahneman and Amos Tversky).
 - **Missing work:** testing, code review, integration, deployment, data migration, documentation, coordination, onboarding, bug fixing, on-call interruptions.
 - **Unknown unknowns:** discovered complexity in legacy code or third-party systems.
 - **Waiting time:** estimates count effort; elapsed time is dominated by waiting (reviews, approvals, dependencies).
-- **Anchoring and pressure:** someone mentions a number first, or the "desired" date becomes the estimate.
+- **Anchoring and pressure:** someone mentions a number first, and everyone's estimate stays close to it, or the "desired" date becomes the estimate.
 - **Scope growth:** backlogs typically grow during delivery.
 
-Counter-measures: reference class forecasting (how long did similar projects actually take?), decomposition, explicit lists of non-coding work, spikes for unknowns, independent estimates before discussion (planning poker), and tracking actuals to calibrate.
+Counter-measures: reference class forecasting (how long did similar projects actually take?), decomposition, explicit lists of non-coding work, spikes for unknowns, independent estimates before discussion (**planning poker**: everyone reveals an estimate card at the same time, so nobody anchors on the first number), and tracking actuals to calibrate.
 
 ## How It Works
+
+The flowchart shows how to choose an estimation approach based on the decision it supports. The sequence shows a spike narrowing a wide estimate.
 
 ```mermaid
 flowchart TD
@@ -385,7 +406,7 @@ Accurate understanding, balanced view, and that forecasting still happens.
 **Model answer:**
 - **Separate the estimate from the commitment:** the estimate is our best assessment of reality; the deadline is a business need. Changing the number doesn't change the work.
 - **Understand the deadline:** why that date, what's truly required by then, and what happens if it's missed.
-- **Offer options that change the work, not the number:** reduce scope to the essential (MVP), phase delivery, remove dependencies, add specific help where it actually speeds things up (not just more people — Brooks's law), accept specific risks explicitly.
+- **Offer options that change the work, not the number:** reduce scope to the essential (an **MVP**, minimum viable product), phase delivery, remove dependencies, add specific help where it actually speeds things up (not just more people: **Brooks's law** says adding people to a late project makes it later), accept specific risks explicitly.
 - **Show the data:** past actuals vs estimates, the range and confidence, the biggest risks.
 - **Agree a decision and document assumptions;** commit to transparent progress tracking and early warning.
 - If leadership still demands the original scope by the date, make the risk explicit and visible — and keep reporting honestly.
@@ -507,8 +528,8 @@ Inventory, sampling/pilot, category-based forecasting, explicit long-tail and du
 
 **Model answer:**
 - **Size initiatives roughly** (t-shirt sizes or reference classes calibrated against past initiatives' actual durations and team-weeks).
-- **Use capacity, not wishful thinking:** each team's real capacity after KTLO and unplanned work (from historical data).
-- **Limit portfolio WIP:** fewer initiatives in flight at once finish sooner (Little's Law at portfolio level) and reduce context switching.
+- **Use capacity, not wishful thinking:** each team's real capacity after **KTLO** ("keep the lights on": maintenance, support and operations) and unplanned work (from historical data).
+- **Limit portfolio WIP** (work in progress): fewer initiatives in flight at once finish sooner (Little's Law at portfolio level) and reduce context switching.
 - **Model dependencies and bottlenecks:** shared teams (platform, data, security) often constrain the whole portfolio.
 - **Forecast probabilistically:** feature-level throughput and Monte Carlo across teams where data exists.
 - **Re-plan regularly** (quarterly with monthly checks), and track forecast accuracy to calibrate sizes.

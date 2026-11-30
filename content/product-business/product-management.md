@@ -6,19 +6,38 @@ tags: [product, discovery]
 level: Senior
 estimatedMinutes: 60
 related: [prioritisation, stakeholder-management]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Product management is responsible for **what to build and why**: discovering valuable, usable, feasible and viable solutions and making sure they achieve business outcomes. Engineering owns **how** — but the best teams decide together.
+- Product management is responsible for **what to build and why**: discovering solutions that are valuable, usable, feasible and **viable** (they work for the business), and making sure they achieve business outcomes. Engineering owns **how** — but the best teams decide together.
 - Separate **discovery** (figuring out what's worth building, cheaply) from **delivery** (building it well). Most product failures come from building the wrong thing, not building it badly.
-- Address the **four risks** early: value, usability, feasibility, business viability (Marty Cagan). Engineers are essential for feasibility and often generate the best solutions.
-- Measure **outcomes**, not output: a north-star metric, input metrics that drive it, and experiments (A/B tests) where you can.
+- Address the **four risks** early: value, usability, feasibility, business viability (from Marty Cagan's book *Inspired*). Engineers are essential for feasibility and often generate the best solutions.
+- Measure **outcomes** (changes in customer behaviour and business results), not **output** (features shipped): a **north-star metric** (the one number that best captures the value customers get), **input metrics** that drive it, and experiments (**A/B tests**, comparing randomly assigned groups) where you can.
 - Senior engineers and architects add the most value by joining discovery, shaping options and trade-offs, and treating platforms and internal tools **as products** with customers and outcomes.
 
 ## Core Concepts
+
+### Why this matters
+
+A team spends nine months building a feature exactly to specification. It ships on time, works perfectly, and almost nobody uses it. This is the most common product failure, and engineering quality can't fix it. Product management exists to reduce that risk: finding out what customers actually need, testing ideas cheaply before building them properly, and measuring whether what shipped made a difference. Engineers who understand this get involved earlier, propose better solutions and avoid building the wrong thing well.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Product trio | The product manager, designer and tech lead, who decide together what to build. |
+| Discovery / delivery | Finding out what's worth building, cheaply / building it properly. |
+| Outcome vs output | A change in customer behaviour or business results, versus features shipped. |
+| MVP | Minimum viable product: the smallest thing that tests a hypothesis with real users. |
+| North-star metric | The single metric that best captures the value customers get. |
+| Activation / retention / churn | Users reaching first real value / continuing to use the product / leaving. |
+| Cohort | A group of users who started in the same period, tracked over time. |
+| A/B test | An experiment randomly showing different versions to different users and comparing results. |
+| Feature flag | A switch that turns a feature on or off for chosen users without a new deployment. |
+| Jobs to be done (JTBD) | Describing needs as the progress a customer is trying to make in a situation. |
 
 ### Roles in the product trio
 
@@ -32,10 +51,10 @@ Strong product teams ("empowered teams") are given **problems to solve and outco
 
 ### Discovery vs delivery
 
-- **Discovery:** understand customers and problems; generate solution ideas; test the riskiest assumptions cheaply (interviews, prototypes, fake doors, concierge tests, data analysis, technical spikes). Output: validated learning and confidence.
+- **Discovery:** understand customers and problems; generate solution ideas; test the riskiest assumptions cheaply (interviews, prototypes, **fake doors** (a button or link for a feature that doesn't exist yet, to measure interest), **concierge tests** (delivering the service by hand to a few customers), data analysis, technical **spikes**). Output: validated learning and confidence.
 - **Delivery:** build production-quality, scalable, secure solutions; release incrementally; measure outcomes.
 
-Continuous discovery (Teresa Torres): weekly customer touchpoints by the team building the product, with the **opportunity solution tree** linking the desired outcome → customer opportunities (needs, pain points) → solutions → assumption tests.
+**Continuous discovery** (from Teresa Torres's book of that name): weekly customer contact by the team building the product, with the **opportunity solution tree** linking the desired outcome → customer opportunities (needs, pain points) → solutions → assumption tests.
 
 ### The four risks (Cagan)
 
@@ -53,18 +72,26 @@ An **MVP** is the smallest thing that tests a hypothesis with real users — abo
 ### Product metrics
 
 - **North star metric:** a single metric capturing the value customers get, predictive of long-term success (e.g. weekly active teams collaborating on documents; nights booked).
-- **Input metrics** teams can move (activation rate, time to first value, feature adoption).
-- **AARRR "pirate metrics":** acquisition, activation, retention, referral, revenue.
-- **Guardrail metrics** that must not degrade (latency, error rates, support tickets, churn).
-- **Retention cohorts** — the ultimate test of value.
+- **Input metrics** teams can move: **activation rate** (the share of new users who reach a first meaningful success), **time to first value**, feature adoption.
+- **AARRR "pirate metrics"** (the initials, said aloud, sound like a pirate): acquisition, activation, retention, referral, revenue.
+- **Guardrail metrics** that must not get worse: latency, error rates, support tickets, **churn** (customers leaving).
+- **Retention cohorts**: groups of users who started in the same week or month, tracked to see how many keep using the product. This is the ultimate test of value.
 
 ### Experimentation
 
-A/B tests compare variants with randomised assignment: define a hypothesis and primary metric up front, compute sample size for the minimum detectable effect, run for full weekly cycles, avoid peeking (or use sequential methods), check guardrails, and watch for novelty effects and sample ratio mismatch. Engineering supplies the platform: feature flags, assignment, exposure logging and analysis pipelines.
+A/B tests compare variants with users randomly assigned to each. Good practice:
+- Define a hypothesis and one **primary metric** up front.
+- Compute the **sample size** needed to detect the **minimum detectable effect** (the smallest change worth knowing about).
+- Run for full weekly cycles, so weekday and weekend behaviour are both included.
+- Avoid **peeking** (stopping as soon as the result looks good, which inflates false positives), or use **sequential methods** designed for checking as you go.
+- Check guardrail metrics.
+- Watch for **novelty effects** (users reacting to anything new, which fades) and **sample ratio mismatch** (groups of unexpected sizes, a sign of a bug).
+
+Engineering supplies the platform: feature flags, assignment, **exposure logging** (recording which users actually saw which variant) and analysis pipelines.
 
 ### Jobs to be done
 
-Customers "hire" products to make progress in a situation: "When I'm onboarding a new engineer, I want them productive in their first week, so the team doesn't slow down." JTBD framing focuses on the underlying progress, not demographics or feature requests, and helps find non-obvious competitors and solutions.
+Customers "hire" products to make progress in a situation: "When I'm onboarding a new engineer, I want them productive in their first week, so the team doesn't slow down." **Jobs-to-be-done (JTBD)** framing focuses on the underlying progress, not demographics or feature requests, and helps find non-obvious competitors and solutions.
 
 ### Worked example: sizing and reading an A/B test
 
@@ -72,7 +99,7 @@ A team changes the checkout page and wants to know whether it lifts conversion. 
 
 **Before starting, decide the minimum detectable effect:** the smallest lift worth detecting. The team chooses a 10% relative lift, from 4.0% to 4.4% (0.4 percentage points).
 
-**Sample size:** a common rule of thumb for a two-sided test at 5% significance and 80% power is n ≈ 16 × p(1 − p) ÷ δ² per variant:
+**Sample size:** two settings control how much data you need. **Significance** (here 5%) is the accepted chance of a false positive: seeing a lift that isn't real. **Power** (here 80%) is the chance of detecting a real lift of the chosen size. A common rule of thumb for a **two-sided test** (one that detects changes in either direction) at those settings is n ≈ 16 × p(1 − p) ÷ δ² per variant, where *p* is the baseline rate and *δ* the absolute difference to detect:
 - 16 × 0.04 × 0.96 ÷ 0.004² = 0.6144 ÷ 0.000016 ≈ **38,400 users per variant**.
 - 20,000 eligible users a day, split 50/50, gives 10,000 per variant per day. That's about 4 days, but the team runs **a full 7 days** to cover weekday and weekend behaviour.
 
@@ -85,7 +112,7 @@ A team changes the checkout page and wants to know whether it lifts conversion. 
 
 - Difference: 0.30 percentage points, a 7.5% relative lift.
 - Standard error: √(0.04 × 0.96 ÷ 70,000 + 0.043 × 0.957 ÷ 70,000) ≈ 0.107 percentage points.
-- z ≈ 0.30 ÷ 0.107 ≈ 2.8, so p ≈ 0.005. 95% confidence interval: 0.30 ± 1.96 × 0.107, or about **0.09 to 0.51 percentage points**.
+- z ≈ 0.30 ÷ 0.107 ≈ 2.8 (the difference measured in standard errors), so p ≈ 0.005: if the change had no effect, a difference this large would appear by chance only about 0.5% of the time. 95% confidence interval: 0.30 ± 1.96 × 0.107, or about **0.09 to 0.51 percentage points**.
 
 The lift is smaller than the 10% planned, but still significant, because running a full week collected more users than the minimum.
 
@@ -97,6 +124,8 @@ The lift is smaller than the 10% planned, but still significant, because running
 **Decision:** ship it. The likely lift is anywhere from about 2% to 13% relative, so the team reports a range, not "7.5%".
 
 ## How It Works
+
+The flowchart shows the product loop, from business objective through discovery and delivery to measured outcomes. The sequence follows one customer insight to a measured release.
 
 ```mermaid
 flowchart LR
@@ -143,7 +172,7 @@ sequenceDiagram
 |---|---|---|---|
 | Heavy discovery before building | High uncertainty, expensive to build, new market | Well-understood problems, cheap reversible changes | Lower risk of waste vs slower start |
 | Ship and learn (small bets) | Cheap to build and reverse, strong analytics | Irreversible or high-risk features (payments, compliance) | Speed vs risk of shipping the wrong thing |
-| A/B testing | High traffic, measurable short-term metrics | Low traffic, long-term effects, B2B with few customers | Causal evidence vs time and statistical complexity |
+| A/B testing | High traffic, measurable short-term metrics | Low traffic, long-term effects, **B2B** (business-to-business) with few customers | Causal evidence vs time and statistical complexity |
 | Feature-team model (deliver roadmap) | Very clear requirements, contractual work | Product work with uncertainty | Predictability vs empowerment and better solutions |
 | Empowered product teams | Most product development | Teams without product skills or data | Better outcomes vs requires trust and capability |
 
@@ -297,7 +326,7 @@ All four risks with concrete mitigation techniques and engineering's role.
 - **Know limits:** low traffic, long-term effects (retention), or network effects may need other methods (quasi-experiments, holdouts, qualitative research).
 
 **What the interviewer is looking for:**
-Pre-registration, power, randomisation, peeking, SRM checks, guardrails and limits of A/B tests.
+Pre-registration, power, randomisation, peeking, **SRM** (sample ratio mismatch) checks, guardrails and limits of A/B tests.
 
 **Follow-ups:**
 - What's sample ratio mismatch and why does it matter?
@@ -437,7 +466,7 @@ Clear layers from vision to roadmap, insight-driven choices, outcomes, and linka
 Treating an internal platform (developer platform, data platform, design system, shared APIs) as a product means:
 - **Customers:** internal teams are users with needs; talk to them regularly, map their journeys (e.g. "from idea to production"), and measure their experience.
 - **Product management:** a platform PM or tech lead owning vision, roadmap and prioritisation based on user value — not just requests or the platform team's interests.
-- **Outcomes and metrics:** adoption (voluntary where possible), time to first deploy, lead time for teams, reliability of the platform (SLOs), developer satisfaction (surveys/NPS), reduction in duplicated effort.
+- **Outcomes and metrics:** adoption (voluntary where possible), time to first deploy, lead time for teams, reliability of the platform (SLOs), developer satisfaction (surveys, or **NPS**, net promoter score: how likely people are to recommend it), reduction in duplicated effort.
 - **Good UX:** self-service, documentation, golden paths, clear APIs, sensible defaults, migration support — "make the right thing the easy thing".
 - **Lifecycle management:** versioning, deprecation policies, support model, communication of changes.
 - **Optional vs mandatory:** prefer earning adoption through value; mandate only for security/compliance essentials.
@@ -471,7 +500,7 @@ Customer focus, product ownership, outcome metrics, UX, lifecycle and earned ado
 Document the decision (ADR) with revisit triggers (scale thresholds, strategy changes).
 
 **What the interviewer is looking for:**
-Differentiation-first reasoning, TCO, fit/control, partnership as an option, risk and reversibility.
+Differentiation-first reasoning, **TCO** (total cost of ownership), fit/control, partnership as an option, risk and reversibility.
 
 **Follow-ups:**
 - When might you replace a bought component with your own?
@@ -654,7 +683,7 @@ The principles (outcomes, discovery, the four risks) are the same, but the conte
 | Release expectations | Continuous, often unannounced | Predictable, communicated, sometimes opt-in or scheduled |
 
 **Engineering consequences for B2B:**
-- **Enterprise features are table stakes:** SSO, SCIM provisioning, roles and permissions, audit logs, data residency and data export.
+- **Enterprise features are table stakes** (the minimum needed to be considered at all): **SSO** (single sign-on), **SCIM** provisioning (automatic creation and removal of user accounts from the customer's directory), roles and permissions, audit logs, data residency and data export.
 - **Configuration over customisation:** many customers want variations. Build configurable behaviour and extension points, not customer-specific forks that become unmaintainable.
 - **Multi-tenancy, entitlements and limits** per account and plan.
 - **Change management:** release notes, admin controls for new features, and sometimes advance notice for changes that affect workflows.

@@ -6,19 +6,37 @@ tags: [rice, wsjf, moscow]
 level: Senior
 estimatedMinutes: 45
 related: [product-management, estimation, technical-strategy]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
 - Prioritisation is deciding **what not to do**. Frameworks don't make the decision; they make the **assumptions visible** so people can argue about inputs instead of opinions.
-- **Cost of Delay** is the most useful underlying idea: what does it cost per week to *not* have this? Dividing by duration (CD3 / WSJF) favours small, urgent, valuable work.
-- **RICE** suits feature comparison with measurable reach; **MoSCoW** suits scoping a fixed release; **Kano** explains *why* features matter to users.
-- Technical work (debt, reliability, platform) competes fairly only when expressed in the **same currency**: risk, cost, speed, revenue.
+- **Cost of Delay** is the most useful underlying idea: what does it cost per week to *not* have this? Dividing it by how long the work takes (**CD3**, cost of delay divided by duration, or SAFe's **WSJF**, weighted shortest job first) favours small, urgent, valuable work.
+- **RICE** (reach × impact × confidence ÷ effort) suits comparing features with measurable reach; **MoSCoW** (must, should, could, won't) suits scoping a fixed release; the **Kano** model explains *why* features matter to users.
+- Technical work (tech debt, reliability, platform) competes fairly with features only when expressed in the **same currency**: risk, cost, speed, revenue.
 - The hardest prioritisation problems are **political, not mathematical**: competing executives, unclear strategy. Escalate to the strategy, not the spreadsheet.
 
 ## Core Concepts
+
+### Why this matters
+
+Every team has more good ideas than capacity. Sales wants the feature that closes a big deal, support wants the bug that generates tickets, engineering wants to fix the database before it falls over, and the CEO has a new idea from a conference. Without a shared way to compare them, the loudest or most senior voice wins, teams switch between half-finished work, and important-but-quiet work (security, reliability) never happens. Prioritisation frameworks don't make the decision for you, but they turn opinion fights into discussions about evidence.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Cost of Delay (CoD) | The value lost for each week something isn't delivered. |
+| CD3 | Cost of delay divided by duration: a score that favours valuable, urgent and small work. |
+| WSJF | Weighted shortest job first: SAFe's version of CD3, using relative scores. |
+| RICE | A feature score: reach × impact × confidence ÷ effort. |
+| MoSCoW | Sorting scope into must have, should have, could have and won't have (this time). |
+| Kano model | Classifies features as basic expectations, performance features or delighters. |
+| Urgency profile | How the cost of delay changes over time: steady, decaying, or jumping at a deadline. |
+| Capacity split | Reserving fixed shares of a team's time for different kinds of work. |
+| OKRs | Objectives and key results: goals with measurable outcomes. |
 
 ### The common frameworks
 
@@ -26,22 +44,24 @@ status: complete
 |---|---|---|---|
 | MoSCoW | Must / Should / Could / Won't (this time) | Scoping a release or MVP with a fixed date | Everything becomes a Must without a rule (e.g. Musts ≤ 60% of effort) |
 | RICE | (Reach × Impact × Confidence) ÷ Effort | Comparing product features with data | False precision; reach is hard for B2B or platform work |
-| ICE | Impact × Confidence × Ease | Quick experiment backlogs (growth) | Very subjective |
+| ICE | Impact × Confidence × Ease | Quick experiment backlogs (for **growth** teams, who run many small experiments) | Very subjective |
 | Cost of Delay / CD3 | Cost of delay per week ÷ duration | Economic sequencing of any work | Requires estimating value over time |
 | WSJF (SAFe) | (Business value + Time criticality + Risk reduction/Opportunity enablement) ÷ Job size | Large portfolios, SAFe trains | Relative scores can be gamed; job size ≠ duration |
-| Kano | Basic / Performance / Delighter features | Understanding customer satisfaction drivers | Needs user research |
+| Kano | **Basic** features (expected; absence angers users), **performance** features (more is better) and **delighters** (unexpected and pleasing) | Understanding what drives customer satisfaction | Needs user research |
 | Value vs effort 2×2 | Quick wins, big bets, fill-ins, money pits | Workshops, fast triage | Ignores urgency and dependencies |
-| Opportunity scoring | Importance vs current satisfaction | Finding under-served needs | Research-heavy |
+| Opportunity scoring | How important a need is, against how satisfied users currently are with it | Finding under-served needs | Research-heavy |
 
 ### Cost of Delay and why sequencing matters
 
-If feature A costs £50k/week of delay and takes 2 weeks, and B costs £20k/week and takes 1 week:
+Order matters, because everything waiting in the queue keeps costing money. If feature A costs £50k per week of delay and takes 2 weeks, and B costs £20k per week and takes 1 week:
 - **A then B**: B waits 2 weeks → delay cost = A 2×50k + B 3×20k = £160k.
 - **B then A**: A waits 1 week → delay cost = B 1×20k + A 3×50k = £170k.
 
-CD3 = CoD ÷ duration: A = 25, B = 20, so A first. ✔ Dividing by duration is what makes small, valuable items rise.
+CD3 = Cost of Delay ÷ duration (in thousands of pounds per week, per week of work): A = 50 ÷ 2 = 25, B = 20 ÷ 1 = 20, so A first. ✔ Dividing by duration is what makes small, valuable items rise.
 
-**Urgency profiles** matter: some value decays fast (seasonal, competitive), some has a deadline (regulatory fines after a date), some is steady.
+**Urgency profiles** (how the cost of delay changes over time) matter: some value decays fast (seasonal, competitive), some has a deadline (regulatory fines after a date), some is steady.
+
+The code below computes RICE and WSJF scores and ranks items by either:
 
 ```ts
 type Item = { name: string; reach: number; impact: 0.25 | 0.5 | 1 | 2 | 3; confidence: number; effortPersonMonths: number };
@@ -50,7 +70,7 @@ export const rice = (i: Item) => (i.reach * i.impact * i.confidence) / i.effortP
 
 type WsjfItem = { name: string; businessValue: number; timeCriticality: number; riskReductionOrOpportunity: number; jobSize: number };
 
-/** SAFe WSJF uses relative (modified Fibonacci) scores, normalised within one prioritisation session. */
+/** SAFe WSJF uses relative scores on a modified Fibonacci scale (1, 2, 3, 5, 8, 13, 20…), compared within one prioritisation session. */
 export const wsjf = (i: WsjfItem) => (i.businessValue + i.timeCriticality + i.riskReductionOrOpportunity) / i.jobSize;
 
 export const rank = <T>(items: T[], score: (t: T) => number) =>
@@ -61,15 +81,15 @@ export const rank = <T>(items: T[], score: (t: T) => number) =>
 
 Translate technical work into business terms:
 - **Risk reduction**: probability × impact of an outage, breach or audit failure.
-- **Cost**: cloud spend, support hours, toil hours per month.
+- **Cost**: cloud spend, support hours, **toil** (repetitive manual operational work) hours per month.
 - **Speed**: lead time, onboarding time, change failure rate improvements.
 - **Opportunity enablement**: "this unblocks features X and Y".
 
-Common allocation models: a **capacity split** (e.g. 70% product / 20% tech health / 10% exploration, adjusted quarterly), **error-budget policies** (reliability work takes priority when SLOs are breached), or **debt items in the same backlog** scored with the same framework.
+Common allocation models: a **capacity split** (e.g. 70% product / 20% tech health / 10% exploration, adjusted quarterly), **error-budget policies** (reliability work takes priority when **SLOs**, the service's reliability targets, are breached), or **debt items in the same backlog** scored with the same framework.
 
 ### The decision process matters as much as the model
 
-- Start from **strategy and outcomes** (OKRs). Items that don't map to an outcome need a strong reason.
+- Start from **strategy and outcomes** (for example **OKRs**, objectives and key results). Items that don't map to an outcome need a strong reason.
 - Make the **inputs explicit** and owned (who estimated reach? confidence based on what?).
 - **Timebox** and decide; record decisions and the rationale.
 - Communicate the **"no" and "not now"** list as clearly as the "yes" list.
@@ -107,6 +127,8 @@ Total delay cost for each order (each item costs its weekly rate until it ships)
 **What the team does:** B first, D second so it lands by week 10, then C and A. RICE was still useful: its confidence score is why C's Cost of Delay was discounted.
 
 ## How It Works
+
+The chart places example items on a value-versus-effort grid for quick triage. The sequence shows an urgent request arriving mid-quarter and being prioritised against the existing plan using Cost of Delay.
 
 ```mermaid
 quadrantChart
@@ -166,7 +188,7 @@ sequenceDiagram
 
 - **HiPPO** — the Highest Paid Person's Opinion overrides the agreed process.
 - **False precision** — RICE scores to two decimal places built on guesses; show confidence ranges.
-- **Everything is P1** — no forced ranking; teams context-switch and finish nothing.
+- **Everything is P1** (top priority) — no forced ranking; teams context-switch and finish nothing.
 - **Ignoring dependencies and sequencing** — scoring items independently when one enables another.
 - **Ignoring urgency** — pure value/effort scoring misses deadlines and decaying value.
 - **Frameworks as weapons** — gaming scores to win arguments; inputs need challenge and ownership.
@@ -177,7 +199,7 @@ sequenceDiagram
 **Context:** A B2B SaaS platform team had requests from Sales (enterprise SSO), Support (bulk admin tools), Security (secrets rotation) and Engineering (database upgrade before end of support). Each VP said theirs was #1; the team was splitting effort four ways and shipping nothing.
 
 **Decision:** I facilitated a Cost of Delay session:
-- **SSO**: three enterprise deals worth £1.2M ARR were blocked; their buyers' Q3 budget deadlines made it time-critical.
+- **SSO**: three enterprise deals worth £1.2M **ARR** (annual recurring revenue) were blocked; their buyers' Q3 budget deadlines made it time-critical.
 - **DB upgrade**: end of vendor support in 5 months, after which security patches stop. The risk was rising, and a compliance audit was due.
 - **Secrets rotation**: important, but partially mitigated by existing controls.
 - **Bulk tools**: saved ~30 support hours a week, steady value.
@@ -287,7 +309,7 @@ Translation into business value, data (hotspots), and sustainable mechanisms rat
 2. **Clarify each request**: the outcome, who benefits, evidence, deadline or urgency, and what happens if it waits a quarter (cost of delay).
 3. **Make it comparable**: a short written one-pager per initiative with explicit assumptions, reviewed by each VP for accuracy.
 4. **Anchor to strategy**: map each to company OKRs; flag any that don't fit.
-5. **Facilitate a decision** with the person who owns the trade-off (often the CPO/CTO or the leadership team), presenting the CD3 ordering and options (sequence, smaller slices, temporary mitigations, borrowing capacity).
+5. **Facilitate a decision** with the person who owns the trade-off (often the **CPO** or CTO, the chief product or technology officer, or the leadership team), presenting the CD3 ordering and options (sequence, smaller slices, temporary mitigations, borrowing capacity).
 6. **Record and communicate** the decision, rationale and revisit date; make the "not now" items and their mitigations explicit.
 
 **What the interviewer is looking for:**
