@@ -6,35 +6,60 @@ tags: [performance, redis, cdn]
 level: Senior
 estimatedMinutes: 75
 related: [databases-sql-nosql, system-design, web-performance]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- A cache trades **freshness and complexity for latency and load reduction**. Decide how stale is acceptable *per data type* (a "staleness budget") before choosing a pattern, and get the product owner to agree to it.
-- **Cache-aside + TTL (with jitter) + delete-on-write** is the sensible default. Write-through, write-behind and refresh-ahead each solve a specific problem and bring a specific risk.
-- The hard failures are **stampedes, hot keys, invalidation races, cold starts and cache outages**, not "cache misses". Design for them up front.
-- Cache in layers (browser → CDN → in-process L1 → distributed L2 → DB). The cheapest request is the one that never reaches you, and hit ratio matters non-linearly: going from 90% to 99% cuts backend load by 10x.
-- A cache must be **optional for correctness**: if the system breaks when the cache is empty, the cache has become your database, and you need to run it like one.
+- A **cache** is a fast store that keeps copies of data that's expensive to fetch or compute, so later requests can skip the slow work. It trades **freshness and complexity for speed and lower load**: a cached copy can be out of date. Decide how out of date is acceptable *for each kind of data* (a "staleness budget") before choosing a pattern, and get the product owner to agree to it.
+- The sensible default is **cache-aside** (the application checks the cache first, and fills it from the database on a miss), plus a **TTL** (an expiry time) with a little randomness, plus deleting the cached copy whenever the data changes. Write-through, write-behind and refresh-ahead each solve a specific problem and bring a specific risk.
+- The hard failures aren't ordinary cache misses. They are **stampedes** (thousands of requests missing at once), **hot keys** (one entry getting most of the traffic), **invalidation races** (stale data put back into the cache), **cold starts** (an empty cache) and **cache outages**. Design for them up front.
+- Cache in layers: browser → CDN → in-process memory → shared cache (Redis) → database. The cheapest request is the one that never reaches you. The **hit ratio** (the share of reads the cache answers) matters more than it looks: going from 90% to 99% cuts the load on the database tenfold.
+- The system must still be **correct with an empty cache**. If it breaks when the cache is empty, the cache has become your database, and you need to run it like one.
 
 ## Core Concepts
 
+### Why cache, and what can go wrong
+
+A product page needs the product's details, price, stock and reviews. Fetching them from the database takes 20 ms and costs database capacity. Ten thousand people view the same popular product every minute, and they all get the same answer. Fetching it once and keeping a copy in memory for a while turns ten thousand database queries into one.
+
+That's the whole idea. The difficulty is the copy: when the real data changes, the copy is now wrong. Every caching design decides how long a copy may live, how it's removed when the data changes, and what happens when the cache is empty, overloaded or down.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Hit / miss | A **hit** means the cache had the data. A **miss** means it didn't, so the slower source (the **backing store**, usually the database) had to be asked. |
+| Hit ratio | Hits ÷ all lookups. 95% means 95 of every 100 reads were served from the cache. |
+| Key / value | Caches store data as **key-value pairs**: a name you look up (`product:123`) and the data stored under it. |
+| TTL (time to live) | How long an entry may stay in the cache before it expires automatically. |
+| Stale | Out of date: the cache still holds the old value after the real data changed. |
+| Invalidation | Removing or replacing a cached entry because the underlying data changed. |
+| Eviction | The cache removing entries to free memory when it's full. |
+| Redis, Valkey, Memcached | Popular in-memory key-value servers used as shared caches. Valkey is an open-source fork of Redis. |
+| CDN | Content delivery network: servers around the world that cache responses close to users. |
+| L1 / L2 | Cache levels. **L1** here means a small cache inside each application process (fastest, but one copy per instance). **L2** means a shared cache server such as Redis. |
+| Jitter | A small random variation added to a time (for example ±10% on a TTL), so many things don't happen at the same instant. |
+| Origin | The server a CDN fetches from on a miss: your application. |
+
 ### Staleness budget: the decision before the design
 
-Most caching arguments are really arguments about consistency that nobody wrote down. Agree a budget per data type, then pick the mechanism that meets it at the lowest cost.
+**The problem:** "should we cache this?" usually turns into an argument about how up to date the data must be, and nobody wrote that down. A **staleness budget** is the maximum age a cached value may have, agreed for each kind of data. Agree it first, then pick the cheapest mechanism that meets it.
 
 | Data | Typical staleness budget | Mechanism |
 |---|---|---|
 | Product description, images | Minutes to hours | Long TTL + CDN + purge on publish |
-| Price | Seconds, or event-driven | Short TTL + event/CDC invalidation |
+| Price | Seconds, or event-driven | Short TTL, plus invalidation triggered by change events or change data capture (CDC, reading the database's change log) |
 | Stock level | Seconds for display, **zero** for reservation | Cache for display only, reserve against the DB |
 | Account balance, payments | Zero | Don't cache, or cache only per-request |
 | Feature flags, config | Seconds to a minute | In-process cache with push or polling refresh |
 
-The architect move is to split a single entity by volatility: cache the static 95% of a product page for an hour and fetch the volatile 5% (stock, price) separately.
+The architect's move is to split a single entity by **volatility** (how often each part changes): cache the static 95% of a product page for an hour, and fetch the volatile 5% (stock, price) separately.
 
 ### Read and write patterns
+
+These patterns differ in who loads the cache and when, and in what happens to the cache when data is written.
 
 | Pattern | Read path | Write path | Notes |
 |---|---|---|---|
@@ -47,18 +72,18 @@ The architect move is to split a single entity by volatility: cache the static 9
 
 ### Hit ratio maths
 
-Hit ratio is not linear in its effect. With a 1 ms cache and a 20 ms database:
+The hit ratio's effect is not linear. With a cache that answers in 1 ms and a database that takes 20 ms:
 
 - 90% hit ratio → average ≈ 0.9 × 1 + 0.1 × 21 = **3.0 ms**, and 10% of traffic reaches the DB.
 - 99% hit ratio → average ≈ 0.99 × 1 + 0.01 × 21 = **1.2 ms**, and 1% reaches the DB.
 
-The latency gain is modest; the **load** gain is 10x. That is why a cache that drops from 99% to 90% (a bad deploy that changes key format, a cold restart) can take the database down even though "the cache is still working". Capacity-plan the DB for the realistic *worst* hit ratio, not the average.
+The latency gain is modest, but the **load** on the database falls tenfold. That's why a cache that drops from 99% to 90% can take the database down even though "the cache is still working". A bad deploy that changes the key format, or a restart that empties the cache, can cause exactly that drop. Plan the database's capacity for the realistic *worst* hit ratio, not the average.
 
 ### Worked example: how big should the cache be?
 
 A product catalogue serves **40,000 reads a second** across 6 million cacheable entries (2 million products in 3 locales). Each entry is about 4 KB of JSON plus roughly 100 bytes of key and per-entry overhead, so about **4.1 KB**. Caching everything would take about 25 GB. Is that needed?
 
-Popularity in catalogues is usually heavily skewed. Modelling it as a Zipf distribution (exponent 1, a common starting assumption), the hit ratio for a cache holding the N most popular entries is roughly H(N) ÷ H(total), where H is the harmonic number:
+Popularity in catalogues is usually heavily skewed: a few products get most of the views. A common model for this is a **Zipf distribution**, where the 2nd most popular item gets half the traffic of the 1st, the 3rd a third, and so on. With that model, a cache holding the N most popular entries has a hit ratio of roughly H(N) ÷ H(total), where H(n) = 1 + 1/2 + 1/3 + … + 1/n (the **harmonic number**):
 
 | Entries cached | Share of all entries | Memory | Hit ratio | Reads reaching the database |
 |---|---|---|---|---|
@@ -71,13 +96,19 @@ Popularity in catalogues is usually heavily skewed. Modelling it as a Zipf distr
 What it shows:
 - **Diminishing returns.** The first 1% of entries gives 72% of the hits. Going from 20% to 50% of entries more than doubles memory for six more points of hit ratio.
 - **The database decides the size, not the hit ratio.** If PostgreSQL can comfortably serve 5,000 reads a second at peak, about 1.2 million entries (5 GB) is the minimum. Size for the database's limit at the **worst realistic hit ratio** (after a deploy or failover), not the average.
-- **Memory needs headroom** beyond the data: allow about 25–50% extra for fragmentation, replication buffers and the copy-on-write cost of snapshots.
+- **Memory needs headroom** beyond the data. Allow about 25–50% extra for **fragmentation** (memory wasted between allocations), replication buffers, and the extra memory used while Redis writes a **snapshot** to disk (pages changed during the snapshot get copied).
 
-The model is only a starting point. Real skew varies by product and season, and a TTL caps the hit ratio for entries read less often than once per TTL. Before buying memory, **measure**: sample real keys and replay them through a cache simulator to get a hit-ratio curve for your traffic. Then watch the eviction rate and the hit ratio in production after the change.
+The model is only a starting point. Real skew varies by product and season, and a TTL caps the hit ratio for entries read less often than once per TTL. Before buying memory, **measure**: sample real keys and replay them through a cache simulator to get a **hit-ratio curve** (hit ratio plotted against cache size) for your traffic. Then watch the eviction rate and the hit ratio in production after the change.
 
 ### Cache key design
 
-The key *is* the cache contract. A good key is deterministic, namespaced, versioned by schema, and bounded in cardinality.
+**The problem:** the key decides what counts as "the same" data. Get it wrong and you either miss constantly (the same data stored under many keys) or, worse, serve one user's data to another.
+
+A good key is:
+- **deterministic**: the same input always produces the same key;
+- **namespaced**: prefixed by service and entity type, so keys can't collide;
+- **versioned by schema**: it includes the version of the cached data's shape;
+- **bounded in cardinality**: there's a limited number of possible keys.
 
 ```ts
 // <service>:<schemaVersion>:<entity>:<tenant>:<id>[:<variant>]
@@ -97,29 +128,31 @@ export function searchKey(params: Record<string, string>): string {
 }
 ```
 
-- The **schema version** means a deploy that changes the serialised shape reads new keys instead of failing to deserialise old ones. The cost is a cold cache for that entity, so roll it out gradually.
-- **Tenant id in the key** is a security control in multi-tenant systems, not a convenience.
+- The **schema version** means a deploy that changes the **serialised** shape (the JSON stored in the cache) reads new keys, instead of failing to parse old ones. The cost is a cold cache for that entity, so roll it out gradually.
+- **Tenant id in the key** is a security control in **multi-tenant** systems (one system serving many customer organisations), not a convenience. Without it, one customer could be served another's data.
 - Keep values small: a 2 MB JSON blob costs more to serialise and move than the query it replaces. Above roughly 100 KB, look at compression (and measure CPU), a binary format, or splitting the value.
 
 ### Expiry and eviction
 
-- **TTL** bounds staleness and cleans up keys nobody invalidates. Add **jitter** (e.g. ±10%) so keys written together don't expire together.
-- **Eviction** under memory pressure: Redis/Valkey offer approximated LRU and LFU (`maxmemory-policy`, e.g. `allkeys-lru`, `allkeys-lfu`, `volatile-lfu`). The default is `noeviction`, which makes writes fail when memory is full; choose `allkeys-*` for a pure cache, `volatile-*` only if the same instance also holds keys that must never be evicted (and then question why it does).
-- **TTL and eviction are different tools**: TTL is a correctness/freshness decision, eviction is a capacity decision. If eviction is doing your expiry for you, you are under-provisioned or caching the wrong things.
-- **Negative caching:** cache "not found" briefly (seconds, not minutes), so repeated lookups for missing ids, including bots enumerating ids, don't hammer the DB.
-- Since Redis 7.4 (2024), individual **hash fields can have their own TTL** (`HEXPIRE`), which helps when one hash mixes volatile and stable fields. Valkey added hash field expiration in Valkey 9.0 (2025).
+- **TTL** bounds staleness and cleans up keys nobody invalidates. Add **jitter** (for example ±10%), so keys written at the same time don't all expire at the same time.
+- **Eviction** under memory pressure: Redis and Valkey offer approximate **LRU** (least recently used: remove what hasn't been read for longest) and **LFU** (least frequently used: remove what's read least often), set with `maxmemory-policy` (for example `allkeys-lru`, `allkeys-lfu`, `volatile-lfu`). The default is `noeviction`, which makes writes fail when memory is full. Choose `allkeys-*` for a pure cache. Choose `volatile-*` (evict only keys that have a TTL) only if the same instance also holds keys that must never be evicted, and then question why it does.
+- **TTL and eviction are different tools.** TTL is a freshness decision, and eviction is a capacity decision. If eviction is doing your expiry for you, the cache is too small or you're caching the wrong things.
+- **Negative caching:** cache "not found" briefly (seconds, not minutes), so repeated lookups for missing ids don't hammer the database. That includes bots **enumerating** ids (trying them one after another).
+- Since Redis 7.4 (2024), individual fields of a **hash** (a Redis value holding several named fields) can have their own TTL (`HEXPIRE`). That helps when one hash mixes fast-changing and stable fields. Valkey added the same in Valkey 9.0 (2025).
 
 ### Invalidation
 
-Prefer **delete** over **update** on writes: updating the cache from the writer races with concurrent readers and concurrent writers (two writers can apply DB updates in one order and cache updates in the other). Even delete has a race (a reader loads old data, the writer deletes, the reader writes old data back). Mitigations:
+**The problem:** when data changes in the database, the cached copy must go. It sounds simple, but concurrent requests make it tricky.
+
+Prefer **deleting** the cached entry over **updating** it when data is written. Updating the cache from the writer races with concurrent readers and writers: two writers can apply their database updates in one order and their cache updates in the other, leaving the older value cached. Even delete has a race: a slow reader loads old data, the writer deletes the key, then the reader writes the old data back (shown step by step in How It Works). Mitigations:
 
 - Short TTLs as a backstop.
-- Versioned keys (`product:123:v42`) or versioned values, where the version comes from the DB row.
-- Delayed double-delete.
-- CDC-driven invalidation (Debezium → invalidator) so invalidation follows commit order and works across services.
-- Leases, as in Facebook's memcache design: the cache hands a token to the first misser, and a `SET` is rejected if the key was deleted after the token was issued.
+- **Versioned keys** (`product:123:v42`) or versioned values, where the version comes from the database row.
+- **Delayed double-delete**: delete again a moment later, to catch a late write-back.
+- **CDC-driven invalidation**: a tool such as Debezium reads the database's change log and triggers the deletes, so invalidation follows the order of commits and works across services.
+- **Leases**, as in Facebook's memcache design. The cache gives a token to the first request that misses, and rejects that request's later `SET` if the key was deleted after the token was issued.
 
-A versioned compare-and-set closes the stale write-back race without distributed transactions:
+A **versioned compare-and-set** (write only if your version isn't older than what's there) closes the stale write-back race, without needing a transaction that spans the cache and the database. It runs as a Lua script, which Redis executes as one uninterruptible step:
 
 ```ts
 // Store { v, data } in a hash. Only write if our version is not older than what's there.
@@ -145,7 +178,9 @@ export async function invalidate(key: string, newVersion: number) {
 
 ### Stampede protection
 
-When a hot key expires, thousands of concurrent requests miss at once and all hit the DB.
+**The problem:** when a popular key expires, thousands of concurrent requests miss at the same moment, and all of them query the database for the same thing. That's a **cache stampede**, also called a thundering herd.
+
+The first defence is **single-flight** (also called request coalescing): only one request per key fetches from the database, and the others wait for its result.
 
 ```ts
 // Single-flight: collapse concurrent misses for the same key into one DB call (per process).
@@ -173,7 +208,10 @@ export async function getOrLoad<T>(key: string, ttlSeconds: number, load: () => 
 }
 ```
 
-Single-flight is per process: 200 pods still means up to 200 DB calls per expiry. Across many instances, add a short distributed lock (`SET lock:key token NX PX 5000`, released with a compare-and-delete on the token), **serve stale while one caller refreshes**, or use probabilistic early refresh (XFetch, from Vattani et al., VLDB 2015): each reader recomputes early with a probability that rises as expiry approaches and with how expensive the recompute is.
+Single-flight works within one process. 200 **pods** (application instances) still means up to 200 database calls per expiry. Across many instances, you can:
+- add a short **distributed lock** in Redis (`SET lock:key token NX PX 5000`: set only if absent, expiring after 5 s), released by deleting it only if it still holds your token;
+- **serve the stale value while one caller refreshes** it;
+- or use **probabilistic early refresh** (the XFetch algorithm, from Vattani et al., VLDB 2015). Each reader may recompute the value early, with a probability that rises as expiry approaches and with how expensive the recompute is, so one reader usually refreshes it before it expires.
 
 ```ts
 // XFetch: deltaMs = how long the last recompute took, expiresAt = absolute expiry in ms.
@@ -185,7 +223,9 @@ export function shouldRefreshEarly(deltaMs: number, expiresAt: number, beta = 1)
 
 ### Two-level caching (L1 in-process + L2 distributed)
 
-An in-process L1 removes the network hop (nanoseconds to microseconds instead of ~0.5–1 ms) and absorbs hot keys, but every instance holds its own copy. Keep L1 TTLs short (seconds) and invalidate via a broadcast.
+**The problem:** even a Redis lookup costs a network round trip (about 0.5–1 ms), and a very hot key can overload the one Redis server holding it.
+
+An **in-process L1 cache** (a small map in each application instance's own memory) removes the network hop: lookups take nanoseconds to microseconds. It also absorbs hot keys before they reach Redis. But every instance holds its own copy, so a change must reach all of them. Keep L1 TTLs short (seconds), and **broadcast** invalidations to every instance through Redis **pub/sub** (publish/subscribe messaging).
 
 ```ts
 import { LRUCache } from 'lru-cache';
@@ -204,29 +244,33 @@ export async function get<T>(key: string, ttlSeconds: number, load: () => Promis
 }
 ```
 
-Pub/sub is fire-and-forget: a disconnected instance misses invalidations, which is why the short L1 TTL is non-negotiable. Redis 6+ also offers **server-assisted client-side caching** (`CLIENT TRACKING`, best with RESP3): the server remembers which keys a connection read and pushes invalidation messages, either per key (default mode) or per prefix (broadcasting mode). node-redis v5 exposes this through a built-in client-side cache option that requires RESP3.
+Pub/sub is fire-and-forget: an instance that's disconnected at the time misses the invalidation, which is why the short L1 TTL is non-negotiable. Redis 6 and later also offer **server-assisted client-side caching** (`CLIENT TRACKING`). The server remembers which keys each connection has read, and pushes an invalidation message when one changes, either per key (the default) or per key prefix (broadcasting mode). It works best with **RESP3**, version 3 of the Redis wire protocol. The node-redis v5 client exposes this as a built-in client-side cache option that requires RESP3.
 
 ### HTTP and CDN caching
 
-- `Cache-Control: public, max-age=60, stale-while-revalidate=300` lets browsers and CDNs serve instantly while refreshing in the background. `stale-if-error=86400` serves stale content if the origin fails (both from RFC 5861).
+**The problem:** the cheapest request is one that never reaches your servers. HTTP has standard headers that tell browsers and CDNs what they may cache and for how long.
+
+- `Cache-Control: public, max-age=60, stale-while-revalidate=300` lets browsers and CDNs serve instantly while refreshing in the background. `stale-if-error=86400` serves stale content if the origin fails (both are defined in RFC 5861).
 - `s-maxage` overrides `max-age` for shared caches only, so you can give the CDN 5 minutes and browsers 30 seconds. `CDN-Cache-Control` (RFC 9213, 2022) targets CDNs specifically.
-- `ETag` / `If-None-Match` gives cheap revalidation (304 Not Modified).
-- `private` for per-user responses; `no-store` for sensitive data.
-- Fingerprinted static assets (`app.3f9a1c.js`) get `max-age=31536000, immutable`.
-- `Vary` controls the cache key (e.g. `Accept-Encoding`); a careless `Vary: Cookie` destroys the hit rate.
-- **Purge by tag / surrogate key** (Fastly `Surrogate-Key`, Cloudflare `Cache-Tag`) lets one product update purge every page that shows it, without knowing the URLs.
-- Security: **web cache poisoning** (unkeyed headers such as `X-Forwarded-Host` influencing a cached response) and **web cache deception** (tricking a CDN into caching `/account/profile.css` that actually returns the user's profile) are real attack classes. Any header the origin uses must be in the cache key or stripped at the edge.
+- An `ETag` (a version identifier for a response) with `If-None-Match` gives cheap **revalidation**: the server answers "304 Not Modified" with no body if nothing changed.
+- `private` for per-user responses, so only the user's browser caches them. `no-store` for sensitive data, so nothing caches it.
+- **Fingerprinted** static assets, whose file name includes a hash of their content (`app.3f9a1c.js`), get `max-age=31536000, immutable`: cache for a year, because a new version gets a new name.
+- `Vary` lists the request headers that change the response, which makes them part of the cache key (for example `Accept-Encoding`). A careless `Vary: Cookie` creates one cached copy per user and destroys the hit rate.
+- **Purge by tag**, or by **surrogate key** (Fastly's `Surrogate-Key`, Cloudflare's `Cache-Tag`), lets one product update purge every page that shows that product, without knowing their URLs.
+- Security: two real attack classes target caches. In **web cache poisoning**, a header the CDN doesn't include in its key (such as `X-Forwarded-Host`) changes the response, so an attacker gets a malicious version cached for everyone. In **web cache deception**, an attacker tricks a CDN into caching a URL such as `/account/profile.css` that actually returns a user's private profile. Any header the origin uses must be in the cache key, or stripped at the edge.
 
 ### Platform notes
 
-- In March 2024 Redis moved from BSD to source-available licences (RSALv2/SSPL) starting with Redis 7.4, and the Linux Foundation fork **Valkey** followed (forked from Redis 7.2.4), backed by AWS, Google, Oracle and others. Redis 8 (2025) added **AGPLv3** as a third licence option and folded the former Redis Stack modules (JSON, search, time series, probabilistic) into the core distribution.
+- In March 2024, starting with Redis 7.4, Redis moved from the permissive BSD open-source licence to **source-available** licences (RSALv2 and SSPL), which restrict offering it as a service. The Linux Foundation responded with **Valkey**, a fork of Redis 7.2.4, backed by AWS, Google, Oracle and others. Redis 8 (2025) added **AGPLv3**, an open-source licence with strong sharing obligations, as a third option, and folded the former Redis Stack modules (JSON, search, time series, probabilistic structures) into the core distribution.
 - Managed services have followed: AWS ElastiCache and MemoryDB and Google Cloud Memorystore offer Valkey. AWS prices ElastiCache for Valkey roughly 20% lower (node-based) and 33% lower (serverless) than the Redis OSS engine.
 - Azure is steering new workloads from Azure Cache for Redis to **Azure Managed Redis** (built on Redis Enterprise). Retirement dates are 31 March 2027 for the Enterprise/Enterprise Flash tiers and 30 September 2028 for Basic/Standard/Premium, and new Basic/Standard/Premium caches can no longer be created from October 2026.
-- Other options worth knowing: **Memcached** (simple, multi-threaded, no persistence, still excellent for pure key-value), **Dragonfly** and Microsoft's **Garnet** (Redis-protocol-compatible, multi-threaded). Protocol compatibility is rarely 100%; test your commands, Lua scripts and cluster behaviour.
+- Other options worth knowing: **Memcached** (simple, multi-threaded, no persistence, still excellent for pure key-value), and **Dragonfly** and Microsoft's **Garnet** (multi-threaded servers that speak the Redis protocol). Protocol compatibility is rarely 100%, so test your commands, Lua scripts and cluster behaviour.
 
 ## How It Works
 
 ### Layers of caching on a request path
+
+A request can be answered at any of these layers. Each one that answers saves every layer behind it.
 
 ```mermaid
 flowchart LR
@@ -240,6 +284,8 @@ flowchart LR
 Each layer further left is cheaper per hit but harder to invalidate and less shared. Freshness budgets usually get shorter as you move left (browser) and right (L1), because those are the layers you can't purge centrally.
 
 ### Cache-aside read and write paths
+
+The default pattern in full. On a read, the service checks Redis first and only queries the database on a miss, storing the result with a TTL. On a write, it updates the database and then deletes the cached entry, so the next read reloads it.
 
 ```mermaid
 sequenceDiagram
@@ -268,6 +314,8 @@ sequenceDiagram
 
 ### The stale write-back race
 
+Why "delete on write" isn't quite enough. A slow reader can put old data back into the cache after the writer has deleted it.
+
 ```mermaid
 sequenceDiagram
   participant A as Reader A
@@ -294,6 +342,8 @@ sequenceDiagram
 
 ### Event-driven invalidation across services
 
+When many services cache data owned by one service, invalidation can be driven from the owner's database itself. Change data capture (Debezium) reads every committed change and publishes it to Kafka. An invalidator then clears every layer: Redis, the CDN and the in-process caches.
+
 ```mermaid
 flowchart LR
   W["Writer service"] --> DB[("Primary DB")]
@@ -305,9 +355,11 @@ flowchart LR
   INV -->|"broadcast"| L1["L1 caches"]
 ```
 
-Keying the topic by entity id preserves per-entity ordering; making invalidations idempotent means replays and duplicates are harmless.
+Keying the Kafka topic by entity id keeps each entity's changes in order. Making invalidations **idempotent** (safe to apply twice) means replays and duplicate messages are harmless.
 
 ## When to Use / Trade-offs
+
+**QPS** in the table means queries per second.
 
 | Option | Use when | Avoid when | Cost |
 |---|---|---|---|
@@ -318,7 +370,7 @@ Keying the topic by entity id preserves per-entity ordering; making invalidation
 | Write-through | Read-after-write consistency for cached data | Write-heavy data rarely read | Higher write latency |
 | Write-behind | Absorbing write bursts (counters, analytics) | Money, orders: anything you can't lose | Durability risk, complex recovery |
 | Refresh-ahead | Predictably hot keys with expensive recomputation | Long-tail keys | Wasted recomputation |
-| Materialised view / read model | Expensive queries needing consistency guarantees | Simple key lookups | Storage, refresh pipeline |
+| **Materialised view** / read model (a precomputed query result stored as a table) | Expensive queries needing consistency guarantees | Simple key lookups | Storage, refresh pipeline |
 | Read replica | Read scaling with query flexibility | You need sub-millisecond reads | Replication lag, cost of another DB node |
 
 ### Invalidation strategies
@@ -334,22 +386,22 @@ Keying the topic by entity id preserves per-entity ordering; making invalidation
 ## Common Pitfalls & Anti-patterns
 
 - **No TTL** — keys live forever, invalidation bugs become permanent, memory grows until eviction kicks in unpredictably.
-- **Synchronized expiry** — warming 1M keys with the same TTL creates a thundering herd an hour later.
+- **Synchronized expiry** — loading 1M keys with the same TTL creates a **thundering herd** (a mass of simultaneous misses) exactly one TTL later.
 - **Caching errors or partial results** — a timeout cached as "empty" for 10 minutes. Cache only successful, complete responses, and give negative results a much shorter TTL.
-- **Hot keys** — one key (a homepage, a celebrity) saturates a single Redis shard; sharding never spreads a single key.
-- **Big keys** — a 50 MB list or hash blocks Redis's single command thread on read, `DEL` or migration. Use `UNLINK` and split the value.
+- **Hot keys** — one key (a homepage, a celebrity) saturates a single Redis **shard** (one of the servers the data is split across). Sharding never spreads a single key.
+- **Big keys** — a 50 MB list or hash blocks Redis's single command-processing thread while it's read, deleted or moved. Use `UNLINK` (which frees memory in the background) and split the value.
 - **Unbounded key cardinality** — caching every search query permutation evicts everything useful.
 - **Cache as source of truth** — sessions or carts only in a non-persistent cache, lost on failover.
 - **Ignoring serialisation cost** — 2 MB JSON blobs make the cache slower than the DB.
 - **Caching personalised responses as public** — one user's data served to others. Steam's December 2015 CDN misconfiguration exposed account pages to other users. Valve reported about 34,000 affected users.
 - **Unkeyed inputs at the CDN** — a header the origin reflects but the CDN doesn't key on enables cache poisoning.
 - **No timeout on cache calls** — a slow Redis with a default multi-second client timeout turns a cache problem into a full outage. Cache calls need tight timeouts (tens of milliseconds) and a circuit breaker.
-- **`KEYS *` in production** — blocks the server; use `SCAN`.
+- **`KEYS *` in production** — lists every key in one blocking command, freezing the server. Use `SCAN`, which iterates in small batches.
 - **Not measuring** — no hit ratio, latency or eviction metrics, so nobody knows if the cache helps.
 
 ## Real-world Scenario
 
-**Context:** A product catalogue served 40k RPS at peak, behind a CDN, with a 6-shard Redis cluster in front of PostgreSQL. Each product page fanned out to price, stock and reviews services. A flash sale drove a single product to 30% of traffic; its Redis shard hit 100% CPU (Redis executes commands on one thread per shard), and p99 latency went from 15 ms to 2 s. Because the cache client had a 1-second timeout and no circuit breaker, the slow shard also tied up application threads for unrelated products.
+**Context:** A product catalogue served 40,000 requests per second at peak, behind a CDN, with a 6-shard Redis cluster in front of PostgreSQL. Each product page called separate price, stock and reviews services. A flash sale drove a single product to 30% of all traffic. Its Redis shard hit 100% CPU, because Redis executes commands on one thread per shard. The p99 latency (the time within which 99% of requests finish) went from 15 ms to 2 s. And because the cache client had a 1-second timeout and no **circuit breaker** (a switch that stops calling a failing dependency), the slow shard also tied up application threads serving unrelated products.
 
 **Constraints:** The sale was still running, so changes had to be safe to ship within hours. Prices had to be accurate within seconds (legal and trust requirement); stock display could lag by a few seconds as long as checkout reserved against the database.
 
@@ -359,15 +411,15 @@ Keying the topic by entity id preserves per-entity ordering; making invalidation
 - Absorb the reads before they reach Redis: chosen.
 
 **Decision:**
-1. Added a 2-second **in-process L1 cache** in front of Redis for the top-N hot keys (detected by sampling client-side key counts).
-2. **Replicated** hot keys with a suffix (`product:123#0..7`) so reads spread across shards; writers update all copies, and the short TTL bounds any copy that misses an update.
-3. **Single-flight + stale-while-revalidate** on the price service, so expiry of the hot price key caused one recompute rather than thousands.
+1. Added a 2-second **in-process L1 cache** in front of Redis for the top-N hot keys, found by sampling key counts in the application.
+2. **Replicated** hot keys under suffixed names (`product:123#0` to `#7`), which land on different shards, so reads spread out. Writers update all copies, and the short TTL limits how long any copy that misses an update stays wrong.
+3. **Single-flight plus stale-while-revalidate** on the price service, so the expiry of the hot price key caused one recompute rather than thousands.
 4. CDN caching for the anonymous product page with `stale-while-revalidate`, with stock loaded by a separate small, uncached call.
 5. Cut the Redis client timeout to 50 ms and added a circuit breaker that falls back to the DB behind a concurrency limit.
 
 **Outcome:** Redis CPU dropped below 40% during the next sale, p99 returned to ~20 ms, and DB load stayed flat despite 3x traffic. The circuit breaker fired twice in the following quarter during Redis maintenance, and the site stayed up both times.
 
-**What I'd do differently:** Load-test with a skewed (Zipfian) key distribution. Uniform load tests hid the hot-key problem. I'd also make hot-key promotion automatic from day one instead of a manually maintained list, and write the staleness budget per field into the design doc before the first sale rather than after the incident.
+**What I'd do differently:** Load-test with a skewed (Zipfian) key distribution, where a few keys get most of the traffic. Uniform load tests hid the hot-key problem. I'd also make hot-key promotion automatic from day one instead of a manually maintained list, and write the staleness budget per field into the design doc before the first sale rather than after the incident.
 
 ## Interview Questions
 
@@ -376,7 +428,11 @@ Keying the topic by entity id preserves per-entity ordering; making invalidation
 **Level:** Foundation
 
 **Model answer:**
-Cache-aside loads data into the cache on a miss and the writer invalidates (deletes) the key. Only data that is actually read gets cached, and a cache outage degrades to DB reads. Write-through writes to the cache and DB together, so recently written data is always warm and read-after-write is consistent, at the cost of slower writes and caching data that may never be read. Write-through also needs a rule for partial failure: if the DB write succeeds and the cache write fails, you must delete the key or you serve stale data.
+Both are ways of keeping a cache in front of a database.
+
+**Cache-aside** loads data into the cache on a miss, and the code that writes data invalidates (deletes) the key. Only data that is actually read gets cached, and if the cache goes down, reads simply fall back to the database.
+
+**Write-through** writes to the cache and the database together. Recently written data is therefore always **warm** (already cached), and a read straight after a write sees the new value. The costs are slower writes, and caching data that may never be read. Write-through also needs a rule for partial failure: if the database write succeeds and the cache write fails, you must delete the key, or you'll serve stale data.
 
 Choose cache-aside by default; choose write-through when reads immediately follow writes and staleness is unacceptable. Many real systems combine them: write-through for the entity just written, cache-aside for everything else.
 
@@ -399,12 +455,12 @@ Understanding both paths (read and write), failure behaviour, and a sensible def
 
 **Model answer:**
 From the client inwards:
-- **Browser**: controlled by `Cache-Control`; free, but you can't purge it, so keep TTLs short for anything that changes, and fingerprint static assets.
-- **CDN / edge**: absorbs traffic before it reaches you, cuts latency for distant users; keyed by URL and `Vary` headers; purgeable, but purges take seconds and personalised content is risky.
-- **API gateway / reverse proxy**: response caching for shared GETs.
-- **In-process (L1)**: fastest (no network hop), but one copy per instance, so short TTLs.
-- **Distributed (L2, Redis/Valkey/Memcached)**: shared across instances, ~sub-millisecond to 1 ms.
-- **Database**: buffer pool and materialised views.
+- **Browser**: controlled by the `Cache-Control` header. It's free, but you can't purge it, so keep TTLs short for anything that changes, and fingerprint static assets (put a content hash in the file name).
+- **CDN / edge**: absorbs traffic before it reaches you, and cuts latency for distant users. It's keyed by URL plus any `Vary` headers. You can purge it, but purges take seconds, and caching personalised content there is risky.
+- **API gateway / reverse proxy** (the server in front of your services): response caching for shared GET requests.
+- **In-process (L1)**: the fastest, with no network hop, but there's one copy per instance, so TTLs must be short.
+- **Distributed (L2: Redis, Valkey, Memcached)**: shared across instances, answering in under a millisecond to about 1 ms.
+- **Database**: its own **buffer pool** (recently used data pages kept in memory), and materialised views.
 
 The deciding factors are who can share the result (public vs per-user), how stale it can be, whether you can invalidate that layer, and where the load or latency problem actually is.
 
@@ -424,7 +480,7 @@ A layered mental model and the trade-off between proximity to the user and contr
 **Level:** Foundation
 
 **Model answer:**
-**TTL** is a freshness decision: the key is removed after a set time regardless of memory. **Eviction** is a capacity decision: when memory reaches `maxmemory`, the server removes keys according to a policy.
+**TTL** is a freshness decision: the key is removed after a set time, whatever the memory situation. **Eviction** is a capacity decision: when memory reaches the configured `maxmemory` limit, the server removes keys according to a policy.
 
 In Redis/Valkey:
 - `noeviction` (the default) rejects writes when full. Fine for a primary datastore, wrong for a cache.
@@ -432,7 +488,7 @@ In Redis/Valkey:
 - `allkeys-lfu` evicts the least frequently used: better when a stable set of popular keys must survive a one-off scan or batch job.
 - `volatile-*` evicts only keys with a TTL: only for a mixed instance that also stores keys that must persist.
 
-Both LRU and LFU are approximations based on sampling, tunable with `maxmemory-samples`.
+Both LRU and LFU are approximations: Redis checks a small random sample of keys rather than tracking every key exactly. The sample size is set by `maxmemory-samples`.
 
 **What the interviewer is looking for:**
 Clear separation of the two concepts and knowing that the default policy is wrong for a cache. A great answer links rising evictions to either under-provisioning or caching low-value data.
@@ -450,13 +506,13 @@ Clear separation of the two concepts and knowing that the default policy is wron
 **Level:** Foundation
 
 **Model answer:**
-Hit ratio = hits / (hits + misses). It's the headline metric, but:
+Hit ratio = hits ÷ (hits + misses): the share of lookups the cache answered. It's the headline metric, but:
 - **Its effect on load is non-linear**: 99% → 90% means 10x more traffic to the database, even though the number "only" fell by 9 points.
 - **An average hides the distribution**: a 95% overall ratio can mean the hot keys hit 99.9% and an important endpoint hits 40%. Measure per key prefix or per endpoint.
 - **A high ratio can hide staleness bugs**: you are serving wrong data very efficiently.
 - **It ignores cost per miss**: a 1% miss rate on a 2-second query matters more than 20% on a 2 ms lookup.
 
-Alongside it, watch evictions, memory, p99 latency of cache calls, key count, and the backing store's load.
+Alongside it, watch evictions, memory, the p99 latency of cache calls, the key count, and the load on the backing store (the database behind the cache).
 
 **What the interviewer is looking for:**
 Understanding that the metric should be read with the cost of misses and the DB's headroom. Great answers do the 90% vs 99% arithmetic unprompted.
@@ -474,11 +530,11 @@ Understanding that the metric should be read with the cost of misses and the DB'
 **Level:** Senior
 
 **Model answer:**
-When a popular key expires (or the cache restarts), many concurrent requests miss simultaneously and all hit the backing store, often overloading it and causing further timeouts. Prevention:
-- **Request coalescing / single-flight** per process.
-- **Distributed lock** so one caller recomputes while others wait briefly or serve stale.
-- **Stale-while-revalidate**: keep serving the old value while refreshing asynchronously (store a soft expiry inside the value and a longer hard TTL on the key).
-- **Probabilistic early expiration** (XFetch).
+When a popular key expires (or the whole cache restarts), many concurrent requests miss at the same moment and all hit the backing store. That often overloads it and causes further timeouts. Prevention:
+- **Request coalescing, or single-flight**, per process: one request loads the value and the others wait for it.
+- **A distributed lock**, so one caller across all instances recomputes while the others wait briefly or serve the stale value.
+- **Stale-while-revalidate**: keep serving the old value while refreshing it in the background. Store a "soft" expiry time inside the value, and a longer "hard" TTL on the key.
+- **Probabilistic early expiration** (the XFetch algorithm): readers occasionally refresh a value before it expires, more often as expiry approaches.
 - **TTL jitter** to avoid synchronised expiry.
 - **Pre-warming** after deploys or failovers, and ramping traffic gradually onto a cold cache.
 
@@ -499,15 +555,15 @@ Multiple complementary techniques and awareness of the cold-start case (whole ca
 **Level:** Senior
 
 **Model answer:**
-Classic race: reader A misses and reads value v1 from the DB. Writer B updates the DB to v2 and deletes the key. Reader A, delayed, now writes v1 to the cache. The cache holds stale v1 until TTL expiry.
+The classic race, in cache-aside (where readers fill the cache and writers delete from it): reader A misses and reads value v1 from the database. Writer B updates the database to v2 and deletes the key. Reader A, delayed, now writes v1 into the cache. The cache holds stale v1 until the TTL expires.
 
 Mitigations:
 - A short TTL bounds the damage.
-- **Versioned values**: write only if the version is not older (a Lua compare-and-set on a version field), and have writers leave a versioned tombstone rather than a plain delete.
-- **Delayed double delete**: delete again after a short delay (cheap, but only probabilistic).
-- **Leases** (Facebook memcache): a `SET` is rejected if the key was invalidated after the lease was issued.
-- Invalidate from **CDC** on the DB commit log so ordering follows commits.
-- For critical reads, bypass the cache (read-your-writes for the writer's session).
+- **Versioned values**: write only if your version isn't older than the cached one (a compare-and-set on a version field, in a Lua script), and have writers leave a versioned **tombstone** (an empty marker carrying the new version) rather than a plain delete.
+- **Delayed double delete**: delete again after a short delay. It's cheap, but it only makes the race less likely.
+- **Leases** (from Facebook's memcache design): a `SET` is rejected if the key was invalidated after the lease was issued.
+- Invalidate from **change data capture** on the database's commit log, so invalidations follow the order of commits.
+- For critical reads, bypass the cache, so the user who just wrote sees their own write.
 
 **What the interviewer is looking for:**
 The ability to reason about interleavings, and choosing mitigation by business impact rather than chasing perfect consistency.
@@ -525,7 +581,14 @@ The ability to reason about interleavings, and choosing mitigation by business i
 **Level:** Senior
 
 **Model answer:**
-`Cache-Control` sets freshness and audience: `max-age` (browser), `s-maxage` (shared caches/CDN), `public`/`private`, `no-store` for sensitive data. `stale-while-revalidate` serves stale content while revalidating in the background; `stale-if-error` serves stale content when the origin fails. Validators (`ETag` with `If-None-Match`, or `Last-Modified`) allow cheap 304 responses. `Vary` defines which request headers change the representation. Personalised responses must be `private` or keyed carefully at the CDN, otherwise you risk leaking one user's data to another. Any request header the origin uses to build the response must be part of the cache key, or an attacker can poison the cache.
+HTTP responses carry headers that tell browsers and CDNs whether, and for how long, they may cache them.
+
+- `Cache-Control` sets freshness and audience: `max-age` (how long anyone may cache it), `s-maxage` (overrides `max-age` for shared caches such as CDNs), `public` or `private` (whether shared caches may store it at all), and `no-store` for sensitive data.
+- `stale-while-revalidate` serves stale content while revalidating in the background. `stale-if-error` serves stale content when the origin fails.
+- **Validators** (`ETag` with `If-None-Match`, or `Last-Modified`) let the server reply with a cheap "304 Not Modified" and no body.
+- `Vary` lists which request headers change the response.
+
+Personalised responses must be `private`, or keyed very carefully at the CDN, or you risk serving one user's data to another. Any request header the origin uses to build the response must be part of the cache key, or an attacker can **poison** the cache (get a malicious response cached for everyone).
 
 **What the interviewer is looking for:**
 Practical header knowledge, the security risk of caching personalised data, and edge caching as an architecture lever.
@@ -549,7 +612,7 @@ A key should be deterministic, namespaced and bounded: `service:schemaVersion:en
 - **Tenant/user scope**: in multi-tenant systems a missing tenant id is a data leak, not a bug.
 - **Normalisation**: sort and lower-case query parameters, strip tracking parameters (`utm_*`), or every permutation is a new entry.
 - **Bounded cardinality**: don't key on free text or timestamps; if you must cache search, cache only popular queries or the first page.
-- **Cluster hash tags** (`{user:42}:cart`, `{user:42}:prefs`) when multi-key operations must land on one shard, but watch that they don't create hot shards.
+- **Cluster hash tags** (`{user:42}:cart`, `{user:42}:prefs`): in Redis Cluster, only the part in braces decides the shard, so related keys land together. Use them when multi-key operations must run on one shard, but watch that they don't create hot shards.
 
 Failure modes: low hit ratio from fragmented keys, memory pressure evicting valuable keys, cross-tenant leaks, and a "big bang" cold cache when a key format changes everywhere at once.
 
@@ -569,13 +632,13 @@ Treating the key as a contract with security and capacity implications. Great an
 **Level:** Senior
 
 **Model answer:**
-Add L1 when the network hop or Redis CPU is the bottleneck: hot keys, very high read QPS per instance, or reference data read on every request (config, feature flags, permissions). L1 reads cost nanoseconds to microseconds against ~0.5–1 ms for Redis, and L1 also protects Redis from hot keys.
+An **L1** cache lives inside each application instance's memory, in front of the shared Redis (**L2**). Add one when the network hop or Redis CPU is the bottleneck: hot keys, a very high read rate per instance, or reference data read on every request (config, feature flags, permissions). L1 reads take nanoseconds to microseconds, compared with about 0.5–1 ms for Redis, and L1 also shields Redis from hot keys.
 
 The cost is N copies. Consistency options, cheapest first:
 - **Short TTL** (1–5 s) as the backstop, always.
 - **Pub/sub broadcast** of invalidations after the DB commit. It's fire-and-forget, so a reconnecting instance should flush L1.
 - **Redis server-assisted client-side caching** (`CLIENT TRACKING`, Redis 6+), where the server pushes invalidations for keys the client read.
-- Bound L1 by entry count and by memory, so it can't cause GC pressure or OOM.
+- Bound L1 by entry count and by memory, so it can't cause **GC pressure** (heavy garbage-collection work that slows the service) or an **OOM** (out-of-memory) crash.
 
 Don't use L1 where a user must see their own write immediately across instances, unless you route that user's reads around L1.
 
@@ -597,11 +660,11 @@ Knowing the latency numbers, the multiplied-copies problem, and that broadcast i
 **Model answer:**
 First, the cache must not take the service down with it:
 - **Tight client timeouts** (tens of ms) and a **circuit breaker**, so a slow cache fails fast instead of exhausting threads or connections.
-- **Fallback to the DB behind a concurrency limit / load shedding**, because the DB was sized for, say, 5% of reads, not 100%. Shed low-priority traffic (recommendations, reviews) before core paths (checkout).
-- **Serve from other layers**: L1, CDN `stale-if-error`.
-- **Decide fail-open vs fail-closed per use case**: a rate limiter usually fails open; a distributed lock guarding a payment must fail closed.
+- **Fall back to the database behind a concurrency limit, with load shedding** (rejecting some requests quickly), because the database was sized for, say, 5% of reads, not 100%. Shed low-priority traffic (recommendations, reviews) before core paths (checkout).
+- **Serve from other layers**: the L1 cache, and the CDN's `stale-if-error`.
+- **Decide fail-open or fail-closed per use case.** **Fail-open** means carrying on without the cache's function; **fail-closed** means refusing. A rate limiter usually fails open. A distributed lock guarding a payment must fail closed.
 
-Recovery is the dangerous part: a cold cache plus full traffic is a stampede. Warm the top-N keys first, ramp traffic back gradually, and rely on single-flight. In advance: game days that kill Redis in staging, a documented degradation mode, and capacity planning for the DB at a realistic worst-case hit ratio. Facebook's "gutter" pool (a small standby cache that takes over failed servers' keys with short TTLs) is a reference design.
+Recovery is the dangerous part: a cold cache plus full traffic is a stampede. Warm the top-N keys first, ramp traffic back gradually, and rely on single-flight. In advance: run **game days** (planned exercises) that kill Redis in staging, document a degradation mode, and plan the database's capacity for a realistic worst-case hit ratio. Facebook's "gutter" pool (a small standby cache that takes over failed servers' keys with short TTLs) is a reference design.
 
 **What the interviewer is looking for:**
 Recognising that cache failure becomes DB overload, and that recovery causes a second incident if unmanaged. Great answers distinguish caches used for performance from caches used for coordination (locks, rate limits, sessions).
@@ -623,7 +686,7 @@ Recognising that cache failure becomes DB overload, and that recovery causes a s
 **Immediately:** add a short-TTL in-process L1 cache for that key (seconds), enable CDN caching for the page with `stale-while-revalidate`, and if needed, rate-limit non-critical calls that fetch it. Check that cache client timeouts are short so the hot shard doesn't drag down unrelated requests.
 
 **Long term:**
-- **Hot-key detection** (`redis-cli --hotkeys` with an LFU policy, client-side sampling, or proxy metrics) that feeds automatic L1 promotion.
+- **Hot-key detection** (`redis-cli --hotkeys` with an LFU eviction policy, sampling in the application, or proxy metrics) that automatically promotes hot keys into the L1 cache.
 - **Key replication**: write N copies (`key#0..N`) on different shards and read a random one.
 - Use read replicas and spread reads across them (accepting replication lag).
 - Separate rapidly changing fields (stock count) from static ones (description) so the static part can be cached longer.
@@ -645,11 +708,11 @@ Calm incident triage first, then a structural fix; layered caching; understandin
 **Level:** Architect
 
 **Model answer:**
-- When the real bottleneck is elsewhere (a missing index, N+1 queries, a chatty API design). Caching hides it and adds a system.
+- When the real bottleneck is elsewhere: a missing index, **N+1 queries** (one query per item in a list instead of one for all), or a chatty API design. Caching hides the problem and adds another system to run.
 - When data must be strongly consistent (balances, inventory reservation) and the invalidation complexity outweighs the gain.
 - When the hit ratio would be low (high-cardinality, rarely repeated reads).
 - When the team can't operate another stateful component.
-- When cheaper options exist: HTTP caching, a read replica, a materialised view, or denormalisation.
+- When cheaper options exist: HTTP caching, a read replica (a read-only copy of the database), a materialised view, or **denormalisation** (storing data pre-joined so reads are cheaper).
 
 I'd require a measured latency/load problem, an expected hit ratio, a staleness budget agreed with the product owner, and a degradation plan for when the cache is down.
 
@@ -669,14 +732,14 @@ Judgement and cost awareness; treating a cache as an architectural decision with
 **Level:** Architect
 
 **Model answer:**
-Principles: **keep cache reads region-local** (a cross-region read costs 50–150 ms and defeats the point), and **treat invalidation as the cross-region problem**.
+In an **active-active** setup, the service runs in several regions at once, and each serves live traffic. Principles: **keep cache reads within the region** (a cross-region read costs 50–150 ms and defeats the point), and **treat invalidation as the cross-region problem**.
 
 Design:
 - One cache cluster per region, populated from the region's own DB replica.
 - **Invalidate from each region's own replication stream** (region-local CDC). If you broadcast invalidations from the writer's region, they can arrive before the local DB replica has applied the change, and a local reader repopulates the old value. Invalidating from the local commit log ties invalidation to local visibility.
 - Staleness budget = replication lag + invalidation lag + TTL. Make it explicit and monitor it.
 - For data that must be read-your-writes, route the user to their write region for a short window, or carry a version/timestamp token the reader can check.
-- Managed options: ElastiCache Global Datastore (one primary region, read replicas elsewhere) or active-active CRDT-based replication (Redis Enterprise / Azure Managed Redis). CRDTs resolve concurrent writes deterministically, but "deterministically" isn't "correctly" for every business rule.
+- Managed options: ElastiCache Global Datastore (one primary region, read replicas elsewhere), or active-active replication based on **CRDTs** (conflict-free replicated data types, data structures whose copies always merge) in Redis Enterprise or Azure Managed Redis. CRDTs resolve concurrent writes predictably, but "predictably" isn't "correctly" for every business rule.
 - Plan failover warm-up: a region that takes over another's traffic sees a cold working set.
 
 **What the interviewer is looking for:**
@@ -699,7 +762,7 @@ Understanding that the hard part is the interaction between DB replication and i
 The root cause is usually that each consumer invents its own TTLs and nobody tells it when data changes. Fixes, from structural to tactical:
 
 1. **Ownership**: the owning service publishes change events; consumers never infer changes. Make it part of the service's contract.
-2. **Reliable change events**: CDC (Debezium on the commit log) or the transactional outbox pattern, so events can't be lost between the DB commit and publishing. Dual writes (commit, then publish) lose events on crashes.
+2. **Reliable change events**: change data capture (Debezium reading the database's commit log), or the **transactional outbox** pattern (the event is saved in the same transaction as the data and published afterwards), so events can't be lost between the database commit and publishing. **Dual writes** (commit, then publish separately) lose events on crashes.
 3. **Ordering and idempotency**: partition the topic by entity id, include the entity version, make invalidations idempotent (delete or versioned tombstone), so replays are safe.
 4. **Consumer standards**: a shared caching library with key conventions, jittered TTLs as a backstop, metrics, and a documented staleness budget per consumed entity.
 5. **Reduce the number of caches**: sometimes the right answer is for the owner to expose a cached read API or a replicated read model instead of a dozen bespoke caches.
@@ -724,8 +787,8 @@ Socio-technical thinking: ownership and contracts, not just a technology. Great 
 
 **Model answer:**
 Start from requirements, then licensing and operations:
-- **Workload**: pure key-value at high throughput → Memcached is still a strong, simple choice (multi-threaded, no persistence). Data structures, Lua, streams, pub/sub, rate limiting, sorted-set leaderboards → Redis or Valkey.
-- **Licensing**: since 2024, Redis is source-available (RSALv2/SSPL), with AGPLv3 added in Redis 8. That matters if you embed or offer it as a service, and some legal teams reject AGPL outright. Valkey stays BSD and is backed by the Linux Foundation and major clouds.
+- **Workload**: pure key-value at high throughput → Memcached is still a strong, simple choice (multi-threaded, no persistence). Data structures, Lua scripts, streams, pub/sub, rate limiting, leaderboards built on **sorted sets** → Redis or Valkey.
+- **Licensing**: since 2024, Redis is **source-available** (RSALv2/SSPL, which restrict offering it as a service), with the open-source AGPLv3 added in Redis 8. That matters if you embed it or offer it as a service, and some legal teams reject AGPL outright. Valkey stays under the permissive BSD licence and is backed by the Linux Foundation and major clouds.
 - **Features**: Redis 8 bundles JSON, search and vector features; Valkey has its own feature roadmap. Check the specific commands you rely on.
 - **Managed vs self-hosted**: managed (ElastiCache/Memorystore for Valkey, Azure Managed Redis, Redis Cloud) moves patching, failover and scaling to the provider. Self-hosting rarely pays off below significant scale.
 - **Cloud direction**: on Azure, new work should target Azure Managed Redis, since older Azure Cache for Redis tiers have announced retirements.
@@ -760,7 +823,7 @@ Why it's useful:
 Why it's dangerous:
 - **Create-then-read**: a user signs up, the cache still says "not found" for their profile, and they see an error. Keep negative TTLs short (seconds), and **invalidate the negative entry on create**, just as you would on update.
 - **Caching errors as answers**: a timeout cached as "empty" for 10 minutes turns a 2-second blip into a 10-minute outage for that key. Cache *confirmed* absence, never an error, unless it's a deliberately short circuit-breaker style entry.
-- **Memory from attackers**: random ids create endless negative entries that evict useful data. Cap them with a separate small TTL and prefix, or use a Bloom filter of existing ids in front.
+- **Memory from attackers**: random ids create endless negative entries that evict useful data. Cap them with a separate small TTL and prefix, or put a **Bloom filter** of existing ids in front. A Bloom filter is a compact structure that can say "definitely not present" or "probably present".
 
 **What the interviewer is looking for:**
 The purpose, short TTLs with invalidation on create, never caching transient errors as absence, and protection against key-flooding.
@@ -814,7 +877,7 @@ A cold cache sends almost every read to the database. At a 99% normal hit ratio,
 
 **Avoid going cold in the first place:**
 - **Don't change key formats** in a deploy unless you have to. A schema-version bump in the key is a deliberate cold start for that entity, so roll it out gradually: a percentage of instances, or old and new keys read side by side.
-- **Replicas and persistence**: a Redis or Valkey replica that's promoted keeps its data. Snapshots can reload a restarted node.
+- **Replicas and persistence**: a Redis or Valkey replica that's promoted to primary keeps its data. Snapshots saved to disk can reload a restarted node.
 - Roll restarts **one node at a time**, so most of the cache stays warm.
 
 **Warm deliberately when you must:**
@@ -849,7 +912,7 @@ Most "personalised" pages are mostly shared content with a small personal part: 
 **Techniques:**
 - **Shell plus personal calls**: the shared page (HTML or JSON) is cached at the CDN for everyone. The browser makes small, uncached or privately cached calls for the personal parts (`/me/basket`, `/me/prices`).
 - **Vary by segment, not by user**: if prices differ by country or customer tier, cache one version per segment. Put the segment in the cache key explicitly (a normalised header or path parameter set at the edge), never `Vary: Cookie`, which creates one copy per user.
-- **Edge composition**: edge functions or ESI fill personal fragments into a cached page at the CDN.
+- **Edge composition**: **edge functions** (code running on the CDN's servers) or **ESI** (Edge Side Includes, a markup standard for assembling pages from fragments) fill personal fragments into a cached page at the CDN.
 - **Server-side fragment caching**: cache the shared components of a response in Redis, and assemble them with the personal parts per request.
 - **Per-user caching** where reuse is real: the user's own dashboard, cached privately with a short TTL, keyed by user id, and invalidated on their writes.
 
@@ -879,15 +942,15 @@ Splitting shared from personal content, segment keys instead of per-user variati
 Redis-compatible stores are often used for data that **isn't** in any other database: sessions, rate-limit counters, leaderboards, queues (Streams), feature flag state and distributed locks. That's reasonable when you're honest about its durability and consistency, and you run it to that standard.
 
 **What you must understand:**
-- **Persistence is optional and asynchronous by default.** RDB snapshots lose everything since the last snapshot. AOF with `appendfsync everysec` can lose about a second of writes. `always` is safer but much slower.
-- **Replication is asynchronous.** A write acknowledged by the primary can be lost if the primary fails before replicating it. `WAIT` reduces that risk but doesn't make it strongly consistent.
+- **Persistence is optional and asynchronous by default.** **RDB** snapshots (periodic full copies on disk) lose everything since the last snapshot. The **AOF** (append-only file, a log of every write) with `appendfsync everysec` can lose about a second of writes. `always` is safer but much slower.
+- **Replication is asynchronous.** A write acknowledged by the primary can be lost if the primary fails before copying it to a replica. The `WAIT` command reduces that risk, but doesn't make it strongly consistent.
 - **Memory is the limit.** The dataset must fit in RAM with headroom, and a full instance under `noeviction` rejects writes.
 
 **Fits well:** data where a small loss is tolerable or recoverable. Sessions (users sign in again), rate limits (a brief reset is acceptable), leaderboards that can be rebuilt from the source, and caches of course.
 
-**Fits badly:** money, orders, or anything that must never be lost or must be strictly consistent, unless you use a service built for durability. **Amazon MemoryDB**, for example, writes to a durable multi-AZ transaction log before acknowledging.
+**Fits badly:** money, orders, or anything that must never be lost or must be strictly consistent, unless you use a service built for durability. **Amazon MemoryDB**, for example, writes to a durable transaction log spread across several availability zones (separate data centres) before acknowledging.
 
-**Distributed locks:** a lock in Redis can be lost on failover or outlive a paused client. Use them for efficiency (avoiding duplicate work), not correctness. For correctness, combine them with **fencing tokens** checked by the resource, or use a consensus-based store.
+**Distributed locks:** a lock in Redis can be lost on failover, or outlive a paused client. Use them for efficiency (avoiding duplicate work), not correctness. For correctness, combine them with **fencing tokens** (an increasing number that the protected resource checks, rejecting stale holders), or use a consensus-based store such as etcd.
 
 **If you run it as a store:**
 - Replication across zones with automatic failover, persistence configured deliberately, and **tested backups and restores**.

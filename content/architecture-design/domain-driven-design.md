@@ -6,23 +6,46 @@ tags: [ddd, bounded-context]
 level: Architect
 estimatedMinutes: 75
 related: [architecture-patterns, data-modelling, micro-frontends]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- DDD is about **putting the business domain at the centre of design**: a shared **ubiquitous language** with domain experts, and models that change as understanding deepens.
-- **Strategic DDD matters most:** split a large domain into **bounded contexts**, each with one consistent model and language, and map how they relate (context mapping). These boundaries are the best guide to service, module and team boundaries.
-- Classify **subdomains** as core (differentiating: invest heavily), supporting (necessary but specific to you) or generic (buy or use off-the-shelf).
-- **Tactical patterns** (entities, value objects, aggregates, domain events, repositories) help implement rich models in complex core domains. **Aggregates** define transactional consistency boundaries: keep them small and reference others by id.
-- DDD is overkill for CRUD-heavy or simple domains. Apply it where complexity and business value justify it.
+- **Domain-Driven Design (DDD)**, from Eric Evans's 2003 book, is a way of designing software around the **business domain**: the area of work the software serves, such as insurance, logistics or banking, and its rules. Developers and **domain experts** (the people who know the business) build a shared **ubiquitous language**, and the code's model changes as their understanding deepens.
+- **Strategic DDD matters most.** Split a large domain into **bounded contexts**: areas each with one consistent model and vocabulary. Then map how they relate (**context mapping**). These boundaries are the best guide to where module, service and team boundaries should go.
+- Classify **subdomains** (areas of the business) as **core** (what makes you different: invest heavily), **supporting** (necessary and specific to you, but not a differentiator) or **generic** (the same for everyone: buy it or use an off-the-shelf product).
+- **Tactical patterns** (entities, value objects, aggregates, domain events, repositories) are coding patterns for rich models in complex core areas. **Aggregates** mark what must be consistent within one transaction. Keep them small, and refer to other aggregates by id.
+- DDD is overkill for simple domains, or for **CRUD** apps (mostly create, read, update and delete screens). Apply it where complexity and business value justify it.
 
 ## Core Concepts
 
+### Why DDD exists
+
+In a large business system, the hardest problems are rarely technical. They are misunderstandings. A developer models "customer" one way, the billing team means something else, and the support team means something else again. Rules end up scattered and contradictory, and every change needs five teams to agree.
+
+DDD tackles this in two ways:
+- **Strategically**, by splitting the problem into areas that each have one clear meaning for their words (bounded contexts), and being explicit about how those areas talk to each other.
+- **Tactically**, by writing code whose structure mirrors the business rules, so the rules live in one place and can't be bypassed.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Domain | The business area the software serves, and its rules. |
+| Domain expert | Someone who knows the business deeply: an underwriter, a claims handler, a warehouse manager. |
+| Model | A simplified representation of the domain, in people's heads and in code, that's good enough to solve the problem. |
+| Subdomain | One area of the overall business, such as pricing, shipping or billing. |
+| Bounded context | A boundary inside which one model and vocabulary apply consistently. |
+| Invariant | A business rule that must always be true, such as "an order's total equals the sum of its lines". |
+| Aggregate | A cluster of objects treated as one unit for changes, with one entry point (the **root**) that enforces its invariants. |
+| Domain event | A record of something that happened in the business, named in the past tense: `OrderPlaced`. |
+| Upstream / downstream | The **upstream** context provides data or services; the **downstream** context depends on it. |
+| CRUD | Create, read, update, delete: simple data-entry functionality with few business rules. |
+
 ### Ubiquitous language
 
-The team, domain experts included, uses **one precise vocabulary** in conversation, documentation, tests and code. If the business says "a policy is *bound*", the code has `policy.bind()`, not `policy.setStatus(3)`. When language becomes awkward or ambiguous, it's a signal the model needs work.
+The team, domain experts included, uses **one precise vocabulary** in conversation, documentation, tests and code. If the business says "a policy is *bound*" (an insurance term meaning cover has been agreed), the code has `policy.bind()`, not `policy.setStatus(3)`. When the language becomes awkward or ambiguous, it's a signal the model needs work.
 
 The language is **bounded**: "Customer" in Sales (a lead with a pipeline stage) is not "Customer" in Billing (an account with payment terms) or Support (a contact with tickets). Forcing one universal `Customer` model across all of them creates a bloated, contradictory model that every team fights over.
 
@@ -34,12 +57,14 @@ Heuristics for finding boundaries:
 - **Language changes:** the same word means different things, or different experts use different words.
 - **Business capability and process boundaries:** Sales, Fulfilment, Billing, Support.
 - **Different rates of change** or different rules and regulations.
-- **Event storming:** clusters of events, commands and pivotal events ("Order placed", "Invoice issued") reveal natural seams.
-- **Team cognitive load** (Team Topologies): a context should fit one team.
+- **Event storming** (a workshop that maps a business process as a timeline of events on sticky notes, covered in the questions below): clusters of events, and **pivotal events** where responsibility passes from one group to another ("Order placed", "Invoice issued"), reveal natural seams.
+- **Team cognitive load**, a concept from the book *Team Topologies*: how much a team must understand to do its work. A context should fit one team.
 
-A bounded context often maps to one or a few deployable services, or a module in a modular monolith. **One context per team** is a common target, while one team may own several contexts.
+A bounded context often maps to one or a few deployable services, or to a module in a **modular monolith** (one application with strictly separated internal modules). **One context per team** is a common target, and one team may own several contexts.
 
 ### Subdomains: where to invest
+
+Not every part of a business deserves the same engineering effort. Classifying subdomains tells you where to spend it.
 
 | Type | Description | Strategy | Example (e-commerce) |
 |---|---|---|---|
@@ -51,23 +76,25 @@ This classification guides where DDD's tactical patterns pay off (core) and wher
 
 ### Context mapping
 
-How bounded contexts and their teams relate:
+**The problem:** bounded contexts still have to work together. A **context map** records each relationship between contexts, and between the teams that own them, using a standard set of patterns:
 
 - **Partnership:** two teams succeed or fail together and coordinate closely.
-- **Shared kernel:** a small, explicitly shared subset of the model (a library). It needs tight coordination; keep it minimal.
+- **Shared kernel:** a small part of the model that both teams explicitly share, such as a library. It needs tight coordination, so keep it minimal.
 - **Customer–supplier:** the downstream team's needs influence the upstream team's priorities.
-- **Conformist:** downstream adopts the upstream model as-is (common with big vendors).
-- **Anticorruption layer (ACL):** downstream translates the upstream model into its own, protecting it from a messy or legacy model.
-- **Open host service and published language:** upstream offers a well-defined protocol or API and schema for many consumers (a public API, event schemas).
-- **Separate ways:** no integration. Duplicate the capability instead.
+- **Conformist:** the downstream team simply adopts the upstream model as it is (common when integrating with big vendors).
+- **Anticorruption layer (ACL):** the downstream team translates the upstream model into its own, protecting itself from a messy or legacy model.
+- **Open host service and published language:** the upstream offers a well-defined API or event format for many consumers (a public API, documented event schemas).
+- **Separate ways:** no integration at all. Each side duplicates the capability instead.
 
 ### Tactical building blocks
 
-- **Entity:** has an identity that persists through state changes (`Order` with `orderId`).
-- **Value object:** defined by its attributes, immutable, with no identity (`Money`, `Address`, `DateRange`). Validation and behaviour live with the data.
-- **Aggregate:** a cluster of entities and value objects with one **root**, which enforces invariants. External code references the aggregate only through the root, and **one transaction modifies one aggregate**.
-- **Domain event:** something significant that happened (`OrderPlaced`), named in the past tense. Used to integrate aggregates and contexts.
-- **Repository:** collection-like access to aggregates (load and save whole aggregates by id). Hides persistence.
+These are coding patterns for the inside of a bounded context, used where the business rules are complex.
+
+- **Entity:** has an identity that persists while its data changes (`Order`, with an `orderId`).
+- **Value object:** defined only by its attributes. It's **immutable** (never changed after creation) and has no identity (`Money`, `Address`, `DateRange`). Validation and behaviour live with the data.
+- **Aggregate:** a cluster of entities and value objects with one **root**, which enforces the invariants. Outside code may only reach the aggregate through its root, and **one transaction modifies one aggregate**.
+- **Domain event:** something significant that happened (`OrderPlaced`), named in the past tense. Used to connect aggregates and contexts.
+- **Repository:** access to aggregates as if they were in a collection: load and save whole aggregates by id. It hides how and where they're stored.
 - **Domain service:** domain logic that doesn't naturally belong to one entity or value object, such as deciding whether a transfer between two accounts is allowed. The debit and credit still change one aggregate per transaction.
 - **Application service:** orchestrates a use case: loads aggregates, calls domain methods, saves, publishes events. Contains no business rules.
 
@@ -120,8 +147,10 @@ export class Order {
 
 ### Aggregate design rules (Vaughn Vernon)
 
-1. **Model true invariants in consistency boundaries.** What must be consistent *immediately* in one transaction? Only that belongs together.
-2. **Design small aggregates.** Large aggregates cause contention, slow loads and locking conflicts.
+**The problem:** how big should an aggregate be? Too big, and every user who touches it blocks everyone else. Too small, and rules that must hold together can be broken. Vaughn Vernon's four rules:
+
+1. **Model true invariants in consistency boundaries.** What must be consistent *immediately*, in one transaction? Only that belongs together.
+2. **Design small aggregates.** Large aggregates cause **contention** (many users trying to change the same thing at once), slow loads and locking conflicts.
 3. **Reference other aggregates by identity,** not object references.
 4. **Use eventual consistency outside the boundary:** domain events update other aggregates in separate transactions.
 
@@ -129,7 +158,7 @@ Example: "An order's total must equal the sum of its lines" is an invariant insi
 
 ### Worked example: shrinking an oversized aggregate
 
-A conference-booking system started with one `Conference` aggregate that held the venue details, the agenda and every booking. The invariant it protected was "seats sold never exceed capacity". On a popular conference, hundreds of customers booked at once. Each save bumped the same version number, so most attempts failed with optimistic-locking conflicts. Even an attendee fixing a typo in their name had to load and lock every booking.
+A conference-booking system started with one `Conference` aggregate that held the venue details, the agenda and every booking. The invariant it protected was "seats sold never exceed capacity". For a popular conference, hundreds of customers booked at once. Each save incremented the same version number, so most attempts failed with **optimistic-locking conflicts**: the save is refused because someone else changed the aggregate since it was loaded. Even an attendee fixing a typo in their name had to load and lock every booking.
 
 The fix was to ask what *really* needs to be consistent in one transaction. Only the seat count does. So it moved into a small aggregate of its own:
 
@@ -166,7 +195,7 @@ The `Booking` aggregate now holds attendee details and payment status, and the a
 
 - Editing a booking no longer touches the seat count, so those edits never conflict.
 - A booking transaction locks one small row instead of the whole conference.
-- Creating a booking now spans two aggregates. A process manager coordinates them (shown under How It Works), and a failed payment releases the seats.
+- Creating a booking now spans two aggregates. A **process manager** (a component that reacts to events and sends commands to drive a multi-step process) coordinates them, as shown under How It Works, and a failed payment releases the seats.
 
 For an extremely hot event, the seat count itself becomes the contention point. You can split capacity into blocks (one `SeatAvailability` per section) so concurrent bookings spread across several rows.
 
@@ -185,7 +214,7 @@ flowchart LR
   G --> C
 ```
 
-An example context map:
+An example context map for an online shop. Each arrow is labelled with the relationship pattern from Core Concepts, and the boxes are grouped by subdomain type. An **ERP** is an enterprise resource planning system, the big back-office package for stock, finance and purchasing.
 
 ```mermaid
 flowchart LR
@@ -212,6 +241,8 @@ flowchart LR
 ```
 
 ### Booking across two aggregates with a process manager
+
+The worked example's booking flow, when payment fails. Because each aggregate is saved in its own transaction, nothing can be rolled back. The process manager instead **compensates**: it runs actions that undo the earlier steps in business terms.
 
 ```mermaid
 sequenceDiagram
@@ -248,10 +279,10 @@ sequenceDiagram
 |---|---|---|
 | Complex, differentiating business rules that change often | Full DDD: strategic + rich tactical model | Model clarity and evolvability pay back the investment |
 | Large system, many teams | Strategic DDD (contexts, context map) at minimum | Boundaries reduce coupling and coordination |
-| Simple CRUD / data entry | Skip tactical patterns; transaction script or active record | Aggregates and repositories add ceremony with no benefit |
+| Simple CRUD / data entry | Skip tactical patterns. Use a **transaction script** (one procedure per operation) or **active record** (objects that save themselves to their own table) | Aggregates and repositories add ceremony with no benefit |
 | Generic capability (auth, email, billing) | Buy; integrate via ACL | No competitive value in building |
 | Integrating a messy legacy system | Anticorruption layer | Keeps legacy concepts out of your model |
-| Startup searching for product-market fit | Light strategic thinking, modular monolith | Boundaries are still moving; avoid premature service splits |
+| Startup searching for **product-market fit** (a product that a real market wants) | Light strategic thinking, modular monolith | Boundaries are still moving, so avoid splitting into services too early |
 
 Costs: time with domain experts, modelling skill, more code (value objects, explicit events), and the discipline to keep the language and model aligned. The benefits show up over years, not sprints.
 
@@ -261,20 +292,20 @@ Costs: time with domain experts, modelling skill, more code (value objects, expl
 - **Anaemic domain model** — entities that are just getters and setters, with all rules in services. Invariants scatter and are easy to bypass.
 - **One enterprise-wide canonical model** — a single `Customer` that serves every department, which becomes a bottleneck and a compromise for all.
 - **Giant aggregates** — `Customer` containing all orders, invoices and addresses. Contention, slow loads and lock conflicts follow.
-- **Microservice per entity** — `CustomerService`, `OrderService`, `ProductService` as CRUD wrappers. That is entity services, not bounded contexts, and leads to chatty, distributed monoliths.
+- **Microservice per entity** — `CustomerService`, `OrderService`, `ProductService` as thin CRUD wrappers. These are entity services, not bounded contexts. Every business change needs many of them, they call each other constantly, and they end up a **distributed monolith** (services that can only change and deploy together).
 - **Sharing databases across contexts** — boundaries in code, coupling through tables.
 - **DDD without domain experts** — engineers inventing the language alone.
 - **Shared kernel sprawl** — the "common" library grows until every context is coupled to it.
 
 ## Real-world Scenario
 
-**Context:** An insurance company split its monolith into 22 microservices along entity lines: Policy, Customer, Claim, Document and so on. Every business change touched 4–6 services. The `Policy` service had 140 fields serving underwriting, billing, claims and customer service, with conflicting rules. Lead time for changes was six weeks.
+**Context:** An insurance company split its monolith into 22 microservices along entity lines: Policy, Customer, Claim, Document and so on. Every business change touched 4–6 services. The `Policy` service had 140 fields serving underwriting (deciding whether to insure and at what price), billing, claims and customer service, with conflicting rules. **Lead time** for changes (from starting work to running in production) was six weeks.
 
 **Decision:**
-- Ran event-storming sessions with underwriters, claims handlers and finance. Identified bounded contexts around business capabilities: Quoting & Underwriting (core), Policy Administration, Claims (core), Billing (supporting) and Documents (generic, moved to a SaaS).
+- Ran event-storming sessions with underwriters, claims handlers and finance. Identified bounded contexts around business capabilities: Quoting & Underwriting (core), Policy Administration, Claims (core), Billing (supporting) and Documents (generic, moved to a **SaaS** product, software bought as an online service).
 - Each context got its own model of "policy", fed by events such as `PolicyBound` and `PolicyCancelled` with explicit translation, instead of a shared `Policy` service.
 - Teams were realigned to contexts.
-- An anticorruption layer isolated the mainframe policy ledger.
+- An anticorruption layer isolated the **mainframe** (the decades-old central computer) holding the policy ledger.
 
 **Outcome:** Over 18 months, services consolidated from 22 to 9 aligned to contexts, and a typical change touched one service. Lead time dropped to under a week. Underwriting could change rating rules without coordinating with Billing.
 
@@ -313,7 +344,7 @@ The model and language consistency idea, the multiple-meanings example, and the 
 Value objects are underused and very valuable:
 - They make implicit concepts explicit (`EmailAddress`, `DateRange`, `Money`).
 - They validate themselves on construction, so invalid values can't exist.
-- They carry behaviour (`money.add()`, `range.overlaps()`) and remove primitive obsession (passing raw strings and numbers).
+- They carry behaviour (`money.add()`, `range.overlaps()`) and cure **primitive obsession**: passing raw strings and numbers around where a meaningful type belongs.
 
 **What the interviewer is looking for:**
 Identity versus value equality, immutability, and the practical benefits of value objects.
@@ -334,10 +365,10 @@ Identity versus value equality, immutability, and the practical benefits of valu
 The ubiquitous language is a **shared, precise vocabulary** used by domain experts and developers alike: in conversation, user stories, tests and code, *within a bounded context*. If the experts say "an order is fulfilled when all lines are dispatched", the code has `Order.isFulfilled()` with that rule, not `checkStatus2()`.
 
 How to build it:
-- Collaborate directly with domain experts in event storming, example mapping and design sessions.
+- Collaborate directly with domain experts in event storming, **example mapping** (a workshop that pins down rules with concrete examples) and design sessions.
 - Listen for ambiguity ("When you say *active*, do you mean paid, or logged in within 30 days?") and resolve it explicitly.
 - Keep a living glossary per context.
-- Reflect the language in code, tests (BDD-style scenarios), APIs and event names, and refactor code when the language evolves.
+- Reflect the language in code, tests (**BDD**-style scenarios, written as "given … when … then" in business terms), APIs and event names, and refactor the code when the language evolves.
 
 When translating between experts and code becomes painful, or terms are used inconsistently, it signals a modelling problem or a hidden context boundary.
 
@@ -417,7 +448,7 @@ A **rich model** puts behaviour with the data, through intention-revealing metho
 
 When an anaemic or transaction-script approach is fine:
 - **Simple CRUD** with few rules: admin screens, reference data, supporting or generic subdomains.
-- Reporting and read models (CQRS read side).
+- Reporting and read models (the read side in **CQRS**, where separate models serve reads and writes).
 - Thin integration services.
 
 Fowler calls the anaemic model an anti-pattern in complex domains specifically. Applying rich modelling everywhere is also waste. Match the approach to the complexity.
@@ -440,10 +471,10 @@ Clear definition, why it hurts in complex domains, and the pragmatism to accept 
 **Model answer:**
 An **anticorruption layer (ACL)** is a translation layer between your bounded context and another model, typically a legacy system, a third-party API or an upstream context whose model you don't want to adopt. It translates in both directions (their concepts and formats to yours and back), so **your model stays clean** and isn't shaped by their quirks.
 
-Implementation: adapters, facades and translators (often a separate module or service) that call the external system and map its data. For example, mainframe policy records with codes like `STAT=07` become `Policy { status: 'Lapsed' }` in your model.
+Implementation: **adapters**, **facades** (simplified interfaces in front of complex systems) and translators, often in a separate module or service, that call the external system and map its data. For example, mainframe policy records with codes like `STAT=07` become `Policy { status: 'Lapsed' }` in your model.
 
 Use it when:
-- Integrating legacy systems during a strangler-fig migration.
+- Integrating legacy systems during a **strangler-fig migration** (replacing an old system one feature at a time).
 - Third-party models don't fit yours, or might change.
 - The upstream team won't accommodate your needs (you can't be a customer in a customer–supplier relationship), and you don't want to be a conformist.
 
@@ -466,9 +497,9 @@ Purpose (protecting your model), implementation approach, use cases (legacy, thi
 
 **Model answer:**
 - **Domain events** are internal to a bounded context. They capture something meaningful that happened in the model (`OrderLineAdded`, `OrderPlaced`). They're used within the context to trigger side effects, update other aggregates or build read models. They can be fine-grained and can change as the model changes.
-- **Integration events** are published *across* context boundaries as part of the context's **published language**. They are a contract: versioned, stable, documented (AsyncAPI, schema registry), and carry only what other contexts need, in a form they can understand. For example, `OrderPlaced.v1 { orderId, customerId, totalMinor, currency, placedAt }`.
+- **Integration events** are published *across* context boundaries, as part of the context's **published language**. They are a contract: versioned, stable and documented (in AsyncAPI, or a **schema registry** that stores and checks event formats). They carry only what other contexts need, in a form those contexts can understand. For example, `OrderPlaced.v1 { orderId, customerId, totalMinor, currency, placedAt }`.
 
-Typically, a handler translates selected domain events into integration events, often via the transactional outbox. This decoupling lets the internal model evolve without breaking other teams.
+Typically, a handler translates selected domain events into integration events, often through the **transactional outbox** (the event is saved in the same database transaction as the change, then published). This separation lets the internal model evolve without breaking other teams.
 
 **What the interviewer is looking for:**
 Scope (inside versus across contexts), stability and versioning differences, and the translation step.
@@ -490,10 +521,10 @@ First, challenge whether it must be **immediately** consistent. Ask the business
 
 Options:
 1. **Redraw the aggregate boundary** if the rule is truly transactional and contention is low. The rule may reveal that the concepts belong together.
-2. **Eventual consistency with a process manager or saga:** react to events, check the rule and compensate if violated (for example cancel the 4th subscription and notify the customer).
+2. **Eventual consistency with a process manager or saga** (a sequence of steps with compensating actions): react to events, check the rule, and compensate if it's violated. For example, cancel the 4th subscription and notify the customer.
 3. **A reservation or constraint aggregate:** model the scarce resource explicitly. A `SubscriptionQuota` aggregate per customer, or a `UniqueUsername` registry, checked and updated transactionally before the main aggregate is created.
 4. **Database constraints** as a pragmatic guard: a unique index for uniqueness rules, accepting that the rule then lives partly in the infrastructure.
-5. **Domain service checks** with optimistic concurrency, accepting rare races, plus a periodic reconciliation job.
+5. **Domain service checks** with optimistic concurrency (detecting conflicting saves with a version number), accepting rare races, plus a periodic **reconciliation** job that finds and fixes violations.
 
 Choose based on the cost of violation, frequency of concurrency and complexity.
 
@@ -523,7 +554,7 @@ Business side:
 Code and data side:
 - **Coupling analysis:** module dependency graphs, and which tables are read and written by which modules. Look for natural clusters.
 - **Change coupling** from git history: files that change together belong together. Tools such as CodeScene help.
-- **Hotspots:** high churn plus complexity show where the domain is most active and least clean.
+- **Hotspots:** code with high **churn** (changed very often) and high complexity shows where the domain is most active and least clean.
 - **Team and incident data:** which parts need many teams to coordinate.
 
 Then:
@@ -552,7 +583,7 @@ Conway's law says systems mirror the communication structures of the organisatio
 - One team owns one or more contexts end to end: model, code, data and operations. A context should not be split across teams, which leads to coordination overhead and a muddled model.
 - Context size should fit a team's **cognitive load** (Team Topologies). If a context is too big for one team, it may be several contexts.
 - Context-map relationships mirror team relationships. Partnership needs close collaboration. Customer–supplier needs a prioritisation agreement. Open host service and published language suit a platform-like team serving many consumers.
-- **Generic subdomains** are often owned by platform teams or bought. **Core subdomains** get stream-aligned teams with the strongest domain expertise and long-term stability, so knowledge accumulates.
+- **Generic subdomains** are often owned by platform teams, or bought. **Core subdomains** get **stream-aligned teams** (teams that own a slice of the product end to end) with the strongest domain expertise and long-term stability, so knowledge accumulates.
 
 Watch for mismatches: a context owned by three teams, or one team owning unrelated contexts across domains. Plan re-organisations together with architecture changes.
 
@@ -577,7 +608,7 @@ DDD's tactical patterns and deep modelling are costly. They're wrong, or overkil
 - **The subdomain is generic:** buy it or use a library. Modelling your own email or identity domain is waste.
 - **There's no access to domain experts:** you can't build a ubiquitous language alone, and you'd be guessing.
 - **Early exploration:** before product-market fit, the domain changes weekly. Light boundaries (a modular monolith) beat elaborate models.
-- **Data-centric or analytical systems:** pipelines, reporting and ML feature stores are better served by data-modelling techniques.
+- **Data-centric or analytical systems:** data pipelines, reporting and machine-learning **feature stores** (stores of prepared model inputs) are better served by data-modelling techniques.
 - **The team lacks modelling experience** and there's no time to build it. Half-applied tactical DDD (repositories and aggregates on top of CRUD) adds ceremony without benefit.
 
 Even then, **strategic DDD's ideas** (bounded contexts, ubiquitous language, context mapping, classifying subdomains) are almost always useful at system and organisation scale.
@@ -600,19 +631,21 @@ Nuanced judgement: separating strategic from tactical DDD and matching investmen
 **Model answer:**
 Choose the integration style per relationship, and make the contracts explicit:
 
-- **Asynchronous events (published language):** the upstream context publishes versioned integration events (via an outbox). Downstream contexts keep their **own local copy** of the data they need, in their own model. This gives the highest autonomy: no runtime dependency, each context available independently.
+**Autonomy** means each context can change, deploy and keep running without waiting for the others.
+
+- **Asynchronous events (published language):** the upstream context publishes versioned integration events (through an outbox). Downstream contexts keep their **own local copy** of the data they need, in their own model. This gives the most autonomy: no dependency at runtime, so each context stays available on its own.
 - **Synchronous APIs (open host service):** for queries that need fresh data or commands that need an immediate answer. Version the APIs, keep them coarse-grained (business operations, not CRUD on entities) and protect callers with timeouts and fallbacks.
 - **Anticorruption layers** on the downstream side whenever the upstream model differs or is unstable.
-- **No shared databases between contexts.** Data ownership follows context ownership. Reporting uses event-fed data products or a warehouse, not cross-context joins.
+- **No shared databases between contexts.** Data ownership follows context ownership. Reporting uses data products fed by events, or a **data warehouse**, not SQL joins across contexts.
 - **Long-running processes across contexts:** sagas or process managers with compensation.
-- **Governance:** schema registries and contract tests for events and APIs, and a context map document showing every relationship and its pattern.
+- **Governance:** schema registries and **contract tests** (automated checks that each side still honours the agreed format) for events and APIs, plus a context map document showing every relationship and its pattern.
 
 **What the interviewer is looking for:**
 Events with local copies for autonomy, APIs where needed, ACLs, data ownership, sagas and contract governance.
 
 **Follow-ups:**
 - How does the Shipping context get the customer's address without calling Customer at runtime?
-- How do you handle GDPR erasure across contexts holding copies?
+- How do you handle a GDPR erasure request (deleting a person's data) across contexts that hold copies?
 
 **Red flags:**
 - Shared database tables between contexts.
@@ -625,7 +658,7 @@ Events with local copies for autonomy, APIs where needed, ACLs, data ownership, 
 **Model answer:**
 **Diagnose with evidence:**
 - Which business changes require coordinated deployments? (Change coupling across repositories.)
-- Chatty synchronous call chains (from tracing).
+- Chatty synchronous call chains (found with **distributed tracing**, which follows each request across services).
 - Shared data ownership conflicts.
 - Lead time and incident data.
 
@@ -660,11 +693,11 @@ Recognising the entity-service anti-pattern, evidence-based diagnosis, capabilit
 **Level:** Senior
 
 **Model answer:**
-A DDD **repository** provides collection-like access to **whole aggregates**: `orders.get(orderId)`, `orders.save(order)`. It hides persistence details from the domain. Key differences from a generic DAO or ORM-everywhere approach:
+A DDD **repository** provides collection-like access to **whole aggregates**: `orders.get(orderId)`, `orders.save(order)`. It hides storage details from the domain. Key differences from a generic **DAO** (data access object, typically one per table) or from using an **ORM** (a library mapping tables to objects) everywhere:
 - **One repository per aggregate root,** not per table. There's no `OrderLineRepository`, because lines are loaded and saved through `Order`.
 - **It returns fully formed aggregates** with their invariants intact, never partially loaded objects that could be modified inconsistently.
-- **The interface is defined in the domain layer** in domain language (`findOverdueFor(customerId)`); the implementation lives in infrastructure (ports and adapters).
-- **It doesn't serve every query.** Lists, searches and reports go through a separate read model or query service (CQRS-style), often with SQL straight to optimised views. Forcing reports through aggregate repositories causes N+1 queries and bloated aggregates.
+- **The interface is defined in the domain layer**, in domain language (`findOverdueFor(customerId)`). The implementation lives in the infrastructure code (the **ports and adapters**, or hexagonal, style).
+- **It doesn't serve every query.** Lists, searches and reports go through a separate read model or query service (CQRS-style), often with SQL straight to optimised views. Forcing reports through aggregate repositories causes **N+1 queries** (one query per item in a list) and bloated aggregates.
 - **Concurrency:** save with optimistic locking (a version column) so concurrent updates to the same aggregate are detected.
 
 ```ts
@@ -814,6 +847,8 @@ function withdraw(s: Account, amountMinor: bigint): AccountEvent[] {
 // Load: events.reduce(evolve, initial). Save: append(streamId, newEvents, expectedVersion).
 ```
 
+In the code, `evolve` applies one event to the state, `withdraw` decides which events a command produces, and a **stream** is the ordered list of one aggregate's events.
+
 **Worth it when:**
 - The history *is* the domain: ledgers, insurance claims, orders with a long, disputed lifecycle.
 - You need an audit trail you can't fake, or answers to "what did we know on 3 March?"
@@ -821,9 +856,9 @@ function withdraw(s: Account, amountMinor: bigint): AccountEvent[] {
 
 **Costs:**
 - **Events are forever.** Every schema change needs versioning or *upcasting* (converting old events to the current shape as they load).
-- **Reads need projections.** They are eventually consistent, and they must be rebuilt when they change.
-- **Erasure is hard.** Personal data in immutable events needs crypto-shredding or a separate store.
-- **Long streams** need snapshots, and the team needs skills it may not have.
+- **Reads need projections** (read-optimised copies built from the events). They are eventually consistent, and must be rebuilt whenever they change.
+- **Erasure is hard.** Personal data in immutable events needs **crypto-shredding** (encrypting each person's data with their own key, then deleting the key) or a separate store.
+- **Long streams** need **snapshots** (saved states, so loading doesn't replay every event), and the team needs skills it may not have.
 
 Use it per aggregate, in the core contexts where the history pays off, not system-wide. Keep internal events separate from the integration events other contexts consume.
 

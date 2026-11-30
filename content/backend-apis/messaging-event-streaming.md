@@ -6,35 +6,71 @@ tags: [kafka, service-bus, events, async]
 level: Architect
 estimatedMinutes: 90
 related: [architecture-patterns, system-design, domain-driven-design, observability-sre]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- **Queues** distribute work (each message is processed by one consumer, then gone); **logs/streams** distribute facts (messages are retained and replayable, and many consumer groups read independently).
-- "Exactly-once" is end-to-end only when consumers are **idempotent**. Brokers offer at-least-once delivery plus de-duplication aids, never magic.
-- **Ordering is per partition/session key**, never global at scale. Choose the key to match the entity whose order matters.
-- The **dual-write problem** (update DB *and* publish) is solved with the **transactional outbox** (or CDC), not with "publish after commit and hope".
-- Retries, dead-letter queues, schema evolution and consumer lag monitoring are the real design work. The happy path is easy.
+- **Messaging** lets services communicate without waiting for each other. One service puts a message on a **broker** (software that stores and delivers messages, such as Kafka, RabbitMQ or Azure Service Bus), and another processes it when it can. There are two main shapes. A **queue** distributes *work*: each message goes to one consumer and disappears once handled. A **log** (or stream) distributes *facts*: messages are kept for a set time, and many independent readers can each read them, and re-read them later.
+- Brokers deliver messages **at least once**, so duplicates will happen. "Exactly-once" is only real end to end when consumers are **idempotent**: processing the same message twice has no extra effect.
+- **Order is only guaranteed per key** (for example, per order id), never across everything once you scale out. Choose the key to match the thing whose order of events matters.
+- Saving to your database *and* publishing a message are two separate steps that can't be committed together (the **dual-write problem**). Solve it with a **transactional outbox** or **change data capture**, not with "publish after commit and hope".
+- The happy path is easy. The real design work is retries, **dead-letter queues** (where messages that keep failing are parked), evolving message formats safely, and monitoring **consumer lag** (how far behind the readers are).
 
 ## Core Concepts
 
+### Why use messaging at all?
+
+Imagine a checkout service. When an order is placed, billing must invoice it, the warehouse must ship it, an email must go out and analytics must record it. If checkout calls all four directly over HTTP:
+
+- the customer waits for all four;
+- if the email service is down, checkout fails, or has to decide what to do about it;
+- every new system that cares about orders means changing checkout's code.
+
+With messaging, checkout publishes one `OrderPlaced` message and returns. Each interested service receives it and does its own work, at its own pace. If one is down, its messages wait for it. New consumers subscribe without checkout knowing they exist.
+
+The price is that the work now happens **asynchronously**, meaning later and separately. You have to handle duplicates, ordering, failures and "the email hasn't gone yet". This topic covers those.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Message | A small packet of data sent from one program to another through a broker, such as an `OrderPlaced` event or a `SendInvoice` command. |
+| Producer / consumer | The **producer** sends messages, and the **consumer** receives and processes them. |
+| Broker | The server that stores messages and delivers them: Kafka, RabbitMQ, Azure Service Bus, Amazon SQS and so on. |
+| Queue | A list of messages where each message is handled by exactly one of the consumers reading it. |
+| Topic | A named channel that messages are published to. Depending on the broker, it's either fanned out to subscribers or stored as a log. |
+| Acknowledge (ack) | The consumer telling the broker "I've finished with this message", so it won't be delivered again. |
+| Partition | A slice of a Kafka topic. Each partition is an ordered log of its own, and partitions are what let a topic be read in parallel. |
+| Offset | A message's position number within a partition. A consumer tracks the offset it has read up to, like a bookmark. |
+| Consumer group | A set of consumer instances that share the work of reading a topic. Each partition is read by one member of the group. Different groups read the same topic independently. |
+| Idempotent | Safe to process twice: the second time changes nothing. |
+| Dead-letter queue (DLQ) | A holding area for messages that couldn't be processed after several tries, so a person can investigate. |
+| Consumer lag | How far behind the newest message a consumer group is. |
+| Schema | The agreed structure of a message: its fields and their types. |
+
 ### Queue vs pub/sub vs log
+
+Brokers come in three broad models:
 
 | Model | Example | Delivery | Retention | Typical use |
 |---|---|---|---|---|
-| Point-to-point queue | Azure Service Bus queue, SQS, RabbitMQ queue | One consumer per message (competing consumers) | Until acknowledged | Commands, background jobs |
-| Pub/sub topic | Service Bus topics + subscriptions, SNS, Event Grid | Copy per subscription | Until each subscription acknowledges | Fan-out notifications |
-| Partitioned log | Kafka, Azure Event Hubs, Kinesis | Each consumer group tracks its own offset | Time/size based, replayable | Event streaming, analytics, event sourcing feeds |
+| **Point-to-point queue** | Azure Service Bus queue, Amazon SQS, RabbitMQ queue | Each message goes to one consumer. Several consumers take turns, which is called **competing consumers** | Until acknowledged | Commands, background jobs |
+| **Pub/sub topic** (publish/subscribe) | Service Bus topics and subscriptions, Amazon SNS, Azure Event Grid | Every subscription gets its own copy | Until each subscription acknowledges | Fan-out notifications |
+| **Partitioned log** | Kafka, Azure Event Hubs, Amazon Kinesis | Each consumer group tracks its own offset | By time or size, and **replayable** (can be read again) | Event streaming, analytics, feeds for event sourcing |
 
-A log does not delete on read. Consumers move an **offset**, so a new service can replay history and a bug can be fixed by rewinding.
+A log does not delete a message when it's read. Consumers just move their offset forward. So a new service can **replay** history from the beginning, and a bug in a consumer can be fixed by rewinding its offset and reprocessing.
 
 ### Delivery semantics
 
-- **At-most-once:** acknowledge before processing; a crash loses the message.
-- **At-least-once:** acknowledge after processing; a crash causes redelivery, so **duplicates are normal**.
-- **Exactly-once:** Kafka offers exactly-once *within Kafka* (idempotent producers + transactions across read-process-write to Kafka topics). Once you touch an external DB or API, you are back to at-least-once and need idempotency.
+**Delivery semantics** describe what happens to a message when something crashes. It all depends on *when the consumer acknowledges*:
+
+- **At-most-once:** acknowledge first, then process. If the consumer crashes mid-way, the message is lost.
+- **At-least-once:** process first, then acknowledge. If the consumer crashes after doing the work but before acknowledging, the message is delivered again. So **duplicates are normal**.
+- **Exactly-once:** Kafka offers this *within Kafka* only. It combines **idempotent producers** (the broker discards duplicate sends) with **transactions** that cover reading from one Kafka topic, processing, and writing to another. Once you write to an external database or call an API, you're back to at-least-once and need idempotency yourself.
+
+The standard way to make a consumer idempotent is to record each message's id in the same database transaction as the work it does. A duplicate then finds its id already recorded and is skipped:
 
 ```ts
 // Idempotent consumer: record the message id in the same transaction as the side effect.
@@ -53,19 +89,26 @@ export async function handlePaymentCaptured(msg: { id: string; orderId: string; 
 
 ### Ordering and partitioning
 
-Kafka guarantees order **within a partition**. Messages with the same key go to the same partition, so key by the entity whose ordering matters (`orderId`, `accountId`). Consequences:
+**The problem:** an order goes through `OrderPlaced`, `OrderPaid`, then `OrderShipped`. If a consumer processes `OrderShipped` before `OrderPlaced`, it gets confused. But to handle high volume, you need many consumers working in parallel, and parallel work doesn't preserve order.
 
-- Parallelism is capped by partition count per consumer group.
-- A hot key creates a hot partition.
-- Changing the partition count changes key→partition mapping for new messages (ordering across the change is not guaranteed).
+Kafka's compromise: order is guaranteed **within a partition**. When producing, you give each message a **key**, and all messages with the same key go to the same partition. So key by the thing whose order matters (`orderId`, `accountId`). All events for one order stay in sequence, while different orders spread across partitions and are processed in parallel. Consequences:
 
-Service Bus offers ordering through **sessions** (`SessionId`); one receiver holds a session lock at a time.
+- Parallelism is capped by the number of partitions. Within one consumer group, each partition is read by only one consumer at a time.
+- A **hot key** (one key with a huge share of traffic) creates a hot partition that one consumer can't keep up with.
+- Changing the number of partitions changes which partition each key maps to, for new messages. Ordering across that change isn't guaranteed.
+
+Azure Service Bus offers ordering through **sessions**: messages with the same `SessionId` are delivered in order to one receiver at a time, which holds a lock on that session.
 
 ### Worked example: sizing a topic's partitions
 
-An `order-events` topic must handle a peak of **50,000 messages a second**, averaging 1 KB each (50 MB/s), and an average of 15,000 a second. It is keyed by `orderId`.
+An `order-events` topic must handle a peak of **50,000 messages a second**, averaging 1 KB each (50 MB/s), with an average of 15,000 a second. It is keyed by `orderId`. How many partitions should it have?
 
-**1. Measure, then divide.** A common rule: partitions ≥ max(T / p, T / c), where T is the target throughput, p is what one partition can take from producers, and c is what one consumer can process from one partition. Measure p and c on your own hardware and handler. Don't copy someone else's numbers.
+**1. Measure, then divide.** A common rule is partitions ≥ max(T / p, T / c), where:
+- T is the target throughput;
+- p is what one partition can accept from producers;
+- c is what one consumer can process from one partition.
+
+Measure p and c on your own hardware and with your own message handler. Don't copy someone else's numbers.
 
 | | Measured per partition | Partitions needed for 50 MB/s |
 |---|---|---|
@@ -73,17 +116,21 @@ An `order-events` topic must handle a peak of **50,000 messages a second**, aver
 | Consumer, one database write per message (~2 ms) | 500 messages/s ≈ 0.5 MB/s | **100** |
 | Consumer, batched writes of 200 messages | ~5,000 messages/s ≈ 5 MB/s | 10 |
 
-The consumer is the bottleneck, as it usually is. Batching the handler's writes changes the answer by ten times, so fix the handler before adding partitions.
+The consumer is the bottleneck, as it usually is. Batching the handler's database writes changes the answer tenfold, so fix the handler before adding partitions.
 
-**2. Add headroom, and pick once.** Adding partitions later changes which partition a key maps to, so per-order ordering breaks across the change. Size for about two years of growth: with batching and three times the growth, 30 partitions are needed, so choose **32** (or 48 if the consumer count needs to divide evenly).
+**2. Add headroom, and pick once.** Adding partitions later changes which partition a key maps to, so per-order ordering breaks across the change. Size for about two years of growth. With batching and three times the traffic, 30 partitions are needed, so choose **32** (or 48 if the number of consumers needs to divide it evenly).
 
-**3. Don't overshoot.** Each partition costs open files and memory on the brokers, adds work to leader elections and rebalances, and can't be removed later without recreating the topic. Thousands of partitions for one topic is rarely the answer.
+**3. Don't overshoot.** Each partition costs open files and memory on the brokers. It adds work whenever a partition leader is re-elected or a consumer group is **rebalanced** (partitions reassigned between consumers). And it can't be removed later without recreating the topic. Thousands of partitions for one topic is rarely the answer.
 
-**4. Check the storage.** 15 MB/s average × 86,400 s ≈ 1.3 TB a day. With 7 days' retention that is about 9 TB, and about **27 TB** with a replication factor of 3, before compression. Tiered storage can move older segments to object storage if longer replay is needed.
+**4. Check the storage.** 15 MB/s average × 86,400 s ≈ 1.3 TB a day. Keeping 7 days of data is about 9 TB, or about **27 TB** with a **replication factor** of 3 (three copies on different brokers), before compression. **Tiered storage** can move older data to cheaper object storage if you need longer replay.
 
-**5. Write the decision down**, with the measured p and c, so the next person knows what assumption to re-test when traffic changes.
+**5. Write the decision down**, with the measured p and c, so the next person knows which assumption to re-test when traffic changes.
 
 ### Transactional outbox
+
+**The problem:** an order service saves an order to its database and then publishes `OrderPlaced`. If it crashes between the two steps, the order exists but no one hears about it. If it publishes first and the save then fails, everyone hears about an order that doesn't exist.
+
+The **transactional outbox** writes the message into an `outbox` table *in the same database transaction* as the order, so both are saved or neither is. A separate **relay** then publishes the outbox rows to the broker. The relay either polls the table, or uses **change data capture (CDC)**: it reads the database's own change log, for example with the open-source tool Debezium.
 
 ```ts
 // Inside the same DB transaction as the business change:
@@ -100,22 +147,33 @@ await db.transaction(async (tx) => {
 
 ### Retries, poison messages and DLQs
 
-- **Transient errors** (timeouts, 503s): retry with exponential backoff and jitter.
-- **Permanent errors** (validation failure, unknown entity): do not retry. Dead-letter immediately with the reason.
-- Kafka has no built-in DLQ. Implement retry topics (`orders.retry.1m`, `orders.retry.10m`) and a DLQ topic, or use a framework that does.
-- Service Bus dead-letters automatically after `MaxDeliveryCount`, and supports scheduled messages for delayed retry.
+**The problem:** a consumer fails to process a message. Should it try again? It depends on *why* it failed. A **poison message** is one that will never succeed, however often you retry: malformed data, or a reference to something that doesn't exist.
+
+- **Transient errors** (timeouts, HTTP 503 "service unavailable"): retry with **exponential backoff** (waiting longer after each attempt) and **jitter** (a random element, so retries don't all arrive at once).
+- **Permanent errors** (validation failure, unknown entity): don't retry. Send the message to the dead-letter queue straight away, with the reason.
+- Kafka has no built-in DLQ. Implement **retry topics** (`orders.retry.1m`, `orders.retry.10m`, read again after a delay) and a DLQ topic, or use a framework that does.
+- Service Bus dead-letters a message automatically after `MaxDeliveryCount` failed attempts, and supports **scheduled messages** (delivered at a future time) for delayed retries.
 
 ### Schema evolution
 
-Producers and consumers deploy independently, so schemas must evolve compatibly. Use a schema registry with Avro, Protobuf or JSON Schema and enforce a compatibility mode (backward, forward or full). Rules of thumb: add optional fields, never reuse or repurpose fields, version the topic for breaking changes (`orders.v2`).
+**The problem:** the producing and consuming teams deploy at different times. If a producer renames a field, every consumer reading that field breaks, often consumers nobody knew about.
+
+So message formats must evolve **compatibly**. Use a **schema registry**, a service that stores each message format and checks every change against the rules, with a schema format such as Avro, Protobuf or JSON Schema. Enforce a compatibility mode:
+- **backward**: new consumers can read old messages;
+- **forward**: old consumers can read new messages;
+- **full**: both.
+
+Rules of thumb: add optional fields, never reuse or repurpose a field, and put breaking changes on a new versioned topic (`orders.v2`).
 
 ### Platform notes
 
-- Kafka 4.0 removed ZooKeeper; clusters run in **KRaft** mode.
-- Kafka "share groups" (KIP-932, queue-like consumption with per-record acknowledgement) were early access in 4.0, a preview in 4.1 and production-ready from 4.2 (2026). They give up per-partition ordering.
-- Azure Event Hubs exposes a Kafka-compatible endpoint; Service Bus is the choice for enterprise messaging features (sessions, transactions, scheduled delivery, duplicate detection).
+- Kafka 4.0 (2025) removed its dependency on ZooKeeper, a separate coordination service. Clusters now run in **KRaft** mode, where Kafka manages its own metadata using the Raft consensus algorithm.
+- Kafka **share groups** (proposal KIP-932) add queue-like consumption, where each message is acknowledged individually and many consumers can share one partition. They were early access in 4.0, a preview in 4.1, and production-ready from 4.2 (2026). They give up per-partition ordering.
+- Azure Event Hubs exposes a Kafka-compatible endpoint. Azure Service Bus is the choice for enterprise messaging features: sessions, transactions, scheduled delivery and duplicate detection.
 
 ## How It Works
+
+The full outbox flow end to end. The API saves the order and the outbox row together. The relay publishes the row, keyed by order id, and marks it sent. The billing consumer records the message id before doing any work, so a duplicate delivery is skipped. Finally it **commits its offset**, telling Kafka it has finished with everything up to this message.
 
 ```mermaid
 sequenceDiagram
@@ -142,6 +200,8 @@ sequenceDiagram
 
 ### Retry tiers and dead-lettering
 
+What happens when the downstream system fails. A fulfilment consumer calls a warehouse API, first hitting a transient error (retried later through a retry topic) and then a permanent one (dead-lettered).
+
 ```mermaid
 sequenceDiagram
   participant Main as orders topic
@@ -156,7 +216,7 @@ sequenceDiagram
   %% step: It commits the offset on the main topic, so the rest of the partition keeps flowing.
   %% step: A minute later, the retry consumer (the same handler) picks the message up.
   %% step: It calls the warehouse again, with the same idempotency key.
-  %% step: This time the warehouse rejects the SKU. That's a permanent error: retrying will never succeed.
+  %% step: This time the warehouse rejects the SKU (product code). That's a permanent error: retrying will never succeed.
   %% step: The message goes to the dead-letter topic with the error, the attempt history and the original metadata.
   %% step: An alert on the dead-letter topic's depth and age brings in a person. After the fix, a redrive tool replays the message.
   Main->>C: OrderPaid (order 81)
@@ -175,29 +235,31 @@ The cost of this design is ordering. While order 81 waits in the retry topic, a 
 
 ## When to Use / Trade-offs
 
+How to choose between calling a service directly and sending it a message. **Temporal coupling** means both sides must be up at the same moment for the call to work.
+
 | Choice | Use when | Avoid when | Cost |
 |---|---|---|---|
 | Synchronous REST/gRPC | Caller needs the answer now; simple request/response | Long-running work, fan-out to many services | Temporal coupling, cascading failures |
 | Queue (Service Bus, SQS) | Distributing commands/jobs, need per-message ack, DLQ, scheduling | Many independent readers, replay needed | Messages gone after ack |
 | Log (Kafka, Event Hubs) | High throughput, many consumers, replay, stream processing | Small volumes with complex routing; per-message delay/priority | Operational complexity, partition design |
-| Event notification (thin events) | Consumers fetch details they need | Consumers can't call back (offline, rate limits) | Extra calls, read-your-writes issues |
-| Event-carried state transfer (fat events) | Consumers need autonomy and local copies | Payloads hold sensitive data many shouldn't see | Larger messages, schema coupling |
+| Event notification (**thin events**, carrying little more than an id) | Consumers fetch the details they need | Consumers can't call back (offline, rate limits) | Extra calls. A consumer may fetch before the producer's data is updated |
+| Event-carried state transfer (**fat events**, carrying the full data) | Consumers need autonomy and local copies | Payloads hold sensitive data many shouldn't see | Larger messages, tighter coupling to the schema |
 
 ## Common Pitfalls & Anti-patterns
 
 - **Dual writes** — committing to the DB then publishing (or the reverse) loses or invents events on crashes.
 - **Assuming no duplicates** — every at-least-once system delivers duplicates eventually; non-idempotent consumers double-charge.
-- **Retrying poison messages forever** — blocks a partition (Kafka) or burns compute; classify errors and dead-letter.
+- **Retrying poison messages forever** — blocks a whole partition (Kafka), or burns compute. Classify errors and dead-letter the permanent ones.
 - **Global ordering assumptions** — designing as if all events arrive in order across keys.
-- **Events as remote procedure calls** — `SendEmailToUserCommand` broadcast on a topic: this is a queue job, not an event.
+- **Events as remote procedure calls** — `SendEmailToUserCommand` broadcast on a topic. That's an instruction to one specific receiver, so it belongs on a queue, not a topic of events.
 - **No lag monitoring** — consumer lag is the most important health signal for streaming systems.
 - **Breaking schema changes without versioning** — renaming a field takes down every consumer you didn't know about.
 
 ## Real-world Scenario
 
-**Context:** A retailer's checkout published `OrderPlaced` to Kafka after committing the order. During a broker failover, ~0.3% of orders were never published, so the warehouse never shipped them.
+**Context:** A retailer's checkout published `OrderPlaced` to Kafka after committing the order to its database. During a **broker failover** (the Kafka cluster switching to a standby broker), about 0.3% of orders were never published, so the warehouse never shipped them.
 
-**Decision:** Introduced a transactional outbox with Debezium CDC, idempotent consumers keyed on event id, and a retry/DLQ topic chain with alerting on DLQ depth. Topics were keyed by `orderId` so per-order lifecycle events stayed ordered.
+**Decision:** Introduced a transactional outbox with Debezium change data capture, idempotent consumers keyed on event id, and a chain of retry topics ending in a DLQ, with alerts on the DLQ's depth. Topics were keyed by `orderId`, so all of an order's events stayed in order.
 
 **Outcome:** Zero lost orders over the next two peak seasons. Duplicate deliveries (~0.01%) were absorbed harmlessly. The DLQ surfaced a malformed-address bug within an hour instead of weeks.
 
@@ -210,7 +272,11 @@ The cost of this design is ordering. While order 81 waits in the retry topic, a 
 **Level:** Foundation
 
 **Model answer:**
-A queue delivers each message to one of a set of competing consumers and deletes it once acknowledged. It is ideal for distributing work. A log appends messages to partitions and retains them for a configured time. Each consumer group tracks its own offset, so many independent consumers read the same data and can replay it. Queues offer richer per-message features (DLQ, scheduling, priorities, sessions); logs offer throughput, replay and stream processing.
+A **queue** delivers each message to one of a set of competing consumers, and deletes it once that consumer acknowledges it. It is ideal for distributing work.
+
+A **log** appends messages to partitions and keeps them for a configured time, whether or not they've been read. Each consumer group tracks its own offset (its position in each partition), so many independent consumers can read the same data, and can replay it.
+
+Queues offer richer per-message features: dead-lettering, scheduled delivery, priorities and sessions. Logs offer throughput, replay and **stream processing** (computing continuously over the flow of events, such as rolling totals).
 
 **What the interviewer is looking for:**
 Retention vs consumption semantics, competing consumers vs consumer groups, and matching the tool to the use case.
@@ -228,7 +294,12 @@ Retention vs consumption semantics, competing consumers vs consumer groups, and 
 **Level:** Senior
 
 **Model answer:**
-Over an unreliable network, delivery is at-most-once or at-least-once. Kafka's exactly-once semantics (idempotent producer + transactions) give exactly-once *within Kafka* for read-process-write pipelines. As soon as a side effect leaves Kafka (DB write, email, payment API), you need idempotency: a unique message id stored transactionally with the side effect, natural idempotency (`SET status = PAID`), or idempotency keys on downstream APIs.
+Over an unreliable network, delivery is at-most-once (may lose) or at-least-once (may duplicate). If an acknowledgement is lost, the sender can't know whether the message arrived.
+
+Kafka's exactly-once semantics combine an idempotent producer with transactions. They give exactly-once *within Kafka*, for pipelines that read from one topic, process, and write to another. As soon as a **side effect** leaves Kafka (a database write, an email, a payment API call), you need idempotency:
+- a unique message id stored in the same transaction as the side effect;
+- **natural idempotency**, where the operation is harmless to repeat (`SET status = PAID`);
+- or **idempotency keys** on downstream APIs (a unique id the API uses to recognise a repeat).
 
 **What the interviewer is looking for:**
 Precision about where the guarantee holds and a concrete idempotency mechanism.
@@ -246,7 +317,9 @@ Precision about where the guarantee holds and a concrete idempotency mechanism.
 **Level:** Senior
 
 **Model answer:**
-Use the order id as the partition key (Kafka) or session id (Service Bus). All events for one order land on one partition or session and are processed in sequence, while different orders spread across partitions for parallelism. Within a consumer, process a partition's messages sequentially (or parallelise per key). Watch for hot keys, and remember retries must not reorder: a failing message either blocks its key or goes to a retry path that is also keyed, with consumers tolerating out-of-order arrival using version numbers.
+Use the order id as the partition key (Kafka) or session id (Service Bus). All events for one order land on one partition or session and are processed in sequence, while different orders spread across partitions, so they're processed in parallel. Within a consumer, process a partition's messages one at a time, or in parallel across different keys.
+
+Watch for **hot keys** (one key with a huge share of the traffic). And remember that retries must not reorder events: a failing message either blocks its key, or goes to a retry path that is also keyed. Consumers can also tolerate out-of-order arrival by carrying a **version number** per entity and ignoring anything older than what they've already applied.
 
 **What the interviewer is looking for:**
 Per-key ordering, the parallelism trade-off, and awareness that retries and partition changes break naive ordering.
@@ -264,7 +337,9 @@ Per-key ordering, the parallelism trade-off, and awareness that retries and part
 **Level:** Senior
 
 **Model answer:**
-Writing to the database and publishing to a broker are two separate systems with no shared transaction. A crash between them either loses the event (DB committed, publish failed) or emits a phantom event (published, DB rolled back). The outbox writes the event to an `outbox` table in the *same* DB transaction as the state change. A relay (poller or CDC from the transaction log) then publishes rows to the broker. The relay can publish duplicates after crashes, so consumers must be idempotent. CDC avoids polling load and preserves commit order.
+Writing to the database and publishing to a broker are two separate systems with no shared transaction. A crash between them either loses the event (database committed, publish failed) or emits a **phantom event** (published, but the database change rolled back).
+
+The **outbox** writes the event to an `outbox` table in the *same* database transaction as the state change. A relay then publishes the rows to the broker, either by polling the table or with change data capture (reading the database's transaction log). The relay can publish duplicates after a crash, so consumers must be idempotent. CDC avoids the load of constant polling, and it preserves the order in which changes were committed.
 
 **What the interviewer is looking for:**
 Clear articulation of the failure modes, the pattern, and its at-least-once consequence.
@@ -282,16 +357,18 @@ Clear articulation of the failure modes, the pattern, and its at-least-once cons
 **Level:** Architect
 
 **Model answer:**
-1. **Classify errors.** Transient (timeouts, 429, 5xx) vs permanent (400 validation, unknown SKU).
+The scenario: a consumer reads "order paid" messages and calls a warehouse API to create a shipment. The API sometimes fails.
+
+1. **Classify errors.** Transient errors are worth retrying: timeouts, HTTP 429 (too many requests) and 5xx (server errors). Permanent errors never succeed: 400 (validation failure) or an unknown **SKU** (product code).
 2. **Bounded in-process retries** with exponential backoff and jitter for brief blips, using an idempotency key on the warehouse call.
-3. **Delayed retry tiers.** For Kafka, retry topics (1m, 10m, 1h) consumed by the same handler after the delay, so the main partition is not blocked. For Service Bus, scheduled re-delivery or abandon with `MaxDeliveryCount`.
-4. **DLQ** for permanent failures and exhausted retries, storing the error, attempt count and original metadata.
-5. **Circuit breaker** around the warehouse API. When open, pause consumption (Kafka `pause()`) rather than burning through retries.
+3. **Delayed retry tiers.** For Kafka, retry topics (1 minute, 10 minutes, 1 hour), read by the same handler after the delay, so the main partition isn't blocked. For Service Bus, scheduled redelivery, or abandoning the message until `MaxDeliveryCount` is reached.
+4. **A DLQ** for permanent failures and exhausted retries, storing the error, the attempt count and the original metadata.
+5. **A circuit breaker** around the warehouse API: after repeated failures, it stops calling for a while. While it's open, pause consumption (Kafka's `pause()`) rather than burning through retries.
 6. **Ordering decision.** If per-order order matters, park subsequent messages for that order while one is retrying, or design the handler to tolerate reordering using versions.
-7. **Operations.** Alert on DLQ depth and age, add a redrive tool with audit, add dashboards for lag and retry rates, and write a runbook.
+7. **Operations.** Alert on the DLQ's depth and the age of its oldest message. Add a **redrive** tool (to replay dead-lettered messages after a fix) with an audit trail, dashboards for lag and retry rates, and a **runbook** (step-by-step instructions for on-call engineers).
 
 **What the interviewer is looking for:**
-Error classification, not blocking healthy traffic, idempotency, backpressure, and operability (redrive, alerts). Architect answers discuss the ordering vs availability trade-off explicitly.
+Error classification, not blocking healthy traffic, idempotency, **backpressure** (slowing intake when downstream can't keep up), and operability (redrive, alerts). Architect answers discuss the trade-off between ordering and availability explicitly.
 
 **Follow-ups:**
 - How do you redrive DLQ messages safely after a fix?
@@ -308,12 +385,14 @@ Error classification, not blocking healthy traffic, idempotency, backpressure, a
 **Level:** Architect
 
 **Model answer:**
-- **Schema registry** (Confluent, Apicurio, Azure Schema Registry) with Avro or Protobuf; CI checks compatibility on every producer change.
-- **Compatibility policy.** Backward compatibility as the default (new schema reads old data), full for critical shared topics.
+**Schema evolution** means changing a message's format over time without breaking the teams that read it.
+
+- **A schema registry** (Confluent, Apicurio, Azure Schema Registry) with Avro or Protobuf (compact binary formats with explicit schemas). The CI pipeline checks compatibility on every producer change.
+- **Compatibility policy.** Backward compatibility as the default (the new schema can read old data), and full compatibility (both directions) for critical shared topics.
 - **Evolution rules.** Add optional fields with defaults, never remove required fields or change types, never reuse field numbers or names.
 - **Breaking changes** go to a new versioned topic (`orders.v2`) with dual publishing during a migration window and a deprecation date.
-- **Ownership and discovery.** Every topic has an owning team, an AsyncAPI document and a catalogue entry listing known consumers.
-- **Contract tests.** Consumer-driven contracts for critical flows.
+- **Ownership and discovery.** Every topic has an owning team, an **AsyncAPI** document (a standard format for describing event-driven APIs) and a catalogue entry listing known consumers.
+- **Contract tests.** **Consumer-driven contracts** for critical flows: each consumer publishes the fields it relies on, and the producer's build checks it still provides them.
 
 **What the interviewer is looking for:**
 Governance that scales socially as well as technically: automation over review boards, clear ownership, and a migration path for breaking changes.
@@ -337,7 +416,7 @@ The difference is *when the consumer acknowledges* relative to doing the work.
 - **At-least-once:** process first, then acknowledge. A crash after the side effect but before the ack causes redelivery, so the same message is processed twice.
 - **Exactly-once:** the effect of each message is applied once. Brokers can only provide this inside their own boundary (Kafka transactions for read-process-write between Kafka topics). Anywhere else it is built from at-least-once delivery plus idempotent processing.
 
-Design for **at-least-once with idempotent consumers**. It is the default in Service Bus (peek-lock), SQS and Kafka with manual offset commits, and it fails safe: duplicates are detectable, lost messages are not.
+Design for **at-least-once with idempotent consumers**. It is the default in Service Bus (**peek-lock** mode: the message is locked while you process it and removed only when you complete it), in SQS, and in Kafka with manual offset commits. It fails safe: duplicates are detectable, lost messages are not.
 
 **What the interviewer is looking for:**
 The candidate ties each semantic to ack timing, picks at-least-once as the default and immediately mentions idempotency.
@@ -362,14 +441,14 @@ Monitor:
 - The trend. Steadily growing lag means consumption is slower than production, and scaling or optimisation is needed.
 - The equivalent for queues: active message count and the age of the oldest message.
 
-Act on it by scaling consumers (up to the partition count), fixing slow handlers (batching, removing per-message remote calls), finding hot partitions, or applying backpressure upstream.
+Act on it by scaling consumers (up to the partition count), fixing slow handlers (batching, removing per-message remote calls), finding hot partitions, or applying backpressure upstream (slowing the producers).
 
 **What the interviewer is looking for:**
 Lag as offset difference, the time view, per-partition granularity and the partition-count ceiling on scaling.
 
 **Follow-ups:**
 - Lag is growing on one partition only. What do you suspect?
-- How would you autoscale consumers on lag (for example KEDA)?
+- How would you autoscale consumers on lag (for example with KEDA, a Kubernetes autoscaler driven by event sources)?
 
 **Red flags:**
 - Only monitoring broker CPU and memory.
@@ -402,14 +481,14 @@ Naming conventions, cardinality of handlers, the transport that fits each, and t
 **Level:** Senior
 
 **Model answer:**
-A consumer group divides a topic's partitions among its members. A **rebalance** reassigns them when a member joins, leaves, crashes or is considered dead. A consumer is presumed dead if it misses heartbeats for `session.timeout.ms` or doesn't call `poll()` within `max.poll.interval.ms`.
+A consumer group divides a topic's partitions among its members. A **rebalance** reassigns them when a member joins, leaves, crashes or is considered dead. A consumer is presumed dead if it stops sending **heartbeats** (regular "I'm alive" signals) for `session.timeout.ms`, or doesn't call `poll()` (fetch the next batch) within `max.poll.interval.ms`.
 
-Why it hurts: with the classic **eager** protocol, every consumer gives up *all* partitions and stops processing until the new assignment is made, even for partitions that didn't move. Deployments, autoscaling and slow handlers can cause repeated "rebalance storms".
+Why it hurts: with the classic **eager** protocol, every consumer gives up *all* its partitions and stops processing until the new assignment is made, even for partitions that didn't move. Deployments, autoscaling and slow handlers can cause repeated "rebalance storms".
 
 Mitigations:
 - **Cooperative incremental rebalancing** (`CooperativeStickyAssignor`): only the partitions that move are revoked.
-- **Static membership** (`group.instance.id`): a restarting pod rejoins with the same identity within the session timeout and does not trigger a rebalance. This is ideal for rolling deploys on Kubernetes.
-- **The next-generation consumer protocol** (KIP-848), where the broker coordinates assignment incrementally. Generally available for consumers from Kafka 4.0.
+- **Static membership** (`group.instance.id`): a restarting **pod** (a Kubernetes container instance) rejoins with the same identity within the session timeout, and doesn't trigger a rebalance. This is ideal for rolling deploys on Kubernetes, which restart instances one at a time.
+- **The next-generation consumer protocol** (proposal KIP-848), where the broker coordinates assignment incrementally. Generally available for consumers from Kafka 4.0.
 - **Keep `poll()` loops fast:** bound `max.poll.records` and move slow work off the poll thread (with care for offset commits), or raise `max.poll.interval.ms` deliberately.
 - **Commit offsets** in the partitions-revoked callback so the next owner doesn't reprocess a large batch.
 
@@ -429,11 +508,11 @@ Understanding of liveness detection (heartbeat vs poll interval), eager vs coope
 **Level:** Senior
 
 **Model answer:**
-- **Thin (event notification):** `{ "type": "CustomerUpdated", "customerId": "c-42", "version": 17 }`. Consumers call the owner's API for details. Payloads stay small and never stale, and sensitive data isn't broadcast. The cost is runtime coupling back to the producer (load spikes, availability dependency) and read-your-writes races, where the consumer fetches before the owner's read model has caught up.
-- **Fat (event-carried state transfer):** the event carries the state consumers need, often the full entity snapshot after the change. Consumers can build local copies and work when the producer is down. Payloads get larger, schemas couple more tightly and data spreads (GDPR erasure, PII exposure).
+- **Thin (event notification):** `{ "type": "CustomerUpdated", "customerId": "c-42", "version": 17 }`. Consumers call the owner's API for the details. Payloads stay small and never stale, and sensitive data isn't broadcast. The cost is runtime coupling back to the producer (load spikes, and depending on it being up), plus races where the consumer fetches before the owner's own data has caught up.
+- **Fat (event-carried state transfer):** the event carries the state consumers need, often a full snapshot of the entity after the change. Consumers can build local copies and keep working when the producer is down. But payloads get larger, schemas couple more tightly, and data spreads everywhere. That makes **GDPR erasure** (deleting a person's data on request) harder and exposes more **PII** (personally identifiable information).
 - **Delta events** (only the changed fields) are a middle ground but force consumers to have applied every previous delta in order.
 
-Rules of thumb: carry what most consumers need to act without calling back, include an entity **version** so consumers can ignore stale updates, keep sensitive fields out (or on a restricted topic) and use thin events plus fetch for rare, heavy or sensitive details. For compacted Kafka topics that act as a table, fat snapshots keyed by entity id are the natural fit.
+Rules of thumb: carry what most consumers need to act without calling back, include an entity **version** so consumers can ignore stale updates, keep sensitive fields out (or on a restricted topic), and use thin events plus a fetch for rare, heavy or sensitive details. For **compacted** Kafka topics, which keep only the latest message per key and so act like a table, fat snapshots keyed by entity id are the natural fit.
 
 **What the interviewer is looking for:**
 Trade-offs in coupling, availability, consistency and data governance, with the versioning detail.
@@ -453,14 +532,14 @@ Trade-offs in coupling, availability, consistency and data governance, with the 
 **Model answer:**
 They solve different problems.
 
-**Service Bus** is an enterprise message broker. Pick it for commands and workflows that need per-message features:
-- Peek-lock with explicit complete/abandon, automatic dead-lettering after `MaxDeliveryCount`.
+**Service Bus** is an enterprise message broker. Pick it for commands and workflows that need features per message:
+- Peek-lock with an explicit complete or abandon, and automatic dead-lettering after `MaxDeliveryCount`.
 - Sessions for ordered, exclusive processing per key; scheduled and deferred messages; duplicate detection within a time window.
-- Transactions across send and complete within a namespace; topic subscriptions with SQL-like filters.
+- Transactions that cover sending and completing messages within a **namespace** (a Service Bus instance), and topic subscriptions with SQL-like filters.
 
 **Event Hubs or Kafka** are partitioned logs. Pick them for high-volume event streams:
-- Telemetry, clickstream and change data capture at millions of events per second.
-- Many independent consumer groups, replay from retention, and integration with stream processing (Flink, Stream Analytics, Spark).
+- **Telemetry** (metrics and logs from devices or services), **clickstream** (every user click on a site) and change data capture, at millions of events per second.
+- Many independent consumer groups, replay of retained data, and integration with stream-processing engines (Flink, Azure Stream Analytics, Spark).
 - Event Hubs exposes a Kafka endpoint, so Kafka clients work without running brokers.
 
 Signals for Service Bus: low or medium volume, each message is a unit of work, routing per message, need to delay or retry individual messages. Signals for a log: volume, fan-out to many readers, replay, analytics, ordered history per key.
@@ -489,18 +568,18 @@ A single database transaction cannot span three services, so the flow is a **sag
 - Pros: loose coupling, no central component, easy to add listeners.
 - Cons: the business process exists only implicitly across services. It is hard to answer "where is order 123 stuck?" and cyclic dependencies creep in.
 
-**Orchestration:** an order orchestrator (a state machine, or a workflow engine such as Temporal, Azure Durable Functions or AWS Step Functions) sends commands and waits for replies, persisting state at each step.
-- Pros: the process is explicit, versioned and observable, timeouts and compensations live in one place.
-- Cons: the orchestrator is a component to run, and it can grow into a god service if it absorbs domain logic.
+**Orchestration:** an order orchestrator (a state machine, or a workflow engine such as Temporal, Azure Durable Functions or AWS Step Functions) sends commands and waits for replies, saving its state at each step.
+- Pros: the process is explicit, versioned and observable, and timeouts and compensations live in one place.
+- Cons: the orchestrator is another component to run, and it can grow into a **god service** (one that knows and does too much) if it absorbs business logic.
 
 My default: **orchestrate the core money-moving flow**, because it needs visibility, timeouts and auditable compensation, and **choreograph the side effects** (emails, analytics, loyalty points) off domain events.
 
 Design details either way:
 - Idempotent steps and idempotency keys on payment calls.
-- Pivot step ordering: do the hardest-to-compensate step, such as shipping, last.
-- Semantic locks or a `PENDING` status so other processes don't act on half-finished orders.
+- Order the steps so the hardest to undo (the **pivot** step, such as shipping) comes last.
+- **Semantic locks**, such as a `PENDING` status, so other processes don't act on half-finished orders.
 - Timeouts that trigger compensation.
-- A per-saga correlation id for tracing.
+- A **correlation id** per saga (one id carried on every message), so the whole flow can be traced.
 
 **What the interviewer is looking for:**
 Saga mechanics, compensation (not rollback), an explicit trade-off between the two styles, failure and timeout handling and observability. Architect answers justify the hybrid.
@@ -520,7 +599,7 @@ Saga mechanics, compensation (not rollback), an explicit trade-off between the t
 **Level:** Architect
 
 **Model answer:**
-Start from the problem, not the pattern. Which pain is real? Cascading failures, latency chains (p99 compounding through 5 hops), tight release coupling, or scaling bottlenecks? Then classify each interaction:
+Start from the problem, not the pattern. Which pain is real? Cascading failures? **Latency chains**, where the slowest 1% of calls (the p99) compounds through 5 hops? Teams forced to release together? Scaling bottlenecks? Then classify each interaction:
 
 - **Queries that need an answer now** (price lookup, auth checks) stay synchronous, or become local read models fed by events if availability matters more than freshness.
 - **Notifications of facts** ("order shipped, update loyalty") become events. This is the biggest win.
@@ -528,14 +607,14 @@ Start from the problem, not the pattern. Which pain is real? Cascading failures,
 
 The cost of going asynchronous has to be accepted explicitly:
 - **Eventual consistency in the UI:** design pending states and "we'll email you" flows.
-- **Debugging:** you need distributed tracing with context propagated through message headers, and correlation ids.
+- **Debugging:** you need **distributed tracing** (following one request across services), with the trace context passed along in message headers, plus correlation ids.
 - **New failure modes:** duplicates, reordering, poison messages, DLQs.
 - **Platform and skills:** schema governance, a broker platform and team skills.
 
 Execution:
-1. Pick one high-value seam and prove the paved road: outbox library, schema registry, tracing, DLQ dashboards.
-2. Run the event path and the REST path side by side (strangler pattern), compare the results, then cut over.
-3. Measure before and after: availability, p99, incident count, lead time.
+1. Pick one high-value **seam** (a boundary between two services) and prove the **paved road**, the supported standard way of doing it: an outbox library, a schema registry, tracing and DLQ dashboards.
+2. Run the event path and the REST path side by side (the strangler pattern), compare the results, then cut over.
+3. Measure before and after: availability, p99 latency, incident count and **lead time** (how long a change takes to reach production).
 4. Write an ADR with the guidelines, so teams don't apply events everywhere.
 
 **What the interviewer is looking for:**
@@ -557,16 +636,18 @@ Problem-first reasoning, keeping sync where it fits, a candid account of costs, 
 **Model answer:**
 First agree the targets. Can the business accept losing the last few seconds of events (the **RPO**, recovery point objective)? How fast must processing resume (the **RTO**, recovery time objective)? Is active-active really needed? Then choose a topology:
 
-- **Active-passive with asynchronous replication.** Mirror topics to the DR cluster with MirrorMaker 2 or Confluent Cluster Linking (on Azure, Event Hubs geo-replication, generally available since 2025 for Premium and Dedicated, replicates data and consumer offsets; the older geo-disaster recovery pairing replicates metadata only). The RPO is the replication lag. On failover, producers and consumers switch bootstrap servers.
-- **Active-active.** Each region produces to local topics (`eu.orders`, `us.orders`) and mirrors the other's. Consumers read both. There is no single global order, so per-entity ordering needs **home-region ownership** of each entity, or conflict handling with versions.
-- **Stretched cluster** across nearby availability zones or metro regions with synchronous replication (`acks=all`, `min.insync.replicas`). It gives a zero RPO but needs low latency between sites, so it doesn't work across continents.
+**DR (disaster recovery)** means being able to carry on if a whole region is lost.
+
+- **Active-passive with asynchronous replication.** One region serves traffic and copies its topics to a standby cluster in the other, using MirrorMaker 2 or Confluent Cluster Linking. On Azure, Event Hubs geo-replication does this: it has been generally available since 2025 for the Premium and Dedicated tiers, and replicates data and consumer offsets. The older geo-disaster-recovery pairing copies only metadata. The RPO equals the replication lag. On failover, producers and consumers switch their **bootstrap servers** (the addresses they first connect to).
+- **Active-active.** Both regions serve traffic. Each produces to local topics (`eu.orders`, `us.orders`) and mirrors the other's, and consumers read both. There's no single global order, so per-entity ordering needs **home-region ownership** (each entity is written in one region only), or conflict handling with versions.
+- **A stretched cluster** spans nearby availability zones or metro-area regions with synchronous replication (`acks=all`, `min.insync.replicas`). It gives an RPO of zero, but needs low latency between sites, so it doesn't work across continents.
 
 Offsets and ordering on failover:
 - Offsets are *not* the same number across clusters. Use the replication tool's **offset translation** (MirrorMaker 2 checkpoints, or cluster linking that preserves offsets), or restart from a timestamp.
 - Expect duplicates (rewind slightly) or gaps (unreplicated tail). Idempotent consumers make "rewind a bit" the safe choice.
 - Events produced in the old region but not yet replicated are lost or must be reconciled when it returns. Decide the procedure in advance and rehearse it.
 
-Operations: replication lag alerts, regular game days, runbooks and an explicit failback plan.
+Operations: replication lag alerts, regular **game days** (planned failover rehearsals), runbooks and an explicit **failback** plan (how to return to the original region).
 
 **What the interviewer is looking for:**
 RPO and RTO first, topology trade-offs, offset translation, accepting duplicates over loss and practising failover.
@@ -590,13 +671,13 @@ A normal Kafka topic deletes data by **time or size** (`cleanup.policy=delete`).
 It turns a topic into a **changelog of current state**: a new consumer that reads from the beginning ends up with the latest value of every key, without having to process years of history.
 
 How it behaves:
-- Compaction runs in the background on closed log segments. Consumers may still see some older values for a key that haven't been compacted yet, so they must apply messages in order and treat the last one as current.
+- Compaction runs in the background on closed **log segments** (the files a partition is stored in). Consumers may still see some older values for a key that haven't been compacted yet, so they must apply messages in order and treat the last one as current.
 - **Deleting a key** means writing a *tombstone*: a message with that key and a `null` value. Tombstones are kept for `delete.retention.ms`, so consumers have time to see them, and then removed.
 - Offsets don't change. Compacted topics simply have gaps in the offsets.
 
 Uses:
 - Current state of entities, such as customer profiles or product prices, as fat snapshot events keyed by id.
-- Kafka's own `__consumer_offsets` topic, and Kafka Streams state store changelogs.
+- Kafka's own `__consumer_offsets` topic (where consumer groups' positions are stored), and the changelogs behind Kafka Streams' state stores.
 - Configuration or reference data that services load at start-up.
 
 It isn't suitable when consumers need every intermediate change, such as an audit trail or billing events. Use a normal retention topic for those, or both: compaction can be combined with a time limit (`compact,delete`).
@@ -623,7 +704,7 @@ A Kafka consumer group's parallelism is capped by the partition count, and a slo
 
 **Offsets.** Kafka commits one offset per partition, meaning "everything before this is done". With parallel processing, message 105 can finish before 103. You may commit only up to the **highest offset with everything before it completed**. Anything after that point is processed again after a crash or rebalance, so handlers must be idempotent.
 
-Libraries such as the Confluent Parallel Consumer implement this (ordering by key or by partition, tracking completed offsets, and storing the out-of-order completions in the commit metadata to reduce reprocessing).
+Libraries such as the Confluent Parallel Consumer implement this. They order by key or by partition, track which offsets have completed, and store out-of-order completions in the commit metadata to reduce reprocessing after a restart.
 
 Other details:
 - **Backpressure.** Limit messages in flight, and `pause()` partitions when the limit is reached, while still calling `poll()` to stay in the group.
@@ -646,7 +727,7 @@ Key-level ordering, the "highest contiguous completed offset" rule, idempotency 
 **Level:** Senior
 
 **Model answer:**
-A message is safe only once it is on enough brokers that a failure can't remove it. The settings work together:
+A message is safe only once it is on enough brokers that a failure can't remove it. Kafka keeps several copies (**replicas**) of each partition. One broker is the partition's **leader**, which receives writes. The **in-sync replicas** are the copies that are fully caught up. The settings work together:
 
 | Setting | Recommended | Why |
 |---|---|---|
@@ -679,13 +760,15 @@ The producer application matters too. Handle the send callback's errors, and don
 **Level:** Architect
 
 **Model answer:**
-**Capture.** Use log-based CDC: Debezium (on Kafka Connect, or Debezium Server) reading the database's transaction log, which for PostgreSQL means a logical replication slot. It captures every committed change in commit order without touching the application, and without polling load.
+**Change data capture (CDC)** turns every change in a database into a stream of events, so new systems can follow an old one without the old one being modified.
+
+**Capture.** Use log-based CDC: Debezium (running on **Kafka Connect**, Kafka's integration framework, or as Debezium Server) reads the database's transaction log. For PostgreSQL, that means a **logical replication slot**, a bookmark in the log that the database keeps for the reader. It captures every committed change in commit order, without touching the application and without polling load.
 
 **Choose what to publish:**
 - **Raw table changes** expose the legacy schema to every consumer. A column rename then breaks services you don't know about. Fine for replication into a warehouse, poor as a contract between teams.
-- **An outbox table** written by the application, routed by Debezium's outbox event router, publishes *domain events* with designed schemas. That's the better contract. On a legacy system you can't change, use an anticorruption service that consumes raw changes and publishes clean events.
+- **An outbox table** written by the application, routed by Debezium's outbox event router, publishes *domain events* (business-level events such as `OrderPlaced`) with designed schemas. That's the better contract. On a legacy system you can't change, use an **anti-corruption** service that consumes the raw changes and publishes clean events.
 
-**Initial state.** Debezium takes a consistent **snapshot**, then streams changes from that point. Newer incremental snapshots run in chunks while streaming continues. Plan for the snapshot's load and duration on large tables.
+**Initial state.** Debezium first takes a consistent **snapshot** (a full copy of the existing rows), then streams changes from that point. Newer **incremental snapshots** run in chunks while streaming continues. Plan for the snapshot's load and duration on large tables.
 
 **Event details:**
 - Key events by primary key, so each row's changes stay ordered.
@@ -693,12 +776,12 @@ The producer application matters too. Handle the send callback's errors, and don
 - Register schemas, and decide how schema changes in the source become versioned events.
 
 **Operational risks:**
-- **Replication slot growth.** If the connector is down, PostgreSQL keeps all write-ahead log (WAL) since the slot's position, and the disk can fill. Alert on slot lag. Set `max_slot_wal_keep_size` to cap it (accepting a re-snapshot if it is exceeded).
-- **Failover.** Logical slots must survive a primary failover (PostgreSQL 17 can synchronise failover slots to standbys), or the connector must re-snapshot.
+- **Replication slot growth.** If the connector is down, PostgreSQL keeps all its **write-ahead log** (WAL, the log of every change) since the slot's position, and the disk can fill up. Alert on slot lag. Set `max_slot_wal_keep_size` to cap it, accepting a re-snapshot if the cap is exceeded.
+- **Failover.** Logical slots must survive a failover of the primary database to a standby (PostgreSQL 17 can synchronise "failover slots" to standbys), or the connector must re-snapshot.
 - **Large transactions** and bulk backfills produce bursts. Size the consumers for them.
 - **Personal data** flows into every topic. Filter columns at the source and set retention deliberately.
 
-**Consumers** are idempotent and use the source's log position (the LSN) or a version to ignore stale or duplicate changes.
+**Consumers** are idempotent, and use the source's log position (the **LSN**, log sequence number) or a version number to ignore stale or duplicate changes.
 
 **What the interviewer is looking for:**
 Log-based capture, raw changes versus outbox events as a contract, snapshots, ordering by key, and the replication-slot and failover risks.
@@ -716,7 +799,7 @@ Log-based capture, raw changes versus outbox events as a contract, snapshots, or
 **Level:** Architect
 
 **Model answer:**
-"Send this at 09:00 tomorrow in the user's time zone, unless they cancel" is a **durable timer** problem. Brokers offer partial answers:
+"Send this at 09:00 tomorrow in the user's time zone, unless they cancel" is a **durable timer** problem: a timer that must survive restarts and crashes. Brokers offer partial answers:
 - Amazon SQS delays messages by at most 15 minutes.
 - Azure Service Bus supports scheduled messages, with cancellation by sequence number.
 - Kafka has no per-message delay at all.
@@ -728,7 +811,7 @@ At millions of timers, with cancellation and edits, I'd **keep the timers in a d
 3. **Execution.** Senders consume the queue and deliver. Each message carries the reminder id and version, so a sender checks it is still current. A cancellation or edit (which bumps the version) after enqueueing is then ignored rather than sent.
 4. **Cancellation and edits** are plain updates to the row. Most happen long before the due time, so there's nothing to recall from a broker.
 
-**Scale and spikes.** Reminders cluster on round times (09:00 in each time zone). Partition the table by due date, spread the load by adding a few seconds of jitter where the product allows it, and size senders for the peak minute. For far larger scale, a hierarchical approach: a database for far-future timers, and in-memory timing wheels or broker scheduling for the next few minutes.
+**Scale and spikes.** Reminders cluster on round times (09:00 in each time zone). Partition the table by due date, spread the load by adding a few seconds of jitter where the product allows it, and size senders for the peak minute. For far larger scale, use a hierarchical approach: a database for far-future timers, and **timing wheels** (an efficient in-memory structure for many timers) or broker scheduling for the next few minutes.
 
 **Correctness.** At-least-once with idempotent senders (a sent marker per reminder and version), alerts when due reminders are older than a threshold (the scheduler is behind), and recovery after an outage that sends late reminders or drops them, according to product rules.
 
@@ -750,7 +833,7 @@ Durable timers in a store with `SKIP LOCKED` polling, version checks for cancell
 - **Queue** — competing consumers, message deleted on ack; for commands and jobs.
 - **Log/stream** — retained, replayable, per-consumer-group offsets; for facts and fan-out at scale.
 - **At-least-once** — the realistic default; duplicates will happen, so make consumers idempotent.
-- **Kafka exactly-once** — idempotent producer + transactions; holds only inside Kafka.
+- **Kafka exactly-once** — idempotent producer plus transactions. It holds only inside Kafka.
 - **Ordering** — per partition key / Service Bus session, never global.
 - **Outbox** — write the event to a table in the same DB transaction; a relay or CDC publishes it.
 - **Poison message** — permanently failing message; classify errors, dead-letter, alert.
