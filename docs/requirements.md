@@ -3,7 +3,7 @@
 This is the working backlog for the next round of LevelUp Engineer. It covers a new feature (Design Challenges), 9 new topics and 13 challenges, delivered over 8 PRs. Tick items off here as they merge.
 
 - **Agreed:** 2026-11-28
-- **Status:** in progress (PR 3 done, PR 4 next)
+- **Status:** in progress (PR 4 done, PR 5 next)
 
 ## Contents
 
@@ -26,7 +26,7 @@ We ship one PR at a time, squash-merged to `main`. Every merge to `main` deploys
 | 1 | Feature | Design Challenges (section 2) plus challenges C1–C4 | ✅ |
 | 2 | Topics | T1 enterprise-architecture, T2 integration-patterns, T3 applied-cryptography | ✅ |
 | 3 | Challenges | C5 monolith-to-cloud migration, C6 retail integration tender, C7 fintech mobile threat model | ✅ |
-| 4 | Topics | T4 transactions-concurrency-control, T5 ai-evaluation-engineering, T6 compliance-governance | ☐ |
+| 4 | Topics | T4 transactions-concurrency-control, T5 ai-evaluation-engineering, T6 compliance-governance | ✅ |
 | 5 | Challenges | C8 news feed, C9 public API platform, C10 AI support assistant | ☐ |
 | 6 | Topics | T7 engineering-planning, T8 design-systems-frontend-architecture, T9 gcp | ☐ |
 | 7 | Challenges | C11 org design 20→80, C12 GCP analytics platform, C13 design-system rollout | ☐ |
@@ -265,6 +265,7 @@ Every challenge follows section 2.3 and the standard in 5.2. Several briefs have
 - Challenges are Markdown in `content/challenges/`, validated by the pipeline. Attempts live in Neon behind the passphrase gate.
 - Topics ship 3 per PR, and challenges ship 3 per PR after the first feature PR.
 - A backend language track (Python, Java or Go) is out of scope unless requested.
+- **T5 keeps its scope (2026-11-30).** The overlapping questions (`rag-evaluation`, `llmops`, `agent-evaluation`) each give golden sets, judge calibration, CI gates and versioning one bullet. T5 makes each a full question (judge design and validation, eval statistics, regression gates, model migration, drift, A/B tests, labelling programmes) and links back to them, so `serverless-event-driven-compute` isn't needed.
 
 ### 6.2 Later, if wanted
 
@@ -274,5 +275,4 @@ Every challenge follows section 2.3 and the standard in 5.2. Several briefs have
 
 ### 6.3 Open
 
-- **T5 scope:** `llms-rag-agents` already covers RAG/agent evaluation, LLMOps and hallucinations. If T5 can't reach 20 non-overlapping questions, the replacement candidate is `serverless-event-driven-compute`. Decide when PR 4 starts.
 - **Preview deployments share the production Neon database.** Test attempts created on a PR preview will appear in production. Use a Neon branch for Preview if this becomes a problem.
