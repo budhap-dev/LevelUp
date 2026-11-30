@@ -3,7 +3,7 @@
 This is the working backlog for the next round of LevelUp Engineer. It covers a new feature (Design Challenges), 9 new topics and 13 challenges, delivered over 8 PRs. Tick items off here as they merge.
 
 - **Agreed:** 2026-11-28
-- **Status:** in progress (PR 5 done, PR 6 next)
+- **Status:** in progress (PR 6 done, PR 7 next)
 
 ## Contents
 
@@ -28,7 +28,7 @@ We ship one PR at a time, squash-merged to `main`. Every merge to `main` deploys
 | 3 | Challenges | C5 monolith-to-cloud migration, C6 retail integration tender, C7 fintech mobile threat model | ✅ |
 | 4 | Topics | T4 transactions-concurrency-control, T5 ai-evaluation-engineering, T6 compliance-governance | ✅ |
 | 5 | Challenges | C8 news feed, C9 public API platform, C10 AI support assistant | ✅ |
-| 6 | Topics | T7 engineering-planning, T8 design-systems-frontend-architecture, T9 gcp | ☐ |
+| 6 | Topics | T7 engineering-planning, T8 design-systems-frontend-architecture, T9 gcp | ✅ |
 | 7 | Challenges | C11 org design 20→80, C12 GCP analytics platform, C13 design-system rollout | ☐ |
 
 When this round is done there will be 78 topics (9 × 20 = 180 more questions, 1,560 in total) and 13 challenges.
