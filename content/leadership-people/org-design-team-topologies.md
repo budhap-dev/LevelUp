@@ -6,25 +6,45 @@ tags: [org-design, team-topologies, conways-law, leadership]
 level: Architect
 estimatedMinutes: 75
 related: [architecture-patterns, domain-driven-design, people-management, platform-engineering]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Organisation design is an **architecture decision**. Conway's law means systems mirror the communication structure of the teams that build them, so team boundaries and software boundaries must be designed together.
-- *Team Topologies* gives a small vocabulary: four **team types** (stream-aligned, platform, enabling, complicated-subsystem) and three **interaction modes** (collaboration, X-as-a-service, facilitating). Most teams should be **stream-aligned**, owning a slice of value end to end.
-- Design for **fast flow** and limited **cognitive load**. A team of about 5–9 people should own as much as it can understand and change safely, with few hand-offs and few dependencies on other teams.
-- Split teams along **fracture planes** that match natural seams: business domain or bounded context, regulation, change cadence, risk, performance or user persona. Don't split along technology layers by default.
-- Treat org design as **continuous evolution**, sensing dependency pain and cognitive overload, rather than a big reorganisation every 18 months. Spans of control, layers and ownership maps are the levers to watch.
+- Organisation design (how people are grouped into teams and how those teams work together) is an **architecture decision**. **Conway's law** says systems mirror the communication structure of the teams that build them, so team boundaries and software boundaries must be designed together.
+- *Team Topologies* (a 2019 book by Matthew Skelton and Manuel Pais) gives a small vocabulary: four **team types** (stream-aligned, platform, enabling, complicated-subsystem) and three **interaction modes** (collaboration, X-as-a-service, facilitating). Most teams should be **stream-aligned**, owning a slice of value end to end.
+- Design for **fast flow** (changes moving from idea to production without waiting on other teams) and limited **cognitive load** (how much a team has to keep in its heads). A team of about 5–9 people should own as much as it can understand and change safely, with few hand-offs and few dependencies on other teams.
+- Split teams along **fracture planes** that match natural seams: business domain or **bounded context** (an area of the business with its own language and model), regulation, change cadence, risk, performance or user persona. Don't split along technology layers by default.
+- Treat org design as **continuous evolution**, sensing dependency pain and cognitive overload, rather than a big reorganisation every 18 months. **Spans of control** (how many people each manager has), layers of management and ownership maps are the levers to watch.
 
 ## Core Concepts
 
+### Why this matters
+
+A company has a frontend team, a backend team and a database team. Every feature, however small, needs all three, so it waits in three queues and takes six weeks. The engineers are good; the structure is the bottleneck. Team structure shapes the software (and how fast it can change) as strongly as any technical decision, so architects and engineering leaders need to design teams as deliberately as they design systems. This topic gives the vocabulary and the tools to do that.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Conway's law | Systems end up mirroring the communication structure of the organisation that builds them. |
+| Team Topologies | A widely used model of four team types and three ways teams interact. |
+| Stream-aligned team | A team that owns a flow of work for a product, customer journey or domain, end to end. |
+| Platform team | A team providing internal services that other teams use self-service. |
+| Interaction mode | How two teams work together: collaboration, X-as-a-service, or facilitating. |
+| Cognitive load | The amount of complexity a team must understand to do its work. |
+| Fracture plane | A natural seam along which a system, and the team owning it, can be split. |
+| Bounded context | A DDD term: a part of the business with its own consistent language and model. |
+| Team API | A team's published description of what it owns and how others should work with it. |
+| Span of control / layers | How many direct reports a manager has, and how many management levels there are. |
+| Hand-off | Work passing from one team to another, which usually means waiting. |
+
 ### Conway's law and the inverse manoeuvre
 
-Mel Conway (1968): "Any organisation that designs a system will produce a design whose structure is a copy of the organisation's communication structure." In practice:
+Mel Conway, a computer scientist, observed in 1968: "Any organisation that designs a system will produce a design whose structure is a copy of the organisation's communication structure." Teams build interfaces where they have to coordinate, and couple things tightly where they talk easily. In practice:
 - Three teams building a compiler tend to produce a three-pass compiler.
-- A frontend team, a backend team and a DBA team produce a layered system with three hand-offs for every feature.
+- A frontend team, a backend team and a **DBA** (database administrator) team produce a layered system with three hand-offs for every feature.
 - Teams that have to coordinate on every change produce tightly coupled software.
 
 The **inverse Conway manoeuvre** uses this deliberately. Design the team structure for the architecture you want, and the architecture tends to follow.
@@ -40,6 +60,8 @@ The **inverse Conway manoeuvre** uses this deliberately. Design the team structu
 
 ### The three interaction modes
 
+**X-as-a-service** means one team uses what another provides (an API, a platform feature) as a ready-made service, without needing to work closely together:
+
 | Mode | What it looks like | Use when | Watch out for |
 |---|---|---|---|
 | **Collaboration** | Two teams work closely for a period, sharing goals | Discovering something new, defining a new API or platform capability | Expensive and blurs ownership. Time-box it |
@@ -50,7 +72,7 @@ Making the interaction mode **explicit** ("for this quarter, Payments and Platfo
 
 ### Team cognitive load
 
-Borrowed from learning theory (John Sweller):
+The idea is borrowed from learning theory (John Sweller's cognitive load theory), which identifies three kinds of load:
 - **Intrinsic**: the inherent complexity of the domain and technology.
 - **Extraneous**: incidental friction such as manual deployments, unclear environments or poor tooling. The platform's job is to remove it.
 - **Germane**: the valuable learning about the domain that makes the team better at its job.
@@ -59,9 +81,9 @@ Signals of overload: slow onboarding, frequent context switching, many services 
 
 ### Team size and stability
 
-- **5–9 people** is the usual range. Small enough for high trust and simple communication, large enough to cover on-call and absences. Amazon's "two-pizza team" captures the same idea.
+- **5–9 people** is the usual range. Small enough for high trust and simple communication, large enough to cover on-call and absences. Amazon's "two-pizza team" (a team small enough to be fed by two pizzas) captures the same idea.
 - **Long-lived teams** that own systems over time beat project teams assembled and disbanded around initiatives: knowledge stays, ownership is clear and trust builds. Bring work to teams rather than people to work.
-- **Dunbar-inspired groupings**: trust tends to break down beyond about 15 close collaborators, 50 in a group that knows each other well, and 150 in a recognisable community. Many organisations use those thresholds for team-of-teams and department sizes.
+- **Dunbar-inspired groupings** (after the anthropologist Robin Dunbar's research on the limits of human social groups): trust tends to break down beyond about 15 close collaborators, 50 in a group that knows each other well, and 150 in a recognisable community. Many organisations use those thresholds for team-of-teams and department sizes.
 
 ### Fracture planes
 
@@ -69,8 +91,8 @@ Natural seams for splitting a team or domain:
 
 | Fracture plane | Example |
 |---|---|
-| **Business domain / bounded context** | Pricing vs fulfilment vs payments (the default choice, aligned with DDD) |
-| **Regulatory compliance** | Isolate PCI-scoped card handling so fewer teams carry the compliance burden |
+| **Business domain / bounded context** | Pricing vs fulfilment vs payments (the default choice, aligned with **DDD**, domain-driven design) |
+| **Regulatory compliance** | Isolate card handling within **PCI** scope (the card-payment security standard) so fewer teams carry the compliance burden |
 | **Change cadence** | A rapidly evolving customer app vs a stable billing core |
 | **Risk** | High-risk money movement vs low-risk content features |
 | **Performance isolation** | A latency-critical matching engine |
@@ -82,7 +104,7 @@ Splitting by **technical layer** (frontend, backend, database) is usually a poor
 
 ### Team API
 
-Each team publishes how to work with it: what it owns, how to request things, what it offers as a service, its working agreements and its roadmap.
+Each team publishes how to work with it: what it owns, how to request things, what it offers as a service, its working agreements and its roadmap. Here's one as a YAML file. The `slo` line is a **service level objective** (a reliability target); **p99 < 400 ms** means 99% of requests complete within 400 milliseconds.
 
 ```yaml
 # team-api.yaml — kept in the team's repository and surfaced in the developer portal
@@ -112,12 +134,12 @@ roadmap: https://portal.internal/roadmaps/payments
 ### Spans and layers
 
 - **Span of control** (direct reports per manager): for engineering managers, roughly 5–8 people is common. Fewer means managers drift into doing the work or micromanaging. More leaves no time for coaching. Managers of managers can often take more.
-- **Layers** between the CTO and an engineer add latency to every decision and message. Many organisations aim for no more than about 5–6 layers even at a few thousand people.
+- **Layers** of management between the **CTO** (chief technology officer) and an engineer add delay to every decision and message. Many organisations aim for no more than about 5–6 layers even at a few thousand people.
 - Watch for **"manager of one or two"**, often created to give someone a promotion. It adds a layer without adding capacity. Use parallel senior technical career paths instead.
 
 ### Ownership
 
-Every service, data store, pipeline and critical dependency needs **exactly one owning team**, recorded in a catalogue. Orphaned systems, with no owner or "everyone owns it", are where incidents, security gaps and stalled upgrades accumulate.
+Every service, data store, pipeline and critical dependency needs **exactly one owning team**, recorded in a **service catalogue** (a central list of components and their owners). The function below checks a catalogue for components with no owner, and counts each team's dependencies on other teams' components. Orphaned systems, with no owner or "everyone owns it", are where incidents, security gaps and stalled upgrades accumulate.
 
 ```ts
 // Find ownership gaps and dependency hotspots from the service catalogue.
@@ -140,9 +162,9 @@ export function orgHealth(components: Component[]) {
 
 ### Worked example: splitting a team that has grown to 14
 
-The Orders team has grown to 14 engineers owning 9 services. Stand-ups take 30 minutes, nobody understands all 9 services, and on-call is a lottery. Communication paths have grown from 21 (at 7 people) to 91.
+The Orders team has grown to 14 engineers owning 9 services. Stand-ups take 30 minutes, nobody understands all 9 services, and on-call is a lottery. Communication paths have grown from 21 (at 7 people) to 91. (With *n* people there are n × (n − 1) / 2 possible pairs.)
 
-Instead of splitting by headcount ("first seven, second seven"), the manager looks at **change coupling** in version control for the past six months: which services changed together in the same pull request or ticket.
+Instead of splitting by headcount ("first seven, second seven"), the manager looks at **change coupling** (which parts tend to change together) in version control for the past six months: which services changed together in the same pull request or ticket.
 
 | Service | Changes | Most often changed with |
 |---|---|---|
@@ -170,6 +192,8 @@ Two clusters stand out. **Basket** (cart-api, cart-ui, promotions) changes toget
 - Engineers were asked their preferences first. Eleven of 14 got their first choice.
 
 ## How It Works
+
+The first diagram shows the four team types and how they interact. The second shows org design as a continuous loop: sense where flow is blocked, diagnose the constraint, and adjust. The sequence shows a collaboration that ends, as planned, in an X-as-a-service relationship.
 
 ### Team types and interaction modes
 
@@ -246,7 +270,7 @@ sequenceDiagram
 ## Common Pitfalls & Anti-patterns
 
 - **Copying a model wholesale** — adopting Spotify's squads, tribes, chapters and guilds by name without its context. Spotify engineers themselves have described the published model as aspirational rather than how things fully worked.
-- **Layered teams** — frontend, backend and QA teams make every feature a three-way hand-off.
+- **Layered teams** — frontend, backend and **QA** (quality assurance, testing) teams make every feature a three-way hand-off.
 - **Reorganising every year** — teams never reach high performance, and people learn to wait reorgs out.
 - **Org chart first, architecture later** — boxes drawn by headcount and politics, which then fight the system's structure.
 - **Teams owning too much** — 20 services for 6 people, so nothing is understood deeply and on-call is miserable.
@@ -261,7 +285,7 @@ sequenceDiagram
 
 **Decision:**
 1. Mapped the value streams (quote, bind, claims, billing, broker portal) and the bounded contexts in the codebase, along with their change frequency and coupling.
-2. Designed 12 stream-aligned teams around those streams, each with frontend, backend and test skills, owning their slice of the UI, services and schema. Plus a platform team (CI/CD, environments, observability), an enabling team for test automation (time-boxed to 9 months) and a complicated-subsystem team for the rating engine.
+2. Designed 12 stream-aligned teams around those streams, each with frontend, backend and test skills, owning their slice of the UI, services and schema. Plus a platform team (**CI/CD**, the automated build and deployment pipelines; environments; observability), an enabling team for test automation (time-boxed to 9 months) and a complicated-subsystem team for the rating engine.
 3. Ran the transition in two waves of six teams, with clear new ownership maps. The database was split over the following year by context (inverse Conway), not on day one.
 4. Published team APIs and explicit interaction modes, reviewed quarterly.
 5. Kept functional "chapters" for craft (frontend, quality) as communities of practice, not reporting lines.
@@ -280,7 +304,7 @@ sequenceDiagram
 - **Stream-aligned**: aligned to a flow of change (a product, user journey, persona or domain) and able to deliver it end to end with minimal hand-offs. Most teams should be this type.
 - **Platform**: provides internal products (deployment, environments, data infrastructure) that stream-aligned teams consume as a service, reducing their cognitive load.
 - **Enabling**: specialists who help other teams build capabilities (testing, observability, security practices), then step away. Their success is the other team no longer needing them.
-- **Complicated-subsystem**: owns a component that needs rare specialist knowledge, such as a pricing engine or ML ranking model, so stream-aligned teams don't have to master it.
+- **Complicated-subsystem**: owns a component that needs rare specialist knowledge, such as a pricing engine or a machine-learning (ML) ranking model, so stream-aligned teams don't have to master it.
 
 The point of the taxonomy is to make purpose and interactions explicit. A team that doesn't clearly fit one type is often a sign of an unclear mission.
 
@@ -289,7 +313,7 @@ The purpose of each type, the predominance of stream-aligned teams, and the temp
 
 **Follow-ups:**
 - What's the difference between an enabling team and a platform team?
-- Where does an SRE team fit?
+- Where does an **SRE** (site reliability engineering) team fit?
 
 **Red flags:**
 - Treating "platform" as a label for any infrastructure team.
@@ -487,7 +511,7 @@ A component everyone changes but nobody owns becomes a bottleneck and a source o
 
 1. **Give it one owner, and make it a service.** A platform or complicated-subsystem team owns it, with a clear API, roadmap and contribution model. Other teams consume it as X-as-a-service.
 2. **Split it.** Often the "shared" component is several things. Break it along domain lines so each stream-aligned team owns its part (for example, splitting a shared "customer" module into identity, profile and preferences).
-3. **Inner source.** One owning team accepts pull requests from others, with contribution guidelines, CODEOWNERS review, good tests and fast review times. Works well when changes are frequent but small.
+3. **Inner source** (applying open-source practices inside a company). One owning team accepts pull requests from others, with contribution guidelines, review by the owners listed in a **CODEOWNERS** file, good tests and fast review times. Works well when changes are frequent but small.
 4. **Push variation outward.** Design extension points (configuration, plugins, events) so teams can customise without changing the core.
 
 Avoid: a "core team" that has to implement every other team's requests (a queue), or a free-for-all with no owner (decay).
@@ -536,7 +560,7 @@ Concrete, measurable signals, especially dependency waits and cross-team changes
 **Level:** Architect
 
 **Model answer:**
-1. **Find the target architecture's boundaries**: bounded contexts from domain modelling (event storming), plus change-coupling analysis from version control (which files change together), plus data ownership.
+1. **Find the target architecture's boundaries**: bounded contexts from domain modelling (**event storming**, a workshop that maps a business process as a timeline of events), plus change-coupling analysis from version control (which files change together), plus data ownership.
 2. **Assign each context to one team**, matching cognitive load. Eight teams might own ten modules, with two teams owning two related modules each.
 3. **Make ownership enforceable in the monolith first** (a modular monolith): module boundaries enforced with tooling (dependency rules, CODEOWNERS per module, separate schemas per module), and each team owns its module's tests and on-call.
 4. **Change interactions**: cross-module changes go through module APIs, owned by the providing team. The teams' communication starts to match the intended architecture.
@@ -815,7 +839,7 @@ Trade-offs of each model, matching the model to scarcity and context needs, real
 Regulation (financial services, healthcare, payments) adds constraints, but it doesn't change the goal: **fast flow with clear ownership**. Badly designed compliance creates hand-offs at every step; well-designed compliance is built into the teams and the platform.
 
 **Use regulation as a fracture plane where it reduces scope:**
-- Isolate regulated parts, such as card data in PCI DSS scope or patient records, in **as few services and teams as possible**. Every team that touches card data adds audit scope, training and controls.
+- Isolate regulated parts, such as card data within **PCI DSS** scope or patient records, in **as few services and teams as possible**. Every team that touches card data adds audit scope, training and controls.
 - Give that team a clear service interface (tokenisation, a records API), so other teams build on it without coming into scope.
 
 **Build controls into the flow instead of adding approval gates:**
