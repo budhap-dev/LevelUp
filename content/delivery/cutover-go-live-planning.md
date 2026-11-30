@@ -6,29 +6,49 @@ tags: [cutover, go-live, migration, runbooks, hypercare]
 level: Architect
 estimatedMinutes: 70
 related: [release-management, zero-downtime-migrations, stakeholder-management, incident-management]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
 - A **cutover** moves users, data and integrations from an old system to a new one. It's often the riskiest few hours of a programme, so treat it as an operation to be **designed, rehearsed and timed**, not a task at the end of the plan.
-- Prefer **incremental cutovers** (by customer cohort, region or capability, as in the strangler fig approach) over a single big bang, unless data or business constraints force one moment of switch-over.
+- Prefer **incremental cutovers** (by **cohort**, a group of customers, or by region or capability, as in the **strangler fig** approach, which replaces a system piece by piece) over a single **big bang**, unless data or business constraints force one moment of switch-over.
 - A **cutover runbook** lists every step with an owner, timing, dependencies and a verification. **Dress rehearsals** with production-sized data prove the timings and expose the surprises.
 - Know your **point of no return**: the step after which going back costs more than going forward, usually the first irreversible effect outside the system. Decide **go/no-go** before it, against criteria agreed in advance.
-- Go-live isn't the end: **hypercare** gives intensive support for a few weeks, with exit criteria, and the old system is **decommissioned** deliberately afterwards.
+- Go-live isn't the end: **hypercare** gives intensive support for a few weeks, with exit criteria, and the old system is **decommissioned** (switched off and removed) deliberately afterwards.
 
 ## Core Concepts
+
+### Why this matters
+
+A new billing system has been built and tested for a year. Now, over one weekend, 180,000 customers' accounts must move from the old system to the new one, with balances matching to the penny, payments flowing to the bank, and everything working by Monday morning. If something goes wrong halfway, can you go back? Who decides, and by when? Cutovers fail not because the new system is bad, but because the move itself wasn't planned, rehearsed and timed like the operation it is.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Cutover | Switching users, data and integrations from an old system to a new one. |
+| Go-live | The moment the new system starts being used for real. |
+| Big bang / phased | Moving everything at once, or in waves (by region, customer group or capability). |
+| Runbook | A step-by-step plan, with owners, timings and checks, followed during the cutover. |
+| Dress rehearsal | A full practice run of the cutover with realistic data, to prove the timings. |
+| Go/no-go | A decision checkpoint where named people decide, against agreed criteria, whether to continue. |
+| Point of no return | The step after which going back would cost more than pushing forward. |
+| Rollback | Undoing the change and returning to the old system. |
+| Freeze | A period when changes (code, data or business activity) are stopped so the move is consistent. |
+| Reconciliation | Comparing the old and new systems' data (counts, totals, checksums) to prove nothing was lost or changed. |
+| Hypercare | A period of extra support and monitoring straight after go-live. |
 
 ### Cutover strategies
 
 | Strategy | How it works | Fits | Risks |
 |---|---|---|---|
-| **Big bang** | Everyone moves at once, usually in a maintenance window | Tightly coupled data that can't be split; hard deadlines such as a contract ending | Everything at stake at once; rollback is hard |
+| **Big bang** | Everyone moves at once, usually in a **maintenance window** (an agreed period when the service may be unavailable) | Tightly coupled data that can't be split; hard deadlines such as a contract ending | Everything at stake at once; rollback is hard |
 | **Phased** | Groups move in waves: by region, customer segment, product or business unit | Most migrations where users or data can be partitioned | Two systems running at once; integration between them |
 | **Parallel run** | Old and new run side by side on the same inputs; outputs are compared before switching | Calculations, finance, payroll, regulated systems | Double effort for operations and users; comparing outputs is work |
 | **Pilot** | One site or team goes live first, then the rest | New business processes, physical sites, training-heavy changes | Pilot users may not be representative |
-| **Incremental (strangler)** | Capabilities move one at a time behind a routing layer | Replacing a large system over months | Needs a routing layer and data sync between old and new |
+| **Incremental (strangler)** | Capabilities move one at a time behind a **routing layer** (a proxy or gateway that sends each request to the old or new system) | Replacing a large system over months | Needs a routing layer and data sync between old and new |
 
 ### Readiness
 
@@ -66,7 +86,9 @@ Freezes should be **as short as possible**, so the migration design aims to move
 
 ### Worked example: a weekend billing cutover
 
-A company moves billing for 180,000 customers from a legacy platform to a new one. Most data was migrated weeks earlier and kept in sync with change data capture. The window is **Saturday 20:00 to Sunday 08:00**, and billing must be available by 08:00.
+A company moves billing for 180,000 customers from a legacy platform to a new one. Most data was migrated weeks earlier and kept in sync with **change data capture** (streaming every change from the old database's log to the new one). The window is **Saturday 20:00 to Sunday 08:00**, and billing must be available by 08:00.
+
+(In the table, **lag** is how far the sync is behind, **checksums** are fingerprints of the data used to compare the two systems, and **SLO dashboards** show the service's reliability targets.)
 
 | Step | Start | Duration | Owner | Verification |
 |---|---|---|---|---|
@@ -87,6 +109,8 @@ A company moves billing for 180,000 customers from a legacy platform to a new on
 - The plan keeps over **5 hours of slack** before 08:00, enough for a step to take twice as long, or for a full rollback at the go/no-go point (01:30 plus one hour) with time to spare.
 
 ## How It Works
+
+The shape of a cutover: readiness checks, rehearsals, the freeze, migration and reconciliation, the go/no-go decision before the point of no return, then go-live, hypercare and decommissioning.
 
 ### Go-live night in the war room
 
@@ -710,7 +734,7 @@ A fixed lease date creates pressure to rush. The plan should **work backwards fr
 
 **3. Prepare each wave:**
 - **Data replication** set up in advance, so cutover only needs a final sync.
-- **DNS TTLs lowered** days before, so switching is fast and reversible.
+- **DNS TTLs lowered** days before (the TTL is how long other systems cache a DNS answer), so switching addresses is fast and reversible.
 - Firewall rules, identity, monitoring, backups and runbooks ready in the cloud.
 - Rehearse with test cutovers where possible.
 
