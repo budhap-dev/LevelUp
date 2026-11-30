@@ -6,27 +6,50 @@ tags: [ci, cd, github-actions]
 level: Senior
 estimatedMinutes: 60
 related: [devsecops, dora-metrics, infrastructure-as-code]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- **Continuous integration** merges small changes to trunk frequently, each verified by a fast automated build and tests. **Continuous delivery** keeps every change releasable; **continuous deployment** releases every passing change automatically.
-- **Build once, deploy many:** produce an immutable, versioned artefact once and promote the same artefact through environments with environment-specific configuration.
-- Keep pipelines **fast** (feedback in minutes), **reliable** (no flaky tests) and **secure** (least-privilege OIDC credentials, pinned dependencies, protected branches).
-- Reduce release risk with **progressive delivery**: feature flags, canaries, blue-green, automated rollback based on health metrics.
-- Pipelines are a product: standard templates, self-service, measured with DORA and pipeline metrics (duration, success rate, queue time).
+- **Continuous integration** merges small changes into **trunk** (the main branch) frequently, each verified by a fast automated build and tests. **Continuous delivery** keeps every change releasable; **continuous deployment** releases every passing change automatically.
+- **Build once, deploy many:** produce an immutable, versioned **artefact** (the deployable output, such as a container image) once and promote the same artefact through environments with environment-specific configuration.
+- Keep pipelines **fast** (feedback in minutes), **reliable** (no **flaky tests** that pass or fail at random) and **secure** (short-lived, least-privilege credentials through **OIDC**, pinned dependencies, protected branches).
+- Reduce release risk with **progressive delivery** (exposing a change to more users step by step): feature flags, canaries, blue-green, automated rollback based on health metrics.
+- Pipelines are a product: standard templates, self-service, measured with **DORA** delivery metrics and pipeline metrics (duration, success rate, queue time).
 
 ## Core Concepts
 
+### Why this matters
+
+Without automation, releasing software is a nervous, manual event: someone builds on their laptop, copies files to a server late at night, and hopes. Releases happen rarely, so each one carries months of changes and lots of risk. A CI/CD pipeline turns every change into a small, automatically tested and repeatable release. That's what lets high-performing teams deploy many times a day with fewer failures, not more. The pipeline also guards the path to production, so it has to be fast enough that people don't work around it and secure enough that it can't be used to ship malicious code.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Pipeline | The automated sequence of steps (build, test, scan, deploy) run on each change. |
+| CI | Continuous integration: merging small changes often, each verified automatically. |
+| Continuous delivery / deployment | Every change is ready to release at the push of a button / every passing change is released automatically. |
+| Trunk-based development | Everyone merges small changes into the main branch at least daily. |
+| Artefact | The built, deployable output of the pipeline, such as a container image. |
+| Runner | The machine that executes the pipeline's jobs. |
+| Canary | Releasing to a small share of traffic first, and checking it's healthy before going further. |
+| Blue-green | Running old and new versions side by side, then switching all traffic at once. |
+| Feature flag | A switch that turns code on or off at run time without a new deployment. |
+| Rollback | Returning to the previous version when a release is unhealthy. |
+| SBOM | Software bill of materials: a list of every component inside an artefact. |
+| Flaky test | A test that sometimes fails without any code change. |
+
 ### CI, continuous delivery, continuous deployment
 
-- **Continuous integration (CI):** developers integrate into the mainline at least daily; every push triggers build, unit tests, static analysis; broken builds are fixed immediately. Requires **trunk-based development** (short-lived branches) and a fast, trustworthy test suite.
+- **Continuous integration (CI):** developers integrate into the **mainline** (main branch) at least daily; every push triggers a build, unit tests and **static analysis** (checking code without running it); broken builds are fixed immediately. Requires **trunk-based development** (short-lived branches) and a fast, trustworthy test suite.
 - **Continuous delivery (CD):** every change that passes the pipeline is **deployable** to production at the push of a button; deployment is a business decision.
 - **Continuous deployment:** every change that passes the pipeline is **deployed** automatically.
 
 ### Typical pipeline
+
+Here's a simplified GitHub Actions workflow: build and test on every pull request, then deploy the same image to staging and to production as a canary. **OIDC** lets the pipeline exchange a short-lived token for cloud credentials, so no long-lived cloud keys are stored.
 
 ```yaml
 # .github/workflows/ci-cd.yml (simplified)
@@ -73,11 +96,11 @@ jobs:
       - run: ./canary-analysis.sh   # compares error rate/latency vs baseline; rolls back on failure
 ```
 
-Stages commonly include: checkout → dependency install (cached) → lint/format → type check → unit tests → build → security scans (SAST, SCA, secrets, container) → package artefact (with SBOM, signature) → deploy to test environment → integration/contract/E2E tests → deploy to production progressively → post-deploy verification.
+Stages commonly include: checkout → dependency install (cached) → lint/format → type check → unit tests → build → security scans (**SAST**, static analysis of your code; **SCA**, checking dependencies for known vulnerabilities; secrets; container image) → package artefact (with SBOM and signature) → deploy to test environment → integration, **contract** (checking services agree on their APIs) and **E2E** (end-to-end, through the real UI or API) tests → deploy to production progressively → post-deploy verification.
 
 ### Build once, deploy many
 
-- Build an **immutable artefact** (container image, package) once, tagged with the commit SHA.
+- Build an **immutable artefact** (container image, package) once, tagged with the commit **SHA** (the Git commit's unique id).
 - Promote the **same artefact** through environments; inject configuration and secrets at deploy time.
 - Never rebuild per environment — you'd be testing a different binary than you ship.
 
@@ -85,17 +108,17 @@ Stages commonly include: checkout → dependency install (cached) → lint/forma
 
 | Strategy | How | Pros | Cons |
 |---|---|---|---|
-| Rolling | Replace instances gradually | Simple, no extra capacity | Mixed versions during rollout; slow rollback |
-| Blue-green | Deploy new version alongside; switch traffic | Instant switch and rollback | Double capacity; DB compatibility needed |
-| Canary | Route a small % of traffic to new version, analyse, expand | Limits blast radius; real traffic validation | Needs good metrics and traffic routing |
-| Feature flags (dark launch) | Deploy code off; enable per user/segment | Decouples deploy from release; instant kill switch | Flag debt; testing combinations |
+| Rolling | Replace **instances** (running copies of the service) gradually | Simple, no extra capacity | Mixed versions during rollout; slow rollback |
+| Blue-green | Deploy new version alongside; switch traffic | Instant switch and rollback | Double capacity; the database must work with both versions |
+| Canary | Route a small % of traffic to new version, analyse, expand | Limits **blast radius** (how many users a bad release can affect); validates with real traffic | Needs good metrics and traffic routing |
+| Feature flags (dark launch) | Deploy code switched off; enable per user or segment | Separates deploying code from releasing features; instant **kill switch** | **Flag debt** (old flags nobody removes); testing combinations |
 | Shadow / mirroring | Copy traffic to new version without serving responses | Safe performance/behaviour comparison | Side effects must be suppressed |
 
 ### Worked example: is the canary big enough to notice?
 
 A checkout service handles 2,000 requests per second, with a baseline error rate of 0.5%. The plan is a 5% canary for 10 minutes. Could that canary detect a release that **doubles** the error rate to 1%?
 
-Treat the canary's error count as roughly Poisson, and ask how many requests it needs before a doubling stands out from normal noise:
+Errors arrive randomly, so even a healthy canary's error count varies. Treat it as roughly **Poisson** (the standard statistical model for counts of random, independent events), and ask how many requests the canary needs before a doubling stands out from normal noise:
 
 | Expected canary errors at baseline | Fail the canary at | False alarms (healthy release fails) | Doublings caught |
 |---|---|---|---|
@@ -105,32 +128,34 @@ Treat the canary's error count as roughly Poisson, and ask how many requests it 
 
 So the canary needs about **20 expected errors**: 20 ÷ 0.5% = **4,000 requests**.
 
-- **Checkout:** 5% of 2,000 rps is 100 rps, so 4,000 requests take 40 seconds. A 10-minute step is plenty, and it can also catch slower regressions such as rising latency or memory growth.
+- **Checkout:** 5% of 2,000 requests per second (rps) is 100 rps, so 4,000 requests take 40 seconds. A 10-minute step is plenty, and it can also catch slower regressions such as rising latency or memory growth.
 - **A low-traffic internal service at 20 rps:** 5% is 1 rps, so the same confidence takes over an hour per step. The canary would pass almost every bad release, because it never sees enough requests to fail.
 
 Options for the low-traffic service:
 - **Use a bigger slice**, such as 25–50% (a smaller blast radius matters less when traffic is low).
 - **Run longer steps**, or bake overnight for risky changes.
 - **Add synthetic traffic** that exercises the critical paths.
-- **Judge on more sensitive signals** than the error rate, such as specific exception counts or latency percentiles.
+- **Judge on more sensitive signals** than the error rate, such as specific exception counts or **latency percentiles** (such as p99: the time within which 99% of requests complete).
 
 Two refinements:
 - Compare the canary with a **baseline running at the same time** (the same traffic mix and time of day), not with yesterday's numbers.
-- The table treats the baseline rate as known. A real comparison of two samples, as Argo Rollouts or Kayenta does, needs somewhat more data.
+- The table treats the baseline rate as known. A real comparison of two samples, as canary analysis tools such as Argo Rollouts or Kayenta do, needs somewhat more data.
 
 ### Trunk-based development and feature flags
 
-Short-lived branches (hours to a day or two) merged to main behind flags avoid merge hell and keep main releasable. Flags have a lifecycle: create with an owner and expiry, remove after full rollout; differentiate release toggles (temporary) from ops kill switches and permission/entitlement flags (long-lived).
+Short-lived branches (hours to a day or two) merged to main behind flags avoid **merge hell** (painful conflicts from long-separated branches) and keep main releasable. Flags have a lifecycle: create each with an owner and expiry date, and remove it after full rollout. Distinguish **release toggles** (temporary) from operational kill switches and **entitlement** flags (which control what a customer has paid for), which are long-lived.
 
 ### Pipeline security
 
-- **OIDC/workload identity federation** to clouds instead of stored secrets; scoped to repo, branch and environment.
-- Least-privilege `GITHUB_TOKEN`/pipeline permissions; protected branches and environments with required reviews.
-- **Pin third-party actions/plugins by commit SHA**; restrict which actions may be used.
-- Isolated, ephemeral runners for untrusted code (pull requests from forks must not access secrets).
-- Signed artefacts with provenance (SLSA), SBOMs, and verification at deploy.
+- **OIDC/workload identity federation** (the pipeline proves its identity with a short-lived token instead of a stored secret), scoped to repository, branch and environment.
+- Least-privilege `GITHUB_TOKEN` and pipeline permissions; protected branches and environments with required reviews.
+- **Pin third-party actions and plugins by commit SHA**, because a version tag can be moved to malicious code; restrict which actions may be used.
+- Isolated, **ephemeral runners** (machines created fresh for each job and then destroyed) for untrusted code; pull requests from **forks** (other people's copies of the repository) must not access secrets.
+- Signed artefacts with **provenance** (a verifiable record of how and where they were built, following **SLSA**, Supply-chain Levels for Software Artifacts), SBOMs, and verification at deploy.
 
 ## How It Works
+
+The flowchart follows one change from commit to a progressive production rollout. The sequence shows an automated canary catching a bad release, using **Argo CD** (a GitOps deployment tool), **Argo Rollouts** (progressive delivery on Kubernetes) and **Prometheus** (a metrics system).
 
 ```mermaid
 flowchart LR
@@ -207,7 +232,7 @@ sequenceDiagram
 
 **Context:** A fintech's main service had a 55-minute pipeline, weekly releases bundling ~80 changes, a 25% change failure rate and frequent rollbacks taking hours. Developers kept feature branches open for weeks.
 
-**Decision:** Moved to trunk-based development with feature flags; split the test suite (unit tests parallelised, integration tests with Testcontainers, a small E2E suite run post-deploy); added build caching and affected-only builds; quarantined flaky tests with an owner and SLA; built once and promoted images with SHA tags; introduced canary deployments with automated analysis (error rate and p99 vs baseline) and auto-rollback; moved cloud credentials to OIDC.
+**Decision:** Moved to trunk-based development with feature flags; split the test suite (unit tests parallelised, integration tests with Testcontainers, a small E2E suite run post-deploy); added build caching and affected-only builds; quarantined flaky tests with an owner and a deadline for fixing them; built once and promoted images with SHA tags; introduced canary deployments with automated analysis (error rate and p99 vs baseline) and auto-rollback; moved cloud credentials to OIDC.
 
 **Outcome:** Pipeline time dropped to 11 minutes; deployments rose to multiple per day; change failure rate fell to ~7%; mean recovery time went from hours to minutes thanks to automated rollback.
 
@@ -501,7 +526,7 @@ Progressive delivery releases changes to increasing slices of traffic or users w
 
 Components:
 - **Traffic control:** service mesh, ingress or load balancer weights (Argo Rollouts, Flagger, cloud deployment services), or feature-flag targeting by user/segment.
-- **Analysis:** compare canary vs baseline (not vs historical averages) on SLIs — error rate, latency percentiles, saturation — plus business metrics (checkout conversion). Use statistical tests or thresholds over sufficient sample sizes.
+- **Analysis:** compare canary vs baseline (not vs historical averages) on **SLIs** (service level indicators, the measured signals of health) — error rate, latency percentiles, saturation — plus business metrics (checkout conversion). Use statistical tests or thresholds over sufficient sample sizes.
 - **Steps:** e.g. 1% → 5% → 25% → 50% → 100% with pause/analysis windows; faster for low-risk changes.
 - **Automatic rollback** when thresholds are breached; alert the owning team with context.
 - **Scope:** also apply to configuration changes, flags and infrastructure where possible — many incidents come from config, not code.
@@ -529,7 +554,7 @@ Practices:
 - **CI on every PR:** build, unit tests, lint, UI tests on simulators/emulators; device farm tests for critical flows (nightly or pre-release).
 - **Signing and secrets:** managed signing certificates/profiles (Fastlane match or platform services), stored securely, used only by CI.
 - **Release trains:** regular cadence (e.g. weekly) with automated builds to internal testers (TestFlight, Play internal testing), then staged rollouts.
-- **Staged/phased rollouts** in stores (percentage-based on Google Play; phased release on the App Store) with crash and ANR monitoring and the ability to halt.
+- **Staged/phased rollouts** in stores (percentage-based on Google Play; phased release on the App Store) with crash and **ANR** ("application not responding", Android's frozen-app error) monitoring and the ability to halt.
 - **Feature flags and remote config** to release behaviour independently of binaries and to kill broken features without waiting for store review.
 - **Backward compatibility:** APIs must support older app versions for months; minimum supported version policy with forced upgrade for critical issues.
 - **Over-the-air updates** for JS-based frameworks (e.g. React Native) within store policy limits.
@@ -566,7 +591,7 @@ Result: higher deployment frequency *and* better audit outcomes than manual chan
 Automated segregation of duties, generated change records, traceability, immutable evidence and auditor engagement.
 
 **Follow-ups:**
-- An auditor insists on a CAB approval for every change. How do you respond?
+- An auditor insists on a **CAB** (change advisory board) approval for every change. How do you respond?
 - How do you handle hotfixes during incidents?
 
 **Red flags:**

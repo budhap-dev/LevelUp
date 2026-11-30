@@ -6,19 +6,40 @@ tags: [etl, pipelines, analytics]
 level: Senior
 estimatedMinutes: 60
 related: [databases-sql-nosql, messaging-event-streaming]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Data engineering moves data from operational systems to where it creates value — analytics, reporting, ML, data products — **reliably, correctly and on time**.
-- Operational (OLTP) databases are optimised for transactions; analytical (OLAP) stores — warehouses, lakehouses — are optimised for scanning and aggregating large volumes with columnar storage.
-- Modern stacks favour **ELT**: land raw data, then transform inside the warehouse/lakehouse with versioned SQL (e.g. dbt), in layers (raw → cleaned → business-ready).
-- Pipelines must be **idempotent, observable and tested**: re-runnable without duplicates, with data quality checks, lineage and freshness SLAs.
-- At scale, treat data as a **product** with owners and **contracts** — schema changes in source systems are the most common cause of broken pipelines.
+- Data engineering moves data from **operational systems** (the databases and services that run the business) to where it creates value — analytics, reporting, machine learning, data products — **reliably, correctly and on time**.
+- Operational (**OLTP**, online transaction processing) databases are optimised for many small transactions; analytical (**OLAP**, online analytical processing) stores — warehouses and lakehouses — are optimised for scanning and aggregating large volumes, using **columnar storage** (each column stored together).
+- Modern stacks favour **ELT** (extract, load, transform): land raw data first, then transform it inside the warehouse or lakehouse with version-controlled SQL (for example with **dbt**), in layers (raw → cleaned → business-ready).
+- Pipelines must be **idempotent, observable and tested**: safe to re-run without creating duplicates, with data quality checks, **lineage** (a map of where each dataset comes from and feeds into) and **freshness** targets (how up to date data must be).
+- At scale, treat data as a **product** with owners and **contracts** (agreed schemas and guarantees between producers and consumers). Schema changes in source systems are the most common cause of broken pipelines.
 
 ## Core Concepts
+
+### Why this matters
+
+A company's finance and product teams each report a different revenue number to the board. Both are pulled from the same database, by different scripts, at different times, with different rules. Nobody knows which is right. Data engineering exists to prevent this: to get data out of operational systems without slowing them down, transform it consistently and testably, and deliver numbers that people trust. As more decisions (and AI systems) run on data, broken or silently missing data becomes as serious as a broken production service.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| OLTP / OLAP | Databases for running the business (many small transactions) / for analysing it (large scans). |
+| Data warehouse | A managed analytical database for structured data, queried with SQL. |
+| Data lake / lakehouse | Cheap file storage for raw data in any format / a lake with warehouse-like features added through open table formats. |
+| ETL / ELT | Extract, transform, load (transform before loading) / extract, load, transform (transform inside the warehouse). |
+| CDC | Change data capture: streaming every row change from a database's internal log. |
+| dbt | A widely used tool for writing, testing and documenting SQL transformations in version control. |
+| Watermark | A marker, such as the latest timestamp loaded, used to pick up only new data next time. |
+| Idempotent | Running it again gives the same result, with no duplicates. |
+| DAG | Directed acyclic graph: tasks linked by dependencies with no loops, the shape of most pipelines. |
+| Backfill | Re-running a pipeline for past periods, for example after a bug fix. |
+| Lineage | The record of where each dataset comes from and what depends on it. |
+| Parquet | The standard columnar file format for analytical data. |
 
 ### OLTP vs OLAP
 
@@ -26,36 +47,38 @@ status: complete
 |---|---|---|
 | Workload | Many small reads/writes, transactions | Large scans and aggregations |
 | Storage | Row-oriented | Column-oriented, compressed |
-| Schema | Normalised | Dimensional / wide tables |
+| Schema | **Normalised** (each fact stored once, across many tables) | **Dimensional** (facts plus descriptive tables, covered in Data Modelling) or wide tables |
 | Examples | PostgreSQL, SQL Server, DynamoDB | BigQuery, Snowflake, Redshift, Databricks, Microsoft Fabric, ClickHouse |
-| Users | Applications | Analysts, data scientists, BI tools |
+| Users | Applications | Analysts, data scientists, **BI** (business intelligence: dashboards and reports) tools |
 
 Running heavy analytics on production OLTP databases hurts application performance and complicates schema evolution — replicate data to an analytical store.
 
 ### Ingestion
 
-- **Batch extracts:** scheduled queries/exports (full or incremental by `updated_at` watermark).
-- **Change data capture (CDC):** stream row-level changes from the database log (Debezium, cloud DMS, native change feeds) — captures deletes and preserves order, minimal source load.
+- **Batch extracts:** scheduled queries or exports, either full or **incremental** (only rows changed since the last run, found using an `updated_at` **watermark**).
+- **Change data capture (CDC):** stream row-level changes from the database's **transaction log** (the record of every committed change), using tools such as Debezium, cloud database migration services or native change feeds. CDC captures deletes, preserves order and puts minimal load on the source.
 - **Event streams:** application events via Kafka/Event Hubs/Kinesis.
-- **SaaS connectors:** managed ELT tools (Fivetran, Airbyte, cloud data factories) for CRM, ads, payments.
+- **SaaS connectors:** managed ELT tools (Fivetran, Airbyte, cloud data factories) for **CRM** (customer relationship management) systems, ads and payments.
 - **Files:** CSV/JSON drops to object storage.
 
 ### Storage: warehouse, lake, lakehouse
 
 - **Data warehouse:** managed analytical database with SQL, strong governance and performance; structured data.
-- **Data lake:** cheap object storage holding raw files in any format; flexible but historically weak on transactions and governance ("data swamp" risk).
-- **Lakehouse:** open table formats (**Apache Iceberg, Delta Lake, Apache Hudi**) on object storage add ACID transactions, schema evolution, time travel and efficient queries — warehouse-like capabilities on lake storage, readable by multiple engines.
-- **File formats:** **Parquet** (columnar, compressed, the default for analytics), Avro (row-based, schema evolution, streaming), JSON/CSV (interchange only).
+- **Data lake:** cheap **object storage** (such as Amazon S3) holding raw files in any format; flexible but historically weak on transactions and governance (the risk of a "data swamp" nobody can find anything in).
+- **Lakehouse:** **open table formats** (**Apache Iceberg, Delta Lake, Apache Hudi**: metadata layers that make a set of files behave like a database table) on object storage add **ACID** transactions (all-or-nothing, consistent updates), schema evolution, **time travel** (querying a table as it was at an earlier point) and efficient queries — warehouse-like capabilities on lake storage, readable by multiple engines.
+- **File formats:** **Parquet** (columnar, compressed, the default for analytics), **Avro** (row-based, with built-in schema evolution, common in streaming), JSON/CSV (for exchanging data only).
 
 ### Transformation and layering
 
-ELT with SQL transformations versioned in Git (dbt is the de facto standard) — with tests, documentation and lineage. Common layering ("medallion"):
+ELT with SQL transformations versioned in Git (dbt is the de facto standard) — with tests, documentation and lineage. A common layering is called **"medallion"** (bronze, silver, gold):
 
 | Layer | Contents | Consumers |
 |---|---|---|
 | Bronze / raw | Data as ingested, append-only, with load metadata | Reprocessing, audit |
 | Silver / staging + intermediate | Cleaned, deduplicated, typed, conformed keys | Data engineers, analysts |
-| Gold / marts | Business-ready models: star schemas, metrics, feature tables | BI, analysts, ML, data products |
+| Gold / **marts** (subject-specific, business-ready datasets) | Business-ready models: **star schemas** (see Data Modelling), metrics, **feature tables** for ML | BI, analysts, ML, data products |
+
+Here's a dbt model. `ref()` refers to another model (so dbt knows the dependency), and an **incremental** model processes only new or changed rows on each run, merging them into the existing table by `order_id`:
 
 ```sql
 -- dbt model: models/marts/fct_orders.sql (incremental, idempotent by unique key)
@@ -99,22 +122,24 @@ The dbt model above uses the lookback and merge pattern. It also selects `update
 
 ### Orchestration
 
-Pipelines are DAGs of tasks with dependencies, schedules, retries and alerts — orchestrated by Airflow, Dagster, Prefect, cloud services (Data Factory, Step Functions, Workflows) or dbt Cloud. Prefer **asset/data-aware** orchestration (run when upstream data changes) over blind cron schedules where possible.
+Pipelines are **DAGs** (directed acyclic graphs: tasks linked by dependencies, with no loops) with schedules, retries and alerts. An **orchestrator** runs them: Airflow, Dagster, Prefect, cloud services (Data Factory, Step Functions, Workflows) or dbt Cloud. Prefer **asset-aware** or data-aware orchestration (running a task when its upstream data changes) over blind **cron** schedules (fixed times) where possible.
 
 ### Pipeline properties
 
-- **Idempotent:** re-running a run for the same period produces the same result (overwrite partitions or merge by keys; never blind appends).
-- **Incremental:** process only new/changed data, with watermarks — plus a way to **backfill**.
+- **Idempotent:** re-running a run for the same period produces the same result. Overwrite **partitions** (separately stored slices of a table, usually by date) or merge by keys; never blindly append.
+- **Incremental:** process only new or changed data, using watermarks, plus a way to **backfill** (re-run past periods).
 - **Observable:** freshness, volume, schema and distribution checks; lineage to trace impact; alerts routed to owners.
-- **Tested:** uniqueness, not-null, accepted values, referential integrity, row-count reconciliation with sources.
+- **Tested:** uniqueness, not-null, accepted values, **referential integrity** (every reference points to a row that exists), and row-count **reconciliation** with sources (checking totals match).
 
 ### Batch vs streaming
 
 - **Batch** (hourly/daily): simpler, cheaper, easier to reprocess; latency of minutes to hours.
-- **Streaming** (seconds): stream processors (Flink, Spark Structured Streaming, Kafka Streams, cloud stream analytics) handle windows, late events (watermarks), exactly-once state; more complex to build and operate.
-- Many organisations use **micro-batch** or streaming ingestion with batch transformations; choose real-time only where the decision needs it (fraud, operational alerts, personalisation).
+- **Streaming** (seconds): stream processors (Flink, Spark Structured Streaming, Kafka Streams, cloud stream analytics) handle **windows** (grouping events by time period), late events (using watermarks to decide how long to wait) and **exactly-once** state (each event counted once, even after failures); more complex to build and operate.
+- Many organisations use **micro-batch** (very frequent small batches) or streaming ingestion with batch transformations; choose real-time only where the decision needs it (fraud, operational alerts, personalisation).
 
 ## How It Works
+
+The diagram shows a typical modern data platform: sources, ingestion, the medallion layers, consumers, and the orchestration and governance around them. **Reverse ETL** sends warehouse data back into operational tools such as the CRM. The sequence follows one database change through CDC into the warehouse; PostgreSQL's transaction log is called the **WAL** (write-ahead log).
 
 ```mermaid
 flowchart LR
@@ -188,7 +213,7 @@ sequenceDiagram
 - **Data swamp** — undocumented raw files with no owners or catalogue.
 - **Real-time everything** — streaming complexity where daily batches would do.
 - **Business logic duplicated** across dashboards with different metric definitions.
-- **PII sprawl** — personal data copied into every layer and tool without controls.
+- **PII sprawl** — personal data (**PII**, personally identifiable information) copied into every layer and tool without controls.
 - **Cron-only orchestration** — jobs run whether or not upstream data arrived.
 
 ## Real-world Scenario
@@ -218,7 +243,7 @@ Workload, storage and schema differences, and why to separate them.
 
 **Follow-ups:**
 - Why is columnar storage faster for analytics?
-- What are HTAP databases?
+- What are **HTAP** (hybrid transactional/analytical processing) databases?
 
 **Red flags:**
 - Running BI dashboards directly against the production database by default.
@@ -314,7 +339,7 @@ Bounded slices, overwrite/merge strategies, dedupe, atomicity, parameterised dat
 **Model answer:**
 - **Tests in transformations:** not-null, unique, accepted values, relationships (referential integrity), custom business rules (e.g. order total ≥ 0) — dbt tests or Great Expectations/Soda checks.
 - **Reconciliation:** row counts and key totals compared with source systems (e.g. revenue matches billing).
-- **Freshness checks:** alert when data hasn't arrived by its SLA.
+- **Freshness checks:** alert when data hasn't arrived by its agreed time.
 - **Volume and distribution monitoring:** anomaly detection on row counts, null rates, value distributions (data observability tools).
 - **Schema change detection** from sources with contracts and CI checks.
 - **Circuit breakers:** stop publishing to downstream marts when critical tests fail, rather than spreading bad data.
@@ -339,7 +364,7 @@ Change data capture reads the database's transaction log (Postgres WAL, MySQL bi
 
 For analytics:
 - Land change events in raw tables (append-only, with operation type, timestamps and log positions).
-- Build **current-state tables** by merging changes (latest version per key, applying deletes) and **history tables** (SCD Type 2) when needed.
+- Build **current-state tables** by merging changes (latest version per key, applying deletes) and **history tables** (**SCD Type 2**, slowly changing dimensions: a new row for each change, with valid-from and valid-to dates) when needed.
 - Handle **initial snapshots** plus ongoing changes; **schema changes** (new columns) via schema registry/evolution; **ordering and duplicates** via log positions and keys.
 
 Benefits over batch extracts: captures deletes, near-real-time freshness, low load on the source, no reliance on `updated_at` columns. Costs: operational complexity (connectors, replication slots that can bloat the source if consumers stall), and coupling to source schemas — mitigate with contracts or publishing curated events instead.

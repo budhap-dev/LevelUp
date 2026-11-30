@@ -6,49 +6,73 @@ tags: [databases, modelling]
 level: Senior
 estimatedMinutes: 60
 related: [databases-sql-nosql, domain-driven-design]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Data models outlive code. Model the **domain** first (entities, relationships, invariants, lifecycle), then map to storage for your **access patterns**.
+- Data models outlive code. Model the **domain** first (the things the business cares about, how they relate, the rules that must always hold — **invariants** — and how they change over their life), then map it to storage for your **access patterns** (the reads and writes the system actually does).
 - Work at three levels: **conceptual** (business concepts), **logical** (entities, attributes, keys, relationships), **physical** (tables, types, indexes, partitions).
-- Use constraints to protect invariants: primary/foreign keys, unique constraints, check constraints, NOT NULL. Normalise transactional data; denormalise deliberately for reads.
+- Use database **constraints** to protect invariants: primary and foreign keys, unique constraints, check constraints, NOT NULL. **Normalise** transactional data (store each fact once); **denormalise** (duplicate data) deliberately to speed up reads.
 - Get the hard parts right early: **identifiers**, **money**, **time and time zones**, **history/temporal data**, **soft deletes**, **multi-tenancy**, and **personal data** (retention, erasure).
-- Analytical models differ: **dimensional modelling** (facts and dimensions, star schemas) optimises for queries over history; event-sourced and NoSQL models optimise for specific access patterns.
+- Analytical models differ: **dimensional modelling** (tables of **facts**, such as sales, surrounded by **dimensions** that describe them, such as customer and date, in a **star schema**) optimises for queries over history; event-sourced and NoSQL models optimise for specific access patterns.
 
 ## Core Concepts
+
+### Why this matters
+
+Code gets rewritten; data stays. A table designed in a hurry in year one is still there in year ten, with a hundred services and reports depending on it. Store money as a floating-point number and the pennies stop adding up. Store appointment times without a time zone and patients turn up at the wrong hour. Let two tenants' data share a table without a tenant id and you have a data breach waiting to happen. Getting the model right early — identifiers, money, time, history, deletion — is far cheaper than migrating billions of rows later.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Entity / attribute | A thing with its own identity (Customer, Order) / a property of it (email, placed_at). |
+| Relationship / cardinality | How entities connect / how many of each: one-to-one, one-to-many, many-to-many. |
+| Primary key / foreign key | The column that uniquely identifies a row / a column that must match another table's primary key. |
+| Surrogate / natural key | A meaningless generated id / an id with business meaning, such as an email or ISBN. |
+| Constraint | A rule the database enforces, such as NOT NULL, UNIQUE or CHECK. |
+| Normalisation | Structuring tables so each fact is stored in exactly one place. |
+| Invariant | A business rule that must always be true, such as "an order total is never negative". |
+| Fact / dimension | In analytics: a measured event (a sale) / descriptive context for it (customer, product, date). |
+| Soft delete | Marking a row as deleted (for example with `deleted_at`) instead of removing it. |
+| Tenant | One customer organisation in a multi-customer (SaaS) system. |
+| Optimistic concurrency | Detecting conflicting edits with a version number, instead of locking rows. |
 
 ### Levels of modelling
 
 | Level | Audience | Contents |
 |---|---|---|
 | Conceptual | Business and engineering | Key concepts and relationships: Customer places Order; Order contains Product |
-| Logical | Engineers, analysts | Entities, attributes, keys, cardinality, normalisation; technology-agnostic |
-| Physical | Engineers, DBAs | Tables/collections, data types, indexes, partitioning, constraints for a specific engine |
+| Logical | Engineers, analysts | Entities, attributes, keys, cardinality, normalisation; independent of any database product |
+| Physical | Engineers, **DBAs** (database administrators) | Tables or collections, data types, indexes, **partitioning** (splitting a big table into separately stored pieces), constraints for a specific database engine |
 
 ### Entity-relationship modelling
 
 - **Entities** with identity (Customer, Order), **attributes** (email, placed_at), **relationships** with **cardinality**: one-to-one, one-to-many, many-to-many (via a junction table, which often deserves its own name and attributes — `Enrolment` between Student and Course with a grade).
 - **Optionality:** must an Order have a Customer? Can a Product exist without a Category?
-- **Weak entities:** OrderLine depends on Order for identity.
+- **Weak entities:** entities that can't be identified on their own. An OrderLine depends on its Order for identity ("line 3 of order 981").
 
 ### Keys
 
-- **Surrogate keys** (UUID/ULID/bigint identity) — stable, meaningless, never change; default for most tables.
+- **Surrogate keys** (a **UUID** or **ULID**, which are long random or time-based ids, or an auto-incrementing number) — stable, meaningless, never change; the default for most tables.
 - **Natural keys** (email, ISBN, country code) — meaningful but can change or be reused; enforce with **unique constraints** in addition to the surrogate key.
-- **UUIDv7/ULID** give time-ordered IDs (better index locality than random UUIDv4) and can be generated anywhere. PostgreSQL 18 (2025) generates UUIDv7 natively with `uuidv7()`; the example below uses `gen_random_uuid()` (v4), which works on older versions.
+- **UUIDv7/ULID** give time-ordered IDs, which keep new rows close together in the index (**index locality**, faster than scattering them as random UUIDv4s do), and can be generated anywhere. PostgreSQL 18 (2025) generates UUIDv7 natively with `uuidv7()`; the example below uses `gen_random_uuid()` (v4), which works on older versions.
 - Public identifiers: consider prefixed, opaque IDs (`ord_01J…`) for APIs; never expose sequential IDs that leak volumes or allow enumeration without authorisation checks.
 
 ### Normal forms (briefly)
 
-- **1NF:** atomic values, no repeating groups.
-- **2NF:** no partial dependency on part of a composite key.
-- **3NF:** no transitive dependencies ("every non-key attribute depends on the key, the whole key, and nothing but the key").
-- **BCNF** tightens 3NF. Most OLTP schemas aim for 3NF and denormalise selectively.
+**Normal forms** are progressively stricter rules for removing duplicated data, so that each fact lives in one place and can't get out of sync:
+
+- **1NF** (first normal form): **atomic** values (one value per column, not a list), no repeating groups.
+- **2NF:** no column depends on only part of a **composite key** (a key made of several columns).
+- **3NF:** no **transitive dependencies** (a column depending on another non-key column, such as storing both a postcode and the town it implies). In short: "every non-key attribute depends on the key, the whole key, and nothing but the key".
+- **BCNF** (Boyce–Codd normal form) tightens 3NF. Most **OLTP** (transactional) schemas aim for 3NF and denormalise selectively.
 
 ### Modelling money, time and identity details
+
+The table below shows several of these choices at once; the bullets after it explain them:
 
 ```sql
 CREATE TABLE orders (
@@ -68,14 +92,14 @@ CREATE TABLE orders (
 CREATE INDEX orders_tenant_customer_placed ON orders (tenant_id, customer_id, placed_at DESC);
 ```
 
-- **Money:** integer minor units (or exact `numeric`) plus currency; never floating point. Store FX rates and rounding rules explicitly.
-- **Time:** instants as UTC timestamps (`timestamptz`); local calendar concepts (birthdays, delivery dates, store opening hours) as dates/local times plus an IANA time zone where needed; never store local times without the zone for events.
+- **Money:** integer **minor units** (pence or cents, so £12.34 is stored as 1234), or an exact `numeric` type, plus the currency; never floating point, which can't represent most decimal amounts exactly. Store **FX** (foreign exchange) rates and rounding rules explicitly.
+- **Time:** store **instants** (exact moments) as UTC timestamps (`timestamptz`). Store local calendar concepts (birthdays, delivery dates, store opening hours) as dates or local times, plus an **IANA time zone** (a named zone such as `Europe/London`) where needed. Never store local times for events without the zone.
 - **Snapshots:** copy data that must not change with the source (address and prices on an order).
-- **Enums:** check constraints or reference tables; plan how values evolve.
+- **Enums** (fixed sets of values, such as order status): check constraints or reference tables; plan how values evolve.
 
 ### Worked example: a future appointment and a time-zone rule change
 
-In September 2022 a clinic in Mexico City books a follow-up for **09:00 on 15 April 2023**, local time. Under the rules at the time, Mexico observed daylight saving time from the first Sunday of April, so 15 April 2023 would be UTC−5.
+In September 2022 a clinic in Mexico City books a follow-up for **09:00 on 15 April 2023**, local time. Under the rules at the time, Mexico observed daylight saving time from the first Sunday of April, so 15 April 2023 would be **UTC−5** (five hours behind Coordinated Universal Time).
 
 | Stored as | What was saved | What happened in October 2022 | What the clinic shows in April 2023 |
 |---|---|---|---|
@@ -85,31 +109,33 @@ In September 2022 a clinic in Mexico City books a follow-up for **09:00 on 15 Ap
 The rule that follows:
 - **Past events and exact moments** (a payment captured, a message sent): store the **instant** in UTC (`timestamptz`). What happened can't be changed by later rule changes.
 - **Future events defined in people's local time** (appointments, store opening hours, a daily 09:00 report): store the **local date-time plus an IANA zone id**, not an offset such as `-05:00`. Compute the instant at the last responsible moment, such as when scheduling the reminder.
-- Keep the time-zone database (tzdata) up to date in every runtime and database. Rule changes happen several times a year somewhere, sometimes with only weeks' notice.
+- Keep the time-zone database (**tzdata**, the shared list of every zone's rules) up to date in every runtime and database. Rule changes happen several times a year somewhere, sometimes with only weeks' notice.
 
 Recurring events need the same care. "Every Monday at 09:00 London time" is a rule plus a zone. It isn't a list of instants computed once, because the offset changes twice a year.
 
 ### History and temporal data
 
-- **Audit tables / change data capture:** who changed what and when.
-- **Slowly changing dimensions (SCD)** in analytics: Type 1 overwrite, Type 2 new row with `valid_from`/`valid_to` and a current flag.
+- **Audit tables / change data capture (CDC):** who changed what and when.
+- **Slowly changing dimensions (SCD)** in analytics, for descriptive data that changes occasionally, such as a customer's address: Type 1 overwrites the old value; Type 2 adds a new row with `valid_from`/`valid_to` dates and a current flag, keeping history.
 - **Bitemporal modelling:** *valid time* (when it was true in the real world) and *transaction time* (when we recorded it) — essential in insurance, finance and compliance ("what did we believe on 1 March about the policy as of 1 January?").
 - **Event sourcing:** store the sequence of events as the source of truth and derive current state.
 
 ### Soft deletes and lifecycle
 
-Soft deletes (`deleted_at`) keep history and enable undo, but complicate every query, unique constraints (use partial unique indexes) and privacy erasure. Alternatives: move to an archive table, use status-based lifecycles (`cancelled`, `archived`), or event history. Define retention per data class.
+Soft deletes (`deleted_at`) keep history and enable undo, but complicate every query, unique constraints (use **partial unique indexes**, which apply only to rows matching a condition such as "not deleted") and privacy erasure. Alternatives: move to an archive table, use status-based lifecycles (`cancelled`, `archived`), or event history. Define retention per data class.
 
 ### Multi-tenancy models
 
 | Model | Isolation | Ops cost | Typical use |
 |---|---|---|---|
-| Shared tables with `tenant_id` | Logical (enforce in queries + row-level security) | Lowest | Most SaaS, many small tenants |
+| Shared tables with `tenant_id` | Logical (enforce in queries plus **row-level security**, where the database filters rows per tenant) | Lowest | Most SaaS, many small tenants |
 | Schema per tenant | Medium | Migrations across many schemas | Moderate tenant counts, some customisation |
-| Database per tenant | Strong | Highest | Large/regulated tenants, noisy-neighbour isolation |
+| Database per tenant | Strong | Highest | Large or regulated tenants, isolation from **noisy neighbours** (one tenant's load slowing others) |
 | Hybrid | Pooled for small, dedicated for large | Medium | Tiered SaaS |
 
 ## How It Works
+
+The flowchart shows the modelling process, from understanding the domain to evolving the schema in production with **expand-contract** migrations (add the new structure, move over, then remove the old). The sequence shows optimistic concurrency stopping one agent's edit from silently overwriting another's.
 
 ```mermaid
 flowchart LR
@@ -168,7 +194,7 @@ Over HTTP, the same idea uses `ETag` and `If-Match` headers, with `412 Precondit
 ## Common Pitfalls & Anti-patterns
 
 - **Floating-point money** — rounding errors in financial data.
-- **Local timestamps without time zones** — ambiguous events, DST bugs.
+- **Local timestamps without time zones** — ambiguous events, **DST** (daylight saving time) bugs.
 - **Missing constraints** — "the application validates it" until a second writer arrives.
 - **Generic EAV tables** (entity-attribute-value) for everything — unqueryable, no integrity.
 - **God tables** — `customers` with 150 columns serving five departments.
@@ -206,7 +232,7 @@ Clear distinctions, audiences and examples.
 
 **Follow-ups:**
 - Which level would you show a product owner?
-- How does DDD's domain model relate to these?
+- How does **DDD**'s (domain-driven design's) domain model relate to these?
 
 **Red flags:**
 - Jumping straight to tables without understanding the domain.
@@ -470,7 +496,7 @@ Model elements:
 - **Event store:** streams keyed by aggregate id with sequence numbers (optimistic concurrency on expected version), event type, payload, metadata (causation/correlation ids, timestamp, actor).
 - **Events as contracts:** versioned schemas; upcasting old events to new shapes when reading.
 - **Snapshots** to avoid replaying long streams.
-- **Projections/read models:** denormalised tables built from events for queries (CQRS); rebuildable by replaying.
+- **Projections/read models:** denormalised tables built from events for queries (**CQRS**, command query responsibility segregation: separate models for writing and reading); rebuildable by replaying the events.
 - **Process managers/sagas** reacting to events.
 
 Benefits: complete audit history, temporal queries, ability to build new read models from history, natural integration via events. Costs: complexity (projections, eventual consistency between write and read sides), event schema evolution, GDPR erasure (crypto-shredding — encrypting personal data per subject and deleting keys), and harder ad-hoc querying.
