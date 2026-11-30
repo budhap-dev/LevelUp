@@ -6,19 +6,39 @@ tags: [language, type-system]
 level: Senior
 estimatedMinutes: 75
 related: [javascript, reactjs, nodejs]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- TypeScript is a **compile-time** tool: types are erased, so every trust boundary (HTTP, queues, storage, `JSON.parse`) still needs runtime validation.
-- The type system is **structural**, not nominal. Two types with the same shape are interchangeable, which is convenient until an `OrderId` is accepted where a `UserId` was expected; use branded types for identifiers.
-- The highest-leverage features are **discriminated unions + exhaustive checks**, `unknown` at boundaries, and `strict` mode. Clever conditional types are rarely where the value is.
-- At scale, TypeScript is a **build-performance and module-boundary** problem: project references, `isolatedDeclarations`, and keeping type-only imports cheap.
-- The toolchain has shifted: TypeScript 7 (July 2026) is a native (Go) port of the compiler, and Node.js can run `.ts` files by stripping types. Both reward "erasable-only" syntax (no `enum`, no `namespace`).
+- TypeScript is a **compile-time** tool: types are checked before the code runs, then **erased** (removed), so every **trust boundary** (where data arrives from outside: HTTP, queues, storage, `JSON.parse`) still needs validation at run time.
+- The type system is **structural** (types match if their shapes match), not **nominal** (matching by name). Two types with the same shape are interchangeable, which is convenient until an `OrderId` is accepted where a `UserId` was expected; use **branded types** (explained below) for identifiers.
+- The highest-leverage features are **discriminated unions with exhaustive checks** (the compiler proving every case is handled), `unknown` at boundaries, and `strict` mode. Clever **conditional types** (type-level if/else logic) are rarely where the value is.
+- At scale, TypeScript is a **build-performance and module-boundary** problem: **project references** (splitting a codebase into separately compiled projects), `isolatedDeclarations`, and keeping type-only imports cheap.
+- The toolchain has shifted: TypeScript 7 (July 2026) is a native (Go) port of the compiler, and Node.js can run `.ts` files by stripping types. Both reward **"erasable-only" syntax** — TypeScript features that can simply be deleted to leave valid JavaScript (so no `enum`, no `namespace`).
 
 ## Core Concepts
+
+### Why this matters
+
+JavaScript lets you pass a user id where an order id was expected, call a method on something that might be `undefined`, or misspell a property, and you find out in production. TypeScript catches those mistakes as you type, which is why most large JavaScript codebases now use it. But its guarantees stop at the edges of your program: an API response typed as `Order` is only an `Order` if something checked it. Senior engineers need to know where TypeScript's safety ends, which features give the most protection for the least complexity, and how to keep a large codebase fast to type-check.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Type checking / compile time | Checking types before the code runs / the build step where that happens. |
+| Type erasure | Types being removed from the output, so they don't exist at run time. |
+| Structural typing | Types are compatible if they have the same shape, whatever their names. |
+| Branded type | A type with an invisible tag, so two same-shaped types (such as two kinds of id) can't be mixed. |
+| Union / discriminated union | A value that can be one of several types / a union whose members share a field (such as `status`) that tells them apart. |
+| Narrowing | TypeScript working out a more specific type after a check such as `typeof x === 'string'`. |
+| `any` / `unknown` / `never` | Switches checking off / anything, but must be checked before use / no possible value. |
+| Generic | A type or function with a type parameter, such as `Array<T>`. |
+| Type assertion (`as`) | Telling the compiler to trust you about a type, without any check. |
+| Schema validation | Checking data at run time against a description of its expected shape. |
+| `tsconfig` | The configuration file for the TypeScript compiler. |
 
 ### Structural typing and its escape hatches
 
@@ -35,12 +55,12 @@ function cancelOrder(id: OrderId) { /* ... */ }
 cancelOrder(asUserId('u_123')); // ✖ compile error: UserId is not assignable to OrderId
 ```
 
-Excess-property checks are the one place TypeScript behaves "nominally-ish": object **literals** with unknown keys are rejected, but the same object passed through a variable is not.
+**Excess-property checks** (errors for unexpected extra properties) are the one place TypeScript behaves "nominally-ish": object **literals** with unknown keys are rejected, but the same object passed through a variable is not.
 
 ### `any`, `unknown` and `never`
 
 - `any` switches the checker off *and spreads*: anything derived from `any` is `any`.
-- `unknown` is the type-safe top type. You must narrow it before use, so it is the right type for data you don't control.
+- `unknown` is the type-safe **top type** (the type every value belongs to). You must **narrow** it (check what it actually is) before use, so it is the right type for data you don't control.
 - `never` is the empty type. It is what's left after you've handled every case, which is why it powers exhaustiveness checks.
 
 ### Discriminated unions and exhaustiveness
@@ -87,13 +107,13 @@ function label(input: string | number | null | undefined): string {
 | ③ | `input.trim()` compiles, because only `string` is left | `string` |
 
 Three details catch people out:
-- **Filtering out `undefined`**: `ids.filter((id) => id !== undefined)` used to keep the type `(string | undefined)[]`. Since TypeScript 5.5, the compiler **infers the type predicate** from such simple callbacks and returns `string[]`. In older versions, or for complex callbacks, write the predicate yourself: `(id): id is string => id !== undefined`.
+- **Filtering out `undefined`**: `ids.filter((id) => id !== undefined)` used to keep the type `(string | undefined)[]`. Since TypeScript 5.5, the compiler **infers the type predicate** (a function's declaration that "if I return true, the argument is type X") from such simple callbacks and returns `string[]`. In older versions, or for complex callbacks, write the predicate yourself: `(id): id is string => id !== undefined`.
 - **Narrowing inside callbacks**: a narrowed `let` variable used in a closure can lose its narrowing, because the variable might be reassigned before the closure runs. Since TypeScript 5.4, narrowing is kept in closures created after the variable's last assignment. Using `const` avoids the problem entirely.
 - **Narrowing isn't re-checked after function calls**: if you narrow `order.status` and then call a function that changes it, TypeScript still assumes the narrowed type. That's a deliberate trade-off for usability, and a reason to prefer immutable data.
 
 ### Validate at the boundary, infer inside
 
-Types describe what you *believe*; a schema library checks what you *receive*. Derive the type from the schema so the two cannot drift.
+Types describe what you *believe*; a **schema library** (such as Zod, used below) checks what you *receive* at run time. Derive the type from the schema so the two cannot drift.
 
 ```ts
 import { z } from 'zod';
@@ -112,7 +132,7 @@ export function parseOrderEvent(body: unknown): OrderEvent {
 
 ### Generics, constraints and inference
 
-Good generics *relate* inputs to outputs. If a type parameter appears only once, it is usually not needed.
+**Generics** are type parameters (like `T` below) that let one function work with many types while keeping them connected. Good generics *relate* inputs to outputs. If a type parameter appears only once, it is usually not needed.
 
 ```ts
 // The key type K links the argument to the return type.
@@ -120,7 +140,7 @@ function pluck<T, K extends keyof T>(items: readonly T[], key: K): T[K][] {
   return items.map((i) => i[key]);
 }
 
-// `satisfies` checks a value against a type without widening it.
+// `satisfies` checks a value against a type without widening it (without losing the more specific type inferred from the value).
 const routes = {
   home: '/',
   topic: '/topics/:id',
@@ -130,13 +150,13 @@ type RouteName = keyof typeof routes; // 'home' | 'topic', not string
 
 ### Erasable syntax and the changing toolchain
 
-Node.js can execute TypeScript directly by **stripping** type annotations. Type stripping is enabled by default from Node.js 23.6 and was backported to 22.18. Stripping cannot handle syntax that generates runtime code: `enum`, `namespace` with values, and constructor parameter properties. TypeScript 5.8 added `--erasableSyntaxOnly` to forbid those constructs. Prefer union literal types or `as const` objects over `enum`.
+Node.js can execute TypeScript directly by **stripping** type annotations. Type stripping is enabled by default from Node.js 23.6 and was backported to 22.18. Stripping cannot handle syntax that generates runtime code: `enum`, `namespace` with values, and **constructor parameter properties** (`constructor(private name: string)`, which also creates a field). TypeScript 5.8 added `--erasableSyntaxOnly` to forbid those constructs. Prefer union literal types or `as const` objects over `enum`.
 
-TypeScript 6.0 (March 2026) was the last release built on the original JavaScript-based compiler. TypeScript 7.0 (July 2026) is the native Go port of the compiler and language service, often around 10 times faster on big codebases. It removes the options 6.0 deprecated (for example `target: ES5` and `moduleResolution: node10`), so check your `tsconfig` against the release notes before upgrading. 7.0 doesn't yet ship the full programmatic API (planned for 7.1), so tools that drive the compiler through its API may need to stay on 6.x for a while.
+TypeScript 6.0 (March 2026) was the last release built on the original JavaScript-based compiler. TypeScript 7.0 (July 2026) is the native Go port of the compiler and **language service** (the part that powers editor features), often around 10 times faster on big codebases. It removes the options 6.0 deprecated (for example `target: ES5` and `moduleResolution: node10`), so check your `tsconfig` against the release notes before upgrading. 7.0 doesn't yet ship the full programmatic API (planned for 7.1), so tools that drive the compiler through its API may need to stay on 6.x for a while.
 
 ## How It Works
 
-The compiler parses, binds symbols, type-checks, then emits. Type information is used only up to the checker; everything after that is plain JavaScript.
+The compiler **parses** the source into an **AST** (abstract syntax tree, a structured representation of the code), **binds** symbols (links each name to its declaration), type-checks, then **emits** JavaScript. Type information is used only up to the checker; everything after that is plain JavaScript.
 
 ```mermaid
 flowchart LR
@@ -149,7 +169,7 @@ flowchart LR
   check -. "editor: language service" .-> ide[IDE feedback]
 ```
 
-Bundlers (esbuild, swc, Vite) usually only *strip* types per file for speed and run `tsc --noEmit` separately for checking. That is why `isolatedModules` matters: each file must be transpilable without whole-program type information.
+Bundlers (esbuild, swc, Vite) usually only *strip* types per file for speed, and run `tsc --noEmit` (type-check without producing output) separately. That is why `isolatedModules` matters: each file must be transpilable without whole-program type information.
 
 ### Validating a request at the boundary
 
@@ -188,7 +208,7 @@ sequenceDiagram
 | Runtime schemas (Zod, Valibot) | Any untrusted input | Purely internal calls | Bundle size, small runtime cost |
 | Conditional / mapped types | Library-level APIs, deriving types from config | App code where a plain type is clearer | Readability, slower type-checking |
 | `enum` | Rarely; legacy code | Code run via type stripping | Runtime object, not erasable |
-| Project references | Monorepos, more than ~100k LOC | Small single packages | Build configuration complexity |
+| Project references | Monorepos, more than about 100,000 lines of code | Small single packages | Build configuration complexity |
 
 ## Common Pitfalls & Anti-patterns
 
@@ -203,7 +223,7 @@ sequenceDiagram
 
 **Context:** A payments platform team (12 engineers, ~300k LOC TypeScript) had repeated production incidents where webhook payloads from a provider changed shape. Types said `amount: number`; the provider started sending strings for some currencies.
 
-**Decision:** Every inbound adapter got a Zod schema as the single source of truth, with the TS type inferred from it. Parsing failures went to a dead-letter queue with the schema error path attached. Money became a branded `Minor<'GBP'>` integer type.
+**Decision:** Every inbound adapter got a Zod schema as the single source of truth, with the TS type inferred from it. Parsing failures went to a **dead-letter queue** (DLQ, a holding queue for messages that couldn't be processed) with the schema error path attached. Money became a branded `Minor<'GBP'>` integer type.
 
 **Outcome:** The next provider change produced 40 DLQ messages with exact error paths instead of corrupted ledger entries. Type-check time grew ~8%, offset by moving to project references.
 
@@ -304,10 +324,10 @@ Treat it as an incremental, measurable programme, not a big-bang rewrite:
 
 1. **Enable TS with `allowJs` + `checkJs: false`** so the build accepts both; ship nothing new in JS (lint rule).
 2. **Convert leaves first.** Utilities and domain models have the most dependants and the fewest dependencies, so types propagate upward.
-3. **Strictness ratchet.** Turn on `strict` per directory using separate `tsconfig`s or project references, or use a tool that tracks error counts and only allows them to go down in CI.
+3. **Strictness ratchet** (only ever tightening, never loosening). Turn on `strict` per directory using separate `tsconfig`s or project references, or use a tool that tracks error counts and only allows them to go down in CI.
 4. **Boundaries early.** Add runtime schemas for API and DB edges first; that's where the real bugs are.
 5. **Track it.** Count files converted, `any` and `@ts-expect-error` totals, and type-check time on a dashboard; review monthly.
-6. **Codemods** for mechanical work (e.g. `ts-migrate`, or AI-assisted conversion reviewed by humans), and humans for domain modelling.
+6. **Codemods** (scripts that rewrite code automatically) for mechanical work (e.g. `ts-migrate`, or AI-assisted conversion reviewed by humans), and humans for domain modelling.
 
 Expect type-checking to surface real latent bugs. Budget time to fix them and test around them.
 
@@ -501,7 +521,7 @@ Fluency with the mechanics (key remapping, distribution, `infer`), a working uti
 By default, TypeScript also lets you *assign* `undefined` to an optional property, so the two blur together. With **`exactOptionalPropertyTypes`**, `name?: string` no longer accepts an explicit `undefined`. That matches runtime semantics that care about the difference:
 - `'name' in obj` and `Object.keys` see an explicitly set `undefined` key.
 - Spreading `{ ...defaults, ...overrides }` with `name: undefined` **overwrites** the default with `undefined`, a classic configuration bug.
-- JSON serialisation drops `undefined` properties, while PATCH semantics may treat "absent" as "don't change" and `null` as "clear".
+- JSON serialisation drops `undefined` properties, while **PATCH** requests (partial updates) may treat "absent" as "don't change" and `null` as "clear".
 
 Design advice:
 - Use optional for "may be omitted" and `| undefined` (or `| null`) for "present but empty" when the API distinguishes them.
@@ -528,7 +548,7 @@ Types are erased at runtime, so the boundary needs **one source of truth** plus 
 
 - **Schema-first with code generation:** an OpenAPI (or GraphQL, or Protobuf) specification is the contract. Generate TypeScript clients and server types (openapi-typescript, GraphQL Codegen, buf). It suits polyglot systems and public APIs, and contract-diff tools can block breaking changes in CI.
 - **Code-first with a shared schema library:** define Zod (or Valibot) schemas in a shared package, validate on the server, infer TypeScript types with `z.infer`, and optionally generate OpenAPI from the schemas. Good for TypeScript-only stacks.
-- **End-to-end typed RPC** (tRPC, server functions in full-stack frameworks): the client imports the server router's *types*, so changes surface immediately as compile errors. It needs a monorepo or tightly coupled deploys, and it suits internal apps more than public APIs.
+- **End-to-end typed RPC** (remote procedure calls: tRPC, server functions in full-stack frameworks): the client imports the server router's *types*, so changes surface immediately as compile errors. It needs a monorepo or tightly coupled deploys, and it suits internal apps more than public APIs.
 
 Whatever the choice:
 - **Validate untrusted input at runtime** on the server, and validate responses from third parties too.
@@ -557,7 +577,7 @@ Single source of truth, runtime validation, trade-offs between the approaches, a
 - **Keep complexity behind the boundary:** clever generics in the internals are fine, but public types should be readable in a hover tooltip. Export named types callers may need (`export type CreateOrderInput`).
 - **Treat types as API for semantic versioning:** narrowing a parameter type, widening a return type, adding a required property or renaming an exported type are **breaking changes**. Run type-level tests (`expectTypeOf`, `tsd`) and API-report tools (API Extractor) in CI to catch accidental changes.
 - **Plan compatibility:** declare the supported TypeScript version range, and test against the minimum and latest compiler (and the new native compiler).
-- **Ship types properly:** correct `exports` maps with `types` conditions, ESM and CommonJS as needed, `isolatedDeclarations` (TypeScript 5.5) for fast declaration emit, and no dependence on consumers' `skipLibCheck`.
+- **Ship types properly:** correct `exports` maps with `types` conditions, ESM and CommonJS as needed, `isolatedDeclarations` (TypeScript 5.5) for fast **declaration emit** (generating the `.d.ts` type files published with a library), and no dependence on consumers' `skipLibCheck`.
 - **Document with TSDoc** on exported members, marking deprecations with `@deprecated` so editors flag them.
 
 **What the interviewer is looking for:**

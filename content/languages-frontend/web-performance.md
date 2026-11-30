@@ -6,19 +6,39 @@ tags: [performance, core-web-vitals]
 level: Senior
 estimatedMinutes: 60
 related: [reactjs, caching, observability-sre]
-lastReviewed: 2026-11-27
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Web performance is about **user-perceived speed and responsiveness**, measured best by **Core Web Vitals** from real users: **LCP** (loading, ≤ 2.5 s), **INP** (responsiveness, ≤ 200 ms) and **CLS** (visual stability, ≤ 0.1), at the 75th percentile.
-- The biggest levers: **send less** (JavaScript, images, fonts), **send it sooner** (server rendering, CDN, caching, priority hints), and **keep the main thread free** (no long tasks).
-- Use **field data** (RUM, CrUX) to know where users suffer and **lab tools** (Lighthouse, DevTools, WebPageTest) to diagnose.
-- Enforce **performance budgets** in CI and watch third-party scripts — performance regresses by default as features are added.
-- Speed is a business metric: faster pages improve conversion, engagement and SEO; make that case with your own data.
+- Web performance is about **user-perceived speed and responsiveness**, measured best by Google's **Core Web Vitals** from real users: **LCP** (Largest Contentful Paint, for loading: ≤ 2.5 s), **INP** (Interaction to Next Paint, for responsiveness: ≤ 200 ms) and **CLS** (Cumulative Layout Shift, for visual stability: ≤ 0.1), each judged at the **75th percentile** (the value 75% of visits beat).
+- The biggest levers: **send less** (JavaScript, images, fonts), **send it sooner** (server rendering, a CDN, caching, **priority hints** that tell the browser what to fetch first), and **keep the main thread free** (no **long tasks** over 50 ms that block input).
+- Use **field data** (from real users: your own **RUM**, real-user monitoring, or Google's public **CrUX** dataset) to know where users suffer, and **lab tools** (Lighthouse, DevTools, WebPageTest, which test in controlled conditions) to diagnose.
+- Enforce **performance budgets** (agreed limits such as maximum JavaScript size) in CI and watch third-party scripts — performance regresses by default as features are added.
+- Speed is a business metric: faster pages improve conversion, engagement and **SEO** (search ranking); make that case with your own data.
 
 ## Core Concepts
+
+### Why this matters
+
+A page that takes five seconds to show its main image on a mid-range phone loses a large share of its visitors before they see anything. A button that takes half a second to respond feels broken. Developers rarely notice, because they test on fast laptops over office Wi-Fi, while many users are on three-year-old phones and patchy mobile networks. Web performance work means measuring what real users experience, finding which part of loading or interaction is slow, and fixing the biggest cause first, then keeping it fast as every new feature adds weight.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Core Web Vitals | Google's three user-experience metrics: LCP, INP and CLS. |
+| LCP | Largest Contentful Paint: when the biggest image or text block appears. |
+| INP | Interaction to Next Paint: how long the page takes to respond visibly to clicks, taps and key presses. |
+| CLS | Cumulative Layout Shift: how much content jumps around unexpectedly. |
+| TTFB | Time to first byte: how long until the server's response starts arriving. |
+| Field / lab data | Measurements from real users / from controlled test runs. |
+| p75 | The 75th percentile: 75% of visits are at least this fast. |
+| Main thread / long task | The browser thread running JavaScript, layout and painting / a task on it lasting over 50 ms. |
+| Render-blocking | A resource (usually CSS or a script) the browser must load before it can show anything. |
+| Hydration | Attaching JavaScript behaviour to server-rendered HTML. |
+| CDN | Content delivery network: servers near users that cache and deliver content. |
 
 ### Core Web Vitals
 
@@ -28,15 +48,15 @@ status: complete
 | **INP** (Interaction to Next Paint) | Latency from user input to the next frame, across the visit | ≤ 200 ms | Long tasks, heavy event handlers, large re-renders, third-party scripts |
 | **CLS** (Cumulative Layout Shift) | Unexpected layout movement | ≤ 0.1 | Images/ads/embeds without dimensions, late-loading fonts, injected banners |
 
-INP replaced First Input Delay as a Core Web Vital in March 2024. Since Safari 26.2 (December 2025), LCP and INP can be measured in every major browser engine. CLS is still only reported by Chromium browsers, and CrUX only contains Chrome data. Supporting metrics: **TTFB** (server and network), **FCP** (first paint), **TBT** (total blocking time in lab tests, a proxy for INP).
+INP replaced First Input Delay as a Core Web Vital in March 2024. Since Safari 26.2 (December 2025), LCP and INP can be measured in every major browser engine. CLS is still only reported by Chromium browsers, and CrUX only contains Chrome data. Supporting metrics: **TTFB** (time to first byte, covering the server and network), **FCP** (first contentful paint, when anything first appears), **TBT** (total blocking time in lab tests, a stand-in for INP).
 
 ### The critical rendering path
 
-The browser fetches HTML, discovers CSS and JS, builds the DOM and CSSOM, runs scripts, computes layout and paints. **Render-blocking** CSS and synchronous scripts in the `<head>` delay first paint.
-- Inline or prioritise critical CSS; load the rest without blocking.
+The **critical rendering path** is the sequence of steps before anything appears: the browser fetches HTML, discovers CSS and JavaScript, builds the **DOM** and **CSSOM** (its in-memory models of the page and the styles), runs scripts, computes layout and paints. **Render-blocking** CSS and synchronous scripts in the `<head>` delay first paint.
+- Inline or prioritise **critical CSS** (the styles needed for the first screen); load the rest without blocking.
 - Use `defer` (ordered, after parsing) or `async` (whenever loaded) for scripts; type `module` scripts are deferred by default.
-- Make the LCP resource discoverable in the initial HTML; boost it with `fetchpriority="high"` and preload when needed.
-- Preconnect to critical third-party origins.
+- Make the LCP resource discoverable in the initial HTML; boost it with `fetchpriority="high"` and **preload** (fetch early) when needed.
+- **Preconnect** to critical third-party **origins** (set up the connection to another domain before it's needed).
 
 ```html
 <link rel="preconnect" href="https://images.example-cdn.com" crossorigin>
@@ -49,30 +69,30 @@ The browser fetches HTML, discovers CSS and JS, builds the DOM and CSSOM, runs s
 
 ### Images
 
-Usually the heaviest bytes: modern formats (AVIF, WebP), responsive `srcset`/`sizes`, correct dimensions (width/height to prevent CLS), compression, `loading="lazy"` for below-the-fold images (never for the LCP image), image CDNs for on-the-fly resizing.
+Usually the heaviest bytes: modern formats (**AVIF** and **WebP**, much smaller than JPEG and PNG), responsive `srcset`/`sizes` (letting the browser pick a size for the screen), correct dimensions (width and height, to prevent CLS), compression, `loading="lazy"` for **below-the-fold** images (those not visible without scrolling; never for the LCP image), and image CDNs for on-the-fly resizing.
 
 ### JavaScript
 
-Every byte of JS costs download, parse, compile and execute time on the main thread. Reduce it with code splitting, tree shaking, removing unused dependencies, server rendering/Server Components, lazy-loading heavy widgets, and moving work to Web Workers. Break up long tasks (> 50 ms) by yielding to the main thread.
+Every byte of JS costs download, parse, compile and execute time on the main thread. Reduce it with **code splitting** (loading code per page or feature), **tree shaking** (removing unused code at build time), removing unused dependencies, server rendering/Server Components, lazy-loading heavy widgets, and moving work to Web Workers. Break up long tasks (> 50 ms) by yielding to the main thread.
 
 ### Fonts
 
-Subset and self-host or use a fast font CDN, use WOFF2, preload the critical font, `font-display: swap` or `optional`, and size-adjusted fallbacks (`size-adjust`, `ascent-override`) to reduce layout shift when fonts swap.
+**Subset** fonts (keep only the characters you use) and self-host or use a fast font CDN, use the compressed **WOFF2** format, preload the critical font, use `font-display: swap` or `optional` (show fallback text instead of invisible text while fonts load), and size-adjusted fallbacks (`size-adjust`, `ascent-override`) to reduce layout shift when fonts swap.
 
 ### Caching and delivery
 
-- Static assets with **content-hashed filenames** cached for a year (`Cache-Control: public, max-age=31536000, immutable`); HTML cached briefly or revalidated.
-- **CDN** at the edge for static and cacheable dynamic content; **HTTP/2 or HTTP/3**; **Brotli** compression.
-- **Service workers** for offline and repeat-visit speed; the **back/forward cache** (avoid `unload` handlers, which block it; Chrome has admitted many `Cache-Control: no-store` pages since 2025, but other browsers may still refuse them).
-- **Speculative loading** (prefetch/prerender, e.g. the Speculation Rules API in Chromium) for likely next navigations.
+- Static assets with **content-hashed filenames** (a hash of the file's contents in its name, so any change gets a new URL) cached for a year (`Cache-Control: public, max-age=31536000, immutable`); HTML cached briefly or revalidated.
+- **CDN** at the **edge** (servers close to users) for static and cacheable dynamic content; **HTTP/2 or HTTP/3**; **Brotli** compression (smaller than gzip).
+- **Service workers** (scripts that can intercept requests and serve cached responses) for offline and repeat-visit speed; the **back/forward cache** (bfcache, which keeps a whole page in memory so Back is instant; avoid `unload` handlers, which block it; Chrome has admitted many `Cache-Control: no-store` pages since 2025, but other browsers may still refuse them).
+- **Speculative loading** (fetching or even fully rendering a page before the user clicks — prefetch and prerender, for example with the Speculation Rules API in Chromium) for likely next navigations.
 
 ### Worked example: breaking a 4.2 s LCP into its parts
 
-A retailer's home page has a mobile LCP of 4.2 s at p75. The LCP element is the first slide of a hero carousel. RUM attribution from the `web-vitals` library splits the time into four sub-parts:
+A retailer's home page has a mobile LCP of 4.2 s at p75. The LCP element is the first slide of a hero carousel. RUM attribution from Google's `web-vitals` JavaScript library splits the time into four sub-parts:
 
 | Sub-part | Measured | Healthy share of LCP | Cause found | Fix | After |
 |---|---|---|---|---|---|
-| TTFB | 1.1 s | ~40% | HTML rendered at the origin on every request | Cache the HTML at the CDN for 60 s with `stale-while-revalidate` | 0.4 s |
+| TTFB | 1.1 s | ~40% | HTML rendered at the **origin** (the main server) on every request | Cache the HTML at the CDN for 60 s with `stale-while-revalidate` (serve the cached copy while refreshing it in the background) | 0.4 s |
 | Resource load delay | **1.6 s** | < 10% | The carousel script inserted the hero `<img>` after the JavaScript bundle loaded | Put the first slide's `<img>` in the server HTML with `fetchpriority="high"` | 0.1 s |
 | Resource load duration | 1.2 s | ~40% | A 900 KB JPEG served to every screen size | AVIF with `srcset`: ~140 KB on a phone | 0.5 s |
 | Element render delay | 0.3 s | < 10% | 180 KB of render-blocking CSS | Inline the critical CSS and load the rest asynchronously | 0.2 s |
@@ -84,6 +104,8 @@ What the breakdown showed:
 - **p75 values don't add up exactly.** The 75th percentile of each sub-part comes from different visits. Treat the breakdown as a guide to where the time goes, and confirm the real LCP in field data afterwards.
 
 ## How It Works
+
+The flowchart follows a page load from navigation to interaction, showing where each metric is decided. The sequence breaks one interaction into the parts that INP measures.
 
 ```mermaid
 flowchart LR
@@ -134,7 +156,7 @@ sequenceDiagram
 
 | Technique | Use when | Avoid when | Trade-off |
 |---|---|---|---|
-| SSR / static generation | Content pages, SEO, slow devices | Highly interactive apps behind login (CSR may be fine) | Faster LCP vs server cost and hydration |
+| **SSR** (server-side rendering) / static generation | Content pages, SEO, slow devices | Highly interactive apps behind login (**CSR**, client-side rendering, may be fine) | Faster LCP vs server cost and hydration |
 | Code splitting / lazy loading | Large apps, rarely used features | Critical above-the-fold UI (don't lazy-load the LCP) | Smaller initial JS vs extra requests later |
 | Preload | The LCP resource or critical font isn't discoverable early | Many resources (preloading everything delays the important ones) | Earlier fetch vs bandwidth contention |
 | Image CDN | Many images, many sizes | Very few static images | Automatic optimisation vs vendor cost |
@@ -179,7 +201,7 @@ Google's user-centric metrics, assessed at the **75th percentile** of real-user 
 They matter for user experience, conversion and search ranking signals. Measure them with real-user data (CrUX, RUM libraries like `web-vitals`) and diagnose with lab tools.
 
 **What the interviewer is looking for:**
-Accurate definitions, thresholds, p75, INP replacing FID and field measurement.
+Accurate definitions, thresholds, p75, INP replacing **FID** (First Input Delay) and field measurement.
 
 **Follow-ups:**
 - Why the 75th percentile?
@@ -386,7 +408,7 @@ Reducing font bytes, early loading, font-display trade-offs and metric-matched f
 **Model answer:**
 - **Measure:** bundle analysers (rollup/webpack visualisers, source-map-explorer), per-route budgets in CI, coverage tool in DevTools for unused code.
 - **Code splitting:** by route and by interaction (load the editor, charting or map only when needed) with dynamic `import()`.
-- **Tree shaking:** ESM dependencies, avoid side-effectful imports, import specific functions (`lodash-es` per function or native equivalents).
+- **Tree shaking:** **ESM** (ES module) dependencies, avoid **side-effectful imports** (modules that do something just by being imported, which can't be removed), import specific functions (`lodash-es` per function or native equivalents).
 - **Remove or replace heavy dependencies:** moment.js → native `Intl`/date-fns/Temporal polyfill as needed; large UI kits → targeted components; check bundlephobia-style cost before adding.
 - **Modern output:** target modern browsers (no unnecessary polyfills/transpilation), differential builds only if needed.
 - **Server rendering and Server Components** to move code off the client.
@@ -436,7 +458,7 @@ Third parties (analytics, ads, A/B testing, chat, tag managers) often dominate m
 - **Approval process:** new scripts need a business case, performance and security review, consent integration, and a budget.
 - **Loading strategy:** load after main content and interaction where possible (defer, `requestIdleCallback`, on user action — e.g. load chat widget on click via a facade), avoid synchronous scripts, use `async`, and consider moving to Web Workers (e.g. Partytown, which is still beta and can break scripts that need synchronous DOM access) or server-side tagging.
 - **Facades:** lightweight placeholders for heavy embeds (video players, maps, chat) that load the real thing on interaction.
-- **Security:** CSP allow-lists, Subresource Integrity where versions are fixed, sandboxed iframes, minimal data sharing.
+- **Security:** **CSP** (Content Security Policy) allow-lists, **Subresource Integrity** (a hash that makes the browser reject a modified file) where versions are fixed, sandboxed iframes, minimal data sharing.
 - **Measure continuously** with RUM attribution and periodic audits; remove unused scripts.
 
 **What the interviewer is looking for:**
@@ -455,7 +477,7 @@ Inventory, approval and budgets, loading strategies, facades, security and conti
 
 **Model answer:**
 - **CDN and edge:** cache static assets and cacheable HTML at edge locations worldwide; use edge rendering/functions for personalisation close to users.
-- **Reduce round trips:** HTTP/2 or HTTP/3 (QUIC, faster connection setup and better on lossy mobile networks), TLS 1.3, connection reuse, fewer origins, preconnect.
+- **Reduce round trips** (request-and-response exchanges, each costing network latency): HTTP/2 or HTTP/3 (which runs over **QUIC**, with faster connection setup and better behaviour on lossy mobile networks), TLS 1.3, connection reuse, fewer origins, preconnect.
 - **Regional backends** or read replicas for dynamic data where latency matters; avoid cross-ocean API calls on the critical path.
 - **Optimise for low-end devices and slow networks:** many users are on mid-range Android devices — less JS, server rendering, smaller images, testing with throttling and real devices.
 - **Adaptive loading:** respond to `Save-Data`, network quality hints, and device memory where appropriate.
@@ -638,7 +660,7 @@ What the bfcache is, the main blockers (`unload`, `no-store`, open connections),
 **Model answer:**
 **1. Collect in the browser:**
 - Use the `web-vitals` library's **attribution build**: LCP, INP and CLS, plus TTFB and FCP, with the element, sub-parts and the interaction that caused each value.
-- Add **Long Animation Frames** (LoAF) data for slow interactions. It names the scripts, by URL and function, that were running, which separates your code from third parties.
+- Add **Long Animation Frames** (LoAF, a browser API reporting slow frames and what caused them) data for slow interactions. It names the scripts, by URL and function, that were running, which separates your code from third parties.
 - Add **custom metrics** for what users care about on your site: time until search results render, time to the first chat message, using `performance.mark()` and the Element Timing API.
 - **Single-page apps:** route changes are soft navigations, which classic LCP doesn't measure. Chrome 151 shipped the Soft Navigations API in 2026, and CrUX has published experimental soft-navigation metrics since October 2026. Until tools have caught up, record your own route-change timings.
 - **Send** with `navigator.sendBeacon()` on `visibilitychange` to hidden, so the final values aren't lost when the tab closes.
