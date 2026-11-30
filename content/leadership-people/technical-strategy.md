@@ -6,19 +6,38 @@ tags: [strategy, roadmap, staff-engineer]
 level: Architect
 estimatedMinutes: 75
 related: [adrs-nfrs, influence-without-authority, prioritisation]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- A technical strategy is **a diagnosis of the situation, a guiding policy for dealing with it, and coherent actions** (Rumelt's kernel). It is not a wishlist of technologies or a list of projects.
+- A **technical strategy** sets the direction for how an engineering organisation will use technology over the next year or few years. A good one has three parts (Richard Rumelt's "kernel"): **a diagnosis** of the situation, **a guiding policy** for dealing with it, and **coherent actions**. It is not a wishlist of technologies or a list of projects.
 - Good strategy is **about choices and trade-offs**: what we will do, and explicitly what we won't. If nobody could disagree with it, it isn't a strategy.
-- It must **serve the business strategy**, enabling growth, cutting unit cost, managing risk, and be expressed in those terms.
-- Write it down, build it with others, and make it **actionable through defaults**: paved roads, standards, ADRs and investment allocation, not slide decks.
-- Revisit it every 6–12 months against measurable indicators. Strategy is a hypothesis.
+- It must **serve the business strategy** (enabling growth, cutting **unit cost** such as cost per order, managing risk), and be explained in those terms.
+- Write it down, build it with others, and make it **actionable through defaults**: **paved roads** (supported standard ways of building things), standards, **ADRs** (architecture decision records) and where money and people are allocated. Not slide decks.
+- Revisit it every 6–12 months against measurable indicators. A strategy is a hypothesis that may turn out wrong.
 
 ## Core Concepts
+
+### Why this matters
+
+Without a strategy, every team makes sensible local choices that add up to a mess: five programming languages, three message brokers, two clouds, and a shared database nobody can change. Each decision is argued from scratch, and the organisation drifts. A technical strategy makes a small number of big choices once, explains why, and turns them into defaults so that hundreds of later decisions get easier and more consistent.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Vision / strategy / roadmap / plan | Where we want to be; how we'll get there and which choices we make; in what order; and who does what, exactly. |
+| Diagnosis | A clear statement of the critical problem, backed by evidence. |
+| Guiding policy | The overall approach chosen for the problem, which rules some options in and others out. |
+| Paved road / golden path | The recommended, supported way of doing common things, with good defaults. |
+| ADR | Architecture decision record: a short document recording a decision and why. |
+| Build versus buy | Deciding whether to develop a capability in-house or use a product or service. |
+| Commodity | Something standardised and widely available, such as cloud compute or email sending, not worth building yourself. |
+| Unit economics / unit cost | Cost per unit of business value, such as per order or per customer. |
+| TCO | Total cost of ownership: all costs over the life of an option, not just the purchase price. |
+| Technology radar | A published guide to which technologies to adopt, trial, assess or avoid. |
 
 ### Vision, strategy, roadmap, plan
 
@@ -26,7 +45,7 @@ status: complete
 |---|---|---|---|
 | Vision | Where do we want to be? | 3–5 years | "Any team can safely ship to any market within a day." |
 | Strategy | How will we get there, given our constraints? Which choices? | 1–3 years | "Standardise on one cloud and a golden-path platform; buy, don't build, generic capabilities." |
-| Roadmap | In what order, roughly when? | Quarters | "Q1: platform MVP; Q2: migrate payments; Q3: second region." |
+| Roadmap | In what order, roughly when? | Quarters | "Q1: platform **MVP** (minimum viable product); Q2: migrate payments; Q3: second region." |
 | Plan | Who does what, exactly? | Weeks | Sprint backlogs, milestones |
 
 People often present a roadmap and call it a strategy. The test: does it explain **why these choices** over the alternatives, given an explicit diagnosis?
@@ -43,8 +62,8 @@ From *Good Strategy Bad Strategy* (Richard Rumelt, 2011):
 
 ### Inputs to a technical strategy
 
-- **The business strategy:** markets, products, growth targets, margin pressure, regulation, M&A.
-- **Current state:** architecture, delivery metrics (DORA), reliability (SLOs, incidents), cost trends, security posture, debt hotspots, skills and hiring market.
+- **The business strategy:** markets, products, growth targets, margin pressure, regulation, **M&A** (mergers and acquisitions).
+- **Current state:** architecture, delivery metrics (the **DORA** metrics, such as lead time and deployment frequency), reliability (**SLOs**, reliability targets, and incidents), cost trends, security posture, technical-debt hotspots, skills and the hiring market.
 - **The external landscape:** technology maturity and evolution (what's becoming a commodity), vendor dynamics, regulation.
 - **Constraints:** budget, team size, contracts, legacy systems with hard dependencies.
 
@@ -55,14 +74,14 @@ From *Good Strategy Bad Strategy* (Richard Rumelt, 2011):
 - **Build versus buy:** focus engineering on differentiating capabilities.
 - **Reliability and resilience:** SLOs, multi-region, disaster recovery targets.
 - **Security and compliance by default.**
-- **Cost efficiency:** FinOps and unit economics.
-- **Technology standardisation:** a portfolio and radar, limiting sprawl.
+- **Cost efficiency:** **FinOps** (the practice of managing cloud spending) and unit economics.
+- **Technology standardisation:** an approved portfolio and a technology radar, limiting **sprawl** (an ever-growing number of different tools).
 - **Developer experience and productivity.**
 - **Data and AI capabilities.**
 
 ### Writing it: a practical structure
 
-Will Larson suggests writing several design documents, finding the common themes, and synthesising them into a strategy. A short strategy document typically includes:
+Will Larson (author of *Staff Engineer*) suggests writing several design documents, finding the common themes, and combining them into a strategy. A short strategy document typically includes the sections below. (In the example, **YoY** means year on year, an **IdP** is an identity provider, the central login service, and the **outbox** is a pattern for reliably publishing events from a database.)
 
 ```markdown
 # Engineering Strategy 2026–2027
@@ -96,14 +115,14 @@ Quarterly progress; full revisit Q4 2026.
 
 ### Wardley mapping (optional tool)
 
-Simon Wardley's maps plot the components of a value chain (y-axis: visibility to the user) against **evolution** (x-axis: genesis, custom-built, product, commodity). They help:
+**Wardley maps**, created by Simon Wardley, plot the components of a **value chain** (everything needed to deliver something to a user) by how visible each is to the user (vertical axis) against how mature it is, its **evolution** (horizontal axis): genesis (brand new), custom-built, product, then commodity. They help to:
 - Avoid building commodity components (compute, auth, email) in-house.
 - Spot components ready to move to products or services.
 - Anticipate where competitors will commoditise.
 
 ### Worked example: build or buy feature flags, over 3 and 5 years
 
-A 60-engineer company needs feature flags and experimentation. A team estimates it can build a good-enough service in 5 months with 3 engineers. A vendor quotes £40,000 a year, rising with usage by about 20% a year. Assume a loaded cost of £10,000 per engineer-month (£120,000 a year).
+A 60-engineer company needs **feature flags** (switches that turn features on or off without deploying) and experimentation. A team estimates it can build a good-enough service in 5 months with 3 engineers. A vendor quotes £40,000 a year, rising with usage by about 20% a year. Assume a **loaded cost** (salary plus taxes, benefits and overheads) of £10,000 per engineer-month, or £120,000 a year.
 
 | Cost | Build | Buy |
 |---|---|---|
@@ -124,6 +143,8 @@ A 60-engineer company needs feature flags and experimentation. A team estimates 
 
 ## How It Works
 
+How a strategy is built and kept alive: from gathering evidence and a diagnosis, through drafting with others and sponsorship, to defaults that make it real, and a regular review.
+
 ```mermaid
 flowchart TD
   A["Business strategy and goals"] --> D["Diagnosis: evidence-based critical challenge"]
@@ -140,7 +161,7 @@ flowchart TD
 The process, socially:
 1. **Listen widely** (interviews, data) and draft the diagnosis. Test it with peers: "Does this ring true?"
 2. **Co-write the guiding policies** with senior engineers and engineering leaders. Pre-wire with each director.
-3. **Secure sponsorship and funding** from the CTO or VP Engineering, tied to planning and allocation.
+3. **Secure sponsorship and funding** from the **CTO** (chief technology officer) or VP of Engineering, tied to planning and allocation.
 4. **Publish** a short document, an executive one-pager and a talk, with FAQs.
 5. **Embed** it in paved roads, review criteria, ADR templates and planning.
 6. **Review** it with measures and adjust.
@@ -433,7 +454,7 @@ A layered model (mandated, default, free) with criteria for each, the paved-road
 - **Translate business goals into technical implications:**
   - "Enter Germany and France next year" → data residency, localisation, payment methods, latency.
   - "Improve gross margin by 5 points" → infrastructure unit cost, automation of manual operations.
-  - "Enterprise customers" → SSO, audit logs, SLAs, tenant isolation.
+  - "Enterprise customers" → **SSO** (single sign-on with the customer's own login system), audit logs, **SLAs** (contractual service levels) and tenant isolation.
 - **Express the technical strategy in business outcomes:** time to market, cost per transaction, risk reduction, revenue enabled. Avoid pure technology language.
 - **Tie it into planning:** strategic technical initiatives appear in the company roadmap with business sponsors, not as a separate shadow plan.
 - **Feed back the other way:** technology opportunities inform business strategy (AI capabilities, platform reuse enabling new products).
@@ -463,7 +484,7 @@ Define **outcome measures** tied to the diagnosis, **leading indicators** that m
   - Cross-domain database access count trending to zero.
   - Number of services on end-of-life runtimes.
   - Share of engineering capacity on strategic initiatives against plan.
-- **Health signals:** developer experience survey scores, platform NPS, the number of deviation ADRs (too many suggests the defaults don't fit).
+- **Health signals:** developer experience survey scores, the platform's **NPS** (net promoter score: how likely developers are to recommend it), and the number of ADRs recording deviations from the defaults (too many suggests the defaults don't fit).
 
 Practices:
 - Baseline before starting.
@@ -667,9 +688,9 @@ Communication at several levels, embedding in planning, platforms and decisions,
    - Approved tools with enterprise data agreements (no training on our data, residency where needed).
    - Clear rules on what data can be shared.
    - Human review and accountability for all AI-generated code. The usual CI quality and security gates apply unchanged.
-2. **A central AI platform for product use cases:** a model gateway (routing, logging, cost tracking, PII redaction), evaluation tooling and approved patterns (RAG, tool use with authorisation in code), so teams don't each rebuild them.
+2. **A central AI platform for product use cases:** a model gateway (routing, logging, cost tracking, removing **PII**, personal information), evaluation tooling and approved patterns (**RAG**, retrieval-augmented generation, which feeds the model relevant documents; and tool use with authorisation enforced in code), so teams don't each rebuild them.
 3. **Use-case selection by value and risk:** start with internal, low-risk, high-frequency workflows. Customer-facing and high-stakes uses need evaluation sets, red-teaming and human-in-the-loop designs.
-4. **Measure outcomes, not usage:** lead time, review time, defect rates, developer experience scores and product KPIs, not "percentage of code written by AI".
+4. **Measure outcomes, not usage:** lead time, review time, defect rates, developer experience scores and product **KPIs** (key performance indicators), not "percentage of code written by AI".
 
 **Actions:**
 - Pilot coding assistants with volunteer teams and baseline metrics.
