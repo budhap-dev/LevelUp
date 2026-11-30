@@ -6,19 +6,38 @@ tags: [a11y, wcag]
 level: Senior
 estimatedMinutes: 45
 related: [reactjs, web-performance]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Accessibility (a11y) means people with disabilities — visual, motor, auditory, cognitive — can perceive, operate and understand your product. It also improves usability for everyone (captions, keyboard shortcuts, clear language).
-- The standard is **WCAG** (current version 2.2), organised under **POUR**: Perceivable, Operable, Understandable, Robust. **Level AA** is the usual legal and contractual target.
-- Start with **semantic HTML**: real buttons, links, headings, labels and landmarks give keyboard and screen-reader support for free. Use **ARIA** only to fill gaps — no ARIA is better than bad ARIA.
-- Test with **automated tools** (axe) *and* **manual checks**: keyboard-only navigation, screen readers, zoom and contrast. Automation catches only part of the issues.
-- Make it systemic: accessible design-system components, accessibility in the definition of done, training and ownership — and note legal drivers such as the **European Accessibility Act** (applies from June 2025) and the ADA.
+- Accessibility (often written **a11y**: "a", 11 letters, "y") means people with disabilities — visual, motor, auditory, cognitive — can perceive, operate and understand your product. It also improves usability for everyone (captions, keyboard shortcuts, clear language).
+- The standard is **WCAG** (the Web Content Accessibility Guidelines, current version 2.2), organised under four principles, **POUR**: Perceivable, Operable, Understandable, Robust. **Level AA** is the usual legal and contractual target.
+- Start with **semantic HTML** (elements that say what they are): real buttons, links, headings, labels and **landmarks** (page regions such as `nav` and `main`) give keyboard and screen-reader support for free. Use **ARIA** (attributes that add meaning for assistive technology) only to fill gaps — no ARIA is better than bad ARIA.
+- Test with **automated tools** (such as **axe**, the most widely used accessibility checker) *and* **manual checks**: keyboard-only navigation, screen readers, zoom and contrast. Automation catches only part of the issues.
+- Make it systemic: accessible design-system components, accessibility in the definition of done, training and ownership — and note legal drivers such as the **European Accessibility Act** (applies from June 2025) and the US **ADA** (Americans with Disabilities Act).
 
 ## Core Concepts
+
+### Why this matters
+
+More than one in six people worldwide has a significant disability. Someone who is blind uses a **screen reader** that reads the page aloud; someone with a tremor may use only a keyboard; someone with low vision zooms to 400%. A clickable `div`, a missing form label or pale grey text can make a product impossible for them to use: they can't open an account, pay a bill or apply for a job. Accessibility is also increasingly a legal requirement, and most of it costs little when built in from the start, but a lot when retrofitted after a complaint.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| WCAG | The Web Content Accessibility Guidelines: the international standard, with testable criteria at levels A, AA and AAA. |
+| Assistive technology (AT) | Software or hardware people use to access computers: screen readers, magnifiers, voice control, switches. |
+| Screen reader | Software that reads the page aloud and lets users navigate by headings, links and landmarks. |
+| Semantic HTML | Using elements for their meaning (`button`, `nav`, `h2`) so browsers and AT understand the page. |
+| ARIA | Accessible Rich Internet Applications: attributes that add roles, states and names for AT. |
+| Accessible name | The text AT announces for an element, such as a button's label. |
+| Focus | Which element currently receives keyboard input; the **focus indicator** shows where it is. |
+| Contrast ratio | How different two colours' brightness is, from 1:1 (identical) to 21:1 (black on white). |
+| Live region | A part of the page whose changes screen readers announce automatically. |
+| SPA | Single-page application: a site that changes pages in JavaScript without full reloads. |
 
 ### WCAG and POUR
 
@@ -27,9 +46,9 @@ status: complete
 | Perceivable | Information can be perceived | Text alternatives for images, captions, sufficient contrast, content that reflows at 400% zoom |
 | Operable | UI can be operated | Full keyboard access, visible focus, no keyboard traps, enough time, no seizure-inducing flashes, target sizes |
 | Understandable | Content and UI are understandable | Clear labels and instructions, predictable navigation, error identification and suggestions |
-| Robust | Works with assistive technologies | Valid semantics, correct name/role/value for components, status messages announced |
+| Robust | Works with assistive technologies | Valid semantics, correct **name, role and value** for components (what it's called, what kind of control it is, its current state), status messages announced |
 
-Conformance levels: **A** (minimum), **AA** (standard target), **AAA** (enhanced, not usually required wholesale). WCAG 2.2 (2023) added criteria such as **Focus Not Obscured**, **Target Size (Minimum)** (24×24 CSS pixels), **Dragging Movements** (single-pointer alternatives), **Accessible Authentication** (no cognitive tests like transcribing codes without alternatives) and **Redundant Entry**.
+Conformance levels: **A** (minimum), **AA** (standard target), **AAA** (enhanced, not usually required wholesale). WCAG 2.2 (2023) added criteria such as **Focus Not Obscured**, **Target Size (Minimum)** (24×24 CSS pixels), **Dragging Movements** (single-pointer alternatives), **Accessible Authentication** (no cognitive tests like transcribing codes without alternatives) and **Redundant Entry** (don't make people re-type information they've already given).
 
 ### Semantic HTML first
 
@@ -52,23 +71,23 @@ Conformance levels: **A** (minimum), **AA** (standard target), **AAA** (enhanced
 
 ### Keyboard and focus
 
-- Every interactive element reachable and operable with the keyboard (Tab, Shift+Tab, Enter, Space, arrows within composite widgets, Escape to close).
+- Every interactive element reachable and operable with the keyboard (Tab, Shift+Tab, Enter, Space, arrows within **composite widgets** such as tabs and menus, Escape to close).
 - **Visible focus indicators** with sufficient contrast — never remove outlines without a replacement (`:focus-visible`).
-- Logical **focus order** matching visual order; avoid positive `tabindex`.
-- **Focus management** in dynamic UIs: move focus into dialogs and return it on close; move focus to new content or headings after client-side navigation; skip links to main content.
+- Logical **focus order** matching visual order; avoid positive `tabindex` (which forces a custom order that rarely stays correct).
+- **Focus management** in dynamic UIs: move focus into dialogs and return it on close; move focus to new content or headings after client-side navigation; provide **skip links** ("Skip to main content") so keyboard users don't tab through the whole menu on every page.
 
 ### Colour and visual design
 
-- Contrast: **4.5:1** for normal text, **3:1** for large text and for UI components/graphical objects (non-text contrast).
+- Contrast (explained in the worked example below): **4.5:1** for normal text, **3:1** for large text and for UI components and meaningful graphics (**non-text contrast**).
 - Don't rely on colour alone (add icons, text or patterns for errors and states).
-- Support **zoom to 200% and reflow at 320 CSS px width** without loss of content; respect user font-size settings (relative units).
-- Respect **`prefers-reduced-motion`**; avoid auto-playing motion.
+- Support **zoom to 200%**, and **reflow** at 320 CSS pixels wide (content rearranges into one column without horizontal scrolling) without losing content; respect users' font-size settings by using relative units such as `rem`.
+- Respect **`prefers-reduced-motion`** (a user setting asking for less animation); avoid auto-playing motion.
 
 ### Worked example: does this colour pass?
 
 WCAG's contrast ratio compares the **relative luminance** (L) of two colours, from 0 for black to 1 for white:
 
-- Convert each sRGB channel to linear light, then L = 0.2126 R + 0.7152 G + 0.0722 B. Green dominates, because eyes are most sensitive to it.
+- Convert each **sRGB** channel (the red, green and blue values of a normal screen colour) to linear light, then L = 0.2126 R + 0.7152 G + 0.0722 B. Green dominates, because eyes are most sensitive to it.
 - Ratio = (L of the lighter colour + 0.05) ÷ (L of the darker colour + 0.05), from 1:1 up to 21:1.
 
 The thresholds: **4.5:1** for normal text and **3:1** for large text (24 px, or about 18.7 px bold) at AA, and **3:1** for UI components and meaningful graphics.
@@ -87,24 +106,26 @@ Lessons from the table:
 - **The background matters as much as the text.** The same grey that passes on white fails on a tinted card. Check every surface a token is used on, including hover and disabled-looking states that still carry information.
 - **Light brand colours often fail even the 3:1 for icons and focus rings.** Pair them with a darker shade for text and outlines.
 
-Automate it: check contrast for every colour token pair in the design system (in CI), and let axe catch live combinations in component tests. Contrast is one of the few accessibility rules a machine can check completely.
+Automate it: check contrast for every pair of **colour tokens** (the design system's named colours) in CI, and let axe catch live combinations in component tests. Contrast is one of the few accessibility rules a machine can check completely.
 
 ### ARIA
 
-ARIA adds roles, states and properties for assistive technologies. Rules:
+ARIA (Accessible Rich Internet Applications) adds **roles** (what something is: `dialog`, `tab`), **states** (`aria-expanded="true"`) and **properties** for assistive technologies. It changes only what AT announces, never behaviour: `role="button"` doesn't make a `div` respond to the keyboard. Rules:
 1. **Don't use ARIA if a native element provides the semantics.**
 2. Don't change native semantics unnecessarily.
 3. Interactive ARIA controls must be keyboard operable.
 4. Don't hide focusable elements with `aria-hidden`.
-5. All interactive elements need an **accessible name**.
+5. All interactive elements need an **accessible name** (the text AT announces for them).
 
-Useful patterns: `aria-expanded` on disclosure buttons, `aria-controls`, `aria-current="page"` in navigation, `aria-live`/`role="status"` for announcements, `aria-describedby` for hints and errors, and the WAI-ARIA Authoring Practices for composite widgets (tabs, comboboxes, menus, tree views).
+Useful patterns: `aria-expanded` on disclosure buttons, `aria-controls`, `aria-current="page"` in navigation, `aria-live`/`role="status"` for announcements, `aria-describedby` for hints and errors, and the **WAI-ARIA Authoring Practices Guide** (APG, the W3C's reference patterns) for composite widgets (tabs, comboboxes, menus, tree views).
 
 ### Assistive technologies
 
-Screen readers (NVDA and JAWS on Windows, VoiceOver on macOS/iOS, TalkBack on Android), screen magnifiers, voice control (Dragon, Voice Control), switch devices, and browser zoom/high-contrast modes. Test with at least one desktop and one mobile screen reader.
+Screen readers (NVDA and JAWS on Windows, VoiceOver on macOS/iOS, TalkBack on Android), screen magnifiers, voice control (Dragon, Voice Control), **switch devices** (one or two buttons used to step through and select controls), and browser zoom/high-contrast modes. Test with at least one desktop and one mobile screen reader.
 
 ## How It Works
+
+The flowchart shows accessibility built into every stage of delivery, not added at the end. The sequence shows why client-side navigation in a single-page app is silent to screen-reader users, and how to fix it.
 
 ```mermaid
 flowchart LR
@@ -152,7 +173,7 @@ sequenceDiagram
 | ARIA widgets (APG patterns) | Composite widgets HTML lacks (tabs, combobox, tree) | Re-implementing buttons/links | Capability vs complexity and testing burden |
 | Automated testing (axe) | Every PR, component tests | As the only testing | Fast and cheap vs partial coverage |
 | Manual screen-reader testing | Key journeys, new components | — | Real coverage vs time and skill |
-| Accessibility overlays (third-party widgets) | — | Generally avoid; they don't fix underlying issues and can interfere with AT | Quick promise vs real accessibility |
+| Accessibility overlays (third-party widgets) | — | Generally avoid; they don't fix underlying issues and can interfere with **AT** (assistive technology) | Quick promise vs real accessibility |
 | Accessible component library | All product teams | Rolling your own complex widgets per team | Consistency vs upfront investment |
 
 ## Common Pitfalls & Anti-patterns
@@ -445,7 +466,7 @@ Context-dependent alt text, decorative handling, complex images, media alternati
   - Automated checks in CI (lint, axe), with baselines for legacy.
 - **Skills:** training for designers, engineers, QA, content authors and product managers; accessibility champions in teams; access to specialist auditors.
 - **User involvement:** include disabled users in research and testing; a feedback channel for issues.
-- **Procurement:** require accessibility conformance (VPAT/ACR) from vendors and third-party components.
+- **Procurement:** require accessibility conformance reports (**VPAT/ACR**, the Voluntary Product Accessibility Template and the Accessibility Conformance Report it produces) from vendors and third-party components.
 - **Measure:** defects found per release, audit results, time to fix, coverage of components, user feedback.
 
 **What the interviewer is looking for:**
@@ -488,11 +509,11 @@ Accessible tokens, native/APG components, enforced labelling, documentation, tes
 **Level:** Architect
 
 **Model answer:**
-- **European Accessibility Act (EAA):** applies from **28 June 2025** to many products and services in the EU market — e-commerce, banking, e-books, transport ticketing, consumer devices, communications — referencing harmonised standard EN 301 549 (which incorporates WCAG). Requirements include accessible services, information and an accessibility statement; microenterprises (fewer than 10 staff and no more than €2 million turnover or balance sheet) providing services are exempt, and enforcement and penalties are set by each member state.
+- **European Accessibility Act (EAA):** applies from **28 June 2025** to many products and services in the EU market — e-commerce, banking, e-books, transport ticketing, consumer devices, communications — referencing the **harmonised standard** EN 301 549 (the European accessibility standard, which incorporates WCAG). Requirements include accessible services, information and an accessibility statement; microenterprises (fewer than 10 staff and no more than €2 million turnover or balance sheet) providing services are exempt, and enforcement and penalties are set by each member state.
 - **EU Web Accessibility Directive:** public sector websites and apps.
-- **US:** the **ADA** (courts have applied it to websites; frequent litigation), **Section 508** for federal agencies and contractors; the DOJ issued a rule (2024) adopting WCAG 2.1 AA for state and local government web content and mobile apps; a 2026 interim final rule moved compliance to April 2027 for entities serving 50,000+ people and April 2028 for smaller ones and special districts.
+- **US:** the **ADA** (courts have applied it to websites; frequent litigation), **Section 508** for federal agencies and contractors; the **DOJ** (Department of Justice) issued a rule (2024) adopting WCAG 2.1 AA for state and local government web content and mobile apps; a 2026 interim final rule moved compliance to April 2027 for entities serving 50,000+ people and April 2028 for smaller ones and special districts.
 - **UK:** Equality Act 2010 and Public Sector Bodies Accessibility Regulations.
-- **Other jurisdictions:** Canada (ACA, AODA), Australia (DDA) and more.
+- **Other jurisdictions:** Canada (the Accessible Canada Act and Ontario's AODA), Australia (the Disability Discrimination Act) and more.
 
 Engineering impact: WCAG 2.1/2.2 AA as the practical baseline; accessibility statements; documented conformance (ACR/VPAT) for B2B sales; procurement requirements for third-party components; remediation roadmaps with evidence; regression prevention.
 
