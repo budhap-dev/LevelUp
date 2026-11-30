@@ -6,23 +6,44 @@ tags: [search, elasticsearch, opensearch, relevance]
 level: Senior
 estimatedMinutes: 75
 related: [databases-sql-nosql, llms-rag-agents, data-engineering-basics, caching]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Search engines are built on the **inverted index**: a map from terms to the documents containing them. **Analysis** (tokenising, lowercasing, stemming, synonyms) decides which terms exist, so it largely decides what can be found.
-- **Relevance** is ranking, not matching. BM25 is the standard text-scoring baseline. Real systems blend it with business signals (popularity, freshness, availability) and, increasingly, **vector (semantic) similarity** in **hybrid search**.
-- A search index is a **derived, eventually consistent copy** of your source of truth. Feed it with change data capture or events, make indexing idempotent, and reindex through **aliases** with zero downtime.
-- In Elasticsearch and OpenSearch, **shard and mapping design** decide performance and cost. Too many small shards is a classic failure, and mapping changes need a reindex.
-- **Measure relevance** with judged query sets (NDCG, MRR, precision@k) and online metrics (click-through, zero-result rate, conversion). Without evaluation, tuning is guesswork. Often PostgreSQL full-text search or a hosted engine is enough. Don't run a cluster you don't need.
+- Search engines are built on the **inverted index**: a map from terms to the documents containing them (like the index at the back of a book). **Analysis** (splitting text into words, lowercasing, **stemming** to reduce words to a root such as "running" → "run", and synonyms) decides which terms exist, so it largely decides what can be found.
+- **Relevance** is ranking, not just matching. **BM25** is the standard text-scoring formula. Real systems blend it with business signals (popularity, freshness, availability) and, increasingly, **vector (semantic) similarity** — matching by meaning — in **hybrid search**.
+- A search index is a **derived, eventually consistent copy** of your source of truth (it catches up shortly after the database changes). Feed it with **change data capture** (streaming database changes) or events, make indexing **idempotent** (safe to repeat), and rebuild indexes behind **aliases** (stable names that can be switched to a new index) with zero downtime.
+- In Elasticsearch and OpenSearch (the two most widely used search engines), **shard** design (how an index is split across machines) and **mapping** design (each field's type and analysis) decide performance and cost. Too many small shards is a classic failure, and mapping changes need a reindex.
+- **Measure relevance** with judged query sets (scored with **NDCG**, **MRR** and **precision@k**, explained below) and online metrics (click-through, zero-result rate, conversion). Without evaluation, tuning is guesswork. Often PostgreSQL full-text search or a hosted engine is enough. Don't run a cluster you don't need.
 
 ## Core Concepts
 
+### Why this matters
+
+A shopper types "tv 55 inch" and gets nothing, because the catalogue says "television" and "55in". Another searches for a product code and gets 400 vaguely related items, with the exact match on page three. Search that can't find things loses sales and support tickets pile up, yet a database `LIKE` query can't fix it. Search engines work differently from databases: they break text into terms, rank results by relevance, and run as a separate copy of the data that has to be kept in sync. This topic explains how they work, how to tell whether ranking is actually good, and when you don't need a search engine at all.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Inverted index | A map from each word to the documents that contain it. |
+| Analysis / analyser | Turning text into searchable terms: splitting, lowercasing, stemming, synonyms. |
+| Token / term | One unit of text after analysis, such as `run` from "Running". |
+| Relevance | How well a result matches what the user wanted; search engines rank by it. |
+| BM25 | The standard formula for scoring how well a document's text matches a query. |
+| Embedding / vector search | A list of numbers representing meaning / finding items whose vectors are closest. |
+| Hybrid search | Combining keyword and vector results into one ranking. |
+| Shard / replica | A slice of an index stored on one machine / a copy of a shard for availability and reads. |
+| Mapping | The schema of a search index: each field's type and how it's analysed. |
+| Alias | A stable name pointing at a real index, so you can switch indexes without changing clients. |
+| Facet | A count of results per category (brand, price band) used for filtering. |
+| NDCG | A relevance score from 0 to 1 that rewards putting the best results first. |
+
 ### The inverted index
 
-For each term, the index stores a **postings list**: the documents containing it, often with term frequencies and positions (for phrase queries).
+For each term, the index stores a **postings list**: the documents containing it, often with **term frequencies** (how often the term appears; `tf` below) and positions (so phrase queries can check words are next to each other).
 
 ```text
 "red"    → [doc1 (tf=1, pos 0), doc4 (tf=2, pos 3,9)]
@@ -30,7 +51,7 @@ For each term, the index stores a **postings list**: the documents containing it
 "shoe"   → [doc1, doc2, doc7]
 ```
 
-A query for "red running shoes" is analysed the same way (`red`, `run`, `shoe`), the postings lists are combined (AND/OR), and the matching documents are scored. Columnar structures (**doc values**) support sorting, filtering and aggregations.
+A query for "red running shoes" is analysed the same way (`red`, `run`, `shoe`), the postings lists are combined (AND/OR), and the matching documents are scored. Columnar structures (**doc values**, which store each field's values together) support sorting, filtering and **aggregations** (counts and statistics over the results).
 
 ### Analysis
 
@@ -40,34 +61,36 @@ A query for "red running shoes" is analysed the same way (`red`, `run`, `shoe`),
 | Tokenising | `"Wi-Fi 6E router"` → `wi`, `fi`, `6e`, `router` | Defines the units of matching |
 | Lowercasing | `Router` → `router` | Case-insensitive search |
 | Stop words | Remove `the`, `and` (use cautiously) | Smaller index, but harms phrase queries such as "to be or not to be" |
-| Stemming / lemmatisation | `running` → `run` | Matches word variants, at some cost in precision |
+| Stemming / **lemmatisation** (reducing to the dictionary form) | `running` → `run` | Matches word variants, at some cost in precision |
 | Synonyms | `tv` ⇄ `television` | Matches users' vocabulary to the catalogue's |
-| N-grams / edge n-grams | `iph` → `iphone` | Partial matching and autocomplete |
+| **N-grams** / edge n-grams (indexing fragments of words, or the starts of words) | `iph` → `iphone` | Partial matching and autocomplete |
 
 Index-time and query-time analysis must be compatible. Language matters: stemming for English differs from German compound words or Chinese segmentation.
 
 ### Scoring: BM25
 
-**BM25** (the default in Lucene, Elasticsearch and OpenSearch) scores a document higher when:
+**BM25** (the default in **Lucene**, the search library underneath Elasticsearch and OpenSearch) scores a document higher when:
 - The query term appears **more often in it** (term frequency), with diminishing returns (parameter `k1`).
-- The term is **rare across the corpus** (inverse document frequency): matching "ultrawide" says more than matching "monitor".
+- The term is **rare across the corpus** (the whole collection of documents; this is **inverse document frequency**): matching "ultrawide" says more than matching "monitor".
 - The document is **shorter** than average (length normalisation, parameter `b`), so a match in a title beats one in a long description.
 
-Real ranking adds **field boosts** (title above description), **business signals** (popularity, margin, stock, freshness, through `function_score` or rank features), **personalisation**, and **learning to rank** (a model re-ranking the top results using click data).
+Real ranking adds **field boosts** (title above description), **business signals** (popularity, margin, stock, freshness, through `function_score` or rank features), **personalisation**, and **learning to rank** (a machine-learning model re-ranking the top results using click data).
 
 ### Vector and hybrid search
 
-**Embeddings** map text (or images) to vectors where similar meanings are close. **Approximate nearest neighbour** indexes (HNSW is the most common) find the closest vectors quickly. Vector search handles paraphrases and natural-language queries ("something warm for hiking in the rain") that keyword search misses. Keyword search handles exact terms (SKUs, error codes, names) that embeddings blur.
+**Embeddings** map text (or images) to vectors where similar meanings are close. **Approximate nearest neighbour** (ANN) indexes find the closest vectors quickly by trading a little accuracy for a lot of speed; **HNSW** (hierarchical navigable small world, a layered graph) is the most common. Vector search handles paraphrases and natural-language queries ("something warm for hiking in the rain") that keyword search misses. Keyword search handles exact terms (**SKUs**, stock-keeping unit product codes; error codes; names) that embeddings blur.
 
-**Hybrid search** runs both and merges them, commonly with **reciprocal rank fusion** (RRF): each document scores `Σ 1 / (k + rank)` across the result lists (with `k` often 60), which avoids having to normalise incompatible scores. A **re-ranker** (a cross-encoder model) can then reorder the top 50–100 results for precision. This is the same retrieval stack used in RAG.
+**Hybrid search** runs both and merges them, commonly with **reciprocal rank fusion** (RRF): each document scores `Σ 1 / (k + rank)` across the result lists (with `k` often 60), which avoids having to normalise incompatible scores. A **re-ranker** (a **cross-encoder** model, which reads the query and each document together, more accurate but slower) can then reorder the top 50–100 results for precision. This is the same retrieval stack used in **RAG** (retrieval-augmented generation, where an LLM answers from retrieved documents).
 
 ### Elasticsearch / OpenSearch architecture
 
 - An **index** is split into **primary shards** (each a Lucene index), and each primary has **replicas** on other nodes for availability and read throughput.
-- Each shard is made of immutable **segments**. New documents become searchable after a **refresh** (default every 1 second, which is why search is "near real-time"). Segments merge in the background.
+- Each shard is made of immutable **segments** (files written once and never changed). New documents become searchable after a **refresh** (by default every second, which is why search is "near real-time"). Segments merge in the background.
 - **Mappings** define field types: `text` (analysed, for full-text) versus `keyword` (exact, for filters, aggregations and sorting). Changing an existing field's type or analyser requires a **reindex**.
 - **Shard sizing**: aim for shards of roughly 10–50 GB. Thousands of tiny shards waste memory and slow the cluster state. A few huge shards make recovery and rebalancing slow.
-- **Licensing**: Elastic moved Elasticsearch off Apache 2.0 in 2021 and added AGPL as an option in 2024. OpenSearch is the Apache-licensed fork started by AWS, now governed by the Linux Foundation's OpenSearch Software Foundation (since 2024).
+- **Licensing**: Elastic moved Elasticsearch off the permissive Apache 2.0 open-source licence in 2021, and added **AGPL** (an open-source licence with strong sharing obligations) as an option in 2024. OpenSearch is the Apache-licensed fork started by AWS, now governed by the Linux Foundation's OpenSearch Software Foundation (since 2024).
+
+The code below creates a versioned index with explicit mappings and a custom analyser, then points the `products` alias at it. The second snippet is a typical product query: text relevance, filters that don't affect scoring, a popularity boost and brand facets.
 
 ```ts
 // Index with explicit mappings, a custom analyser and an alias (OpenSearch/Elasticsearch JS clients are similar).
@@ -123,20 +146,20 @@ const result = await client.search({
 
 The index is a **projection**. Never treat it as the source of truth.
 
-- **Change data capture** (Debezium on the database log) or **domain events** from an outbox feed an indexer service, which transforms and upserts documents by id (idempotent).
-- **Versioning**: use the source's version or update timestamp with external versioning, so out-of-order events don't overwrite newer data.
+- **Change data capture** (Debezium reading the database log) or **domain events** from an **outbox** (a table of events written in the same transaction as the data) feed an indexer service, which transforms and **upserts** (inserts or updates) documents by id, idempotently.
+- **Versioning**: send the source's version number or update timestamp as the document's version (**external versioning**), so out-of-order events don't overwrite newer data.
 - **Full reindex**: build a new index from the source (for mapping changes or recovery), catch up with the change stream from a recorded position, then **swap the alias** atomically.
-- **Deletes**: propagate them explicitly (tombstone events). Missing deletes are a common source of "ghost" results.
+- **Deletes**: propagate them explicitly (**tombstone** events, which mark a record as deleted). Missing deletes are a common source of "ghost" results.
 
 ### Search in PostgreSQL and hosted engines
 
-- **PostgreSQL full-text search** (`tsvector`, `tsquery`, GIN indexes, `ts_rank`) plus **`pg_trgm`** for fuzzy and partial matching, and **pgvector** for embeddings, is often enough for up to millions of rows, with no second system to sync.
+- **PostgreSQL full-text search** (`tsvector`, `tsquery`, **GIN** indexes, which are inverted indexes inside Postgres, and `ts_rank`) plus **`pg_trgm`** (trigram matching) for fuzzy and partial matching, and **pgvector** for embeddings, is often enough for up to millions of rows, with no second system to sync.
 - **Hosted search** (Algolia, Elastic Cloud, Amazon OpenSearch Service, Azure AI Search, Typesense Cloud, Meilisearch Cloud) removes cluster operations, with different trade-offs in cost, relevance controls and lock-in.
 
 ### Measuring relevance
 
-- **Offline**: a judged set of queries with graded relevance labels for results. Metrics: **precision@k**, **recall**, **MRR** (how high the first good result appears), and **NDCG** (graded relevance discounted by position). Run it on every ranking change.
-- **Online**: click-through rate, **zero-result rate**, reformulation rate (users rephrasing), time to first click, add-to-cart and conversion from search, and A/B or interleaving tests.
+- **Offline**: a **judged set** of queries, where people have graded how relevant each result is. Metrics: **precision@k**, **recall**, **MRR** (how high the first good result appears), and **NDCG** (graded relevance discounted by position). Run it on every ranking change.
+- **Online**: click-through rate, **zero-result rate**, reformulation rate (users rephrasing), time to first click, add-to-cart and conversion from search, and A/B or **interleaving** tests (mixing two rankings' results in one list and seeing which side gets more clicks).
 - **Query analytics**: top queries, failing queries and zero-result queries drive synonym lists and content fixes.
 
 ### Worked example: scoring a ranking change with NDCG
@@ -151,11 +174,11 @@ For the query "waterproof hiking jacket", merchandisers graded the candidate pro
 | 4 | 2.32 | 2 | 0 |
 | 5 | 2.58 | 0 | 0 |
 
-**DCG@5** adds each result's gain (2^grade − 1) divided by its position's discount, so good results near the top count most:
+**DCG@5** (discounted cumulative gain over the top five) adds each result's gain (2^grade − 1) divided by its position's discount, so good results near the top count most:
 - Before: 1/1.00 + 7/1.58 + 0 + 3/2.32 + 0 ≈ **6.71**
 - After: 7/1.00 + 1/1.58 + 3/2.00 + 0 + 0 ≈ **9.13**
 
-**NDCG** divides by the DCG of the ideal order (grades 3, 2, 1, 0, 0): 7 + 3/1.58 + 1/2.00 ≈ 9.39.
+**NDCG** (normalised DCG) divides by the DCG of the ideal order (grades 3, 2, 1, 0, 0): 7 + 3/1.58 + 1/2.00 ≈ 9.39.
 - Before: 6.71 ÷ 9.39 ≈ **0.71**
 - After: 9.13 ÷ 9.39 ≈ **0.97**
 
@@ -169,6 +192,8 @@ To use it well:
 ## How It Works
 
 ### Indexing and query paths
+
+The diagram shows both paths: changes flowing from the database into the search index, and a user's query running keyword and vector search, merged and re-ranked.
 
 ```mermaid
 flowchart LR
@@ -214,7 +239,7 @@ sequenceDiagram
 
 | Option | Use when | Avoid when | Cost |
 |---|---|---|---|
-| Database `LIKE` / `ILIKE` | Tiny tables, admin screens | Anything user-facing at scale (no relevance, slow without trigram indexes) | None, until it's slow |
+| Database `LIKE` / `ILIKE` (SQL pattern matching) | Tiny tables, admin screens | Anything user-facing at scale (no relevance, slow without trigram indexes) | None, until it's slow |
 | PostgreSQL full-text + `pg_trgm` (+ pgvector) | Up to millions of rows, modest relevance needs, one database to run | Rich faceting at scale, heavy relevance tuning, very high query volume | Low |
 | Elasticsearch / OpenSearch (self-managed) | Large catalogues, logs, complex relevance and aggregations, full control | No team to operate clusters | High operational cost |
 | Managed OpenSearch / Elastic Cloud | You need the engine but not its operations | Strict cost limits at small scale | Service premium |
@@ -262,7 +287,7 @@ Why it's fast:
 - A query only touches the postings lists for its terms, not every document. Finding documents containing "kafka" is a lookup, not a scan.
 - Postings are sorted and compressed, so intersecting lists (AND) or merging them (OR) is efficient, with skip structures to jump ahead.
 - Positions support phrase and proximity queries without re-reading documents.
-- Other per-field structures handle other needs: doc values (columnar) for sorting and aggregations, BKD trees for numbers and geo, and HNSW graphs for vectors.
+- Other per-field structures handle other needs: doc values (columnar) for sorting and aggregations, **BKD trees** (a tree structure for multi-dimensional values) for numbers and geo, and HNSW graphs for vectors.
 
 The trade-off: writes are more expensive (analysis, segment creation and merging), and the index is near-real-time rather than instantly consistent.
 
@@ -366,7 +391,7 @@ Treat the index as a **derived projection** of the source of truth:
 4. **Deletes**: propagate them explicitly. CDC delete events or tombstones remove documents.
 5. **Denormalised fields**: when a brand name changes, which product documents need updating? Track dependencies, or reindex affected documents in batches.
 6. **Full rebuild capability**: a job that rebuilds a fresh index from the source, catches up from a recorded stream position, and swaps the alias. You need it for mapping changes and recovery.
-7. **Monitor lag and drift**: indexing lag, error queues (DLQ), and periodic reconciliation comparing counts and checksums against the source.
+7. **Monitor lag and drift**: indexing lag, error queues (a **DLQ**, dead-letter queue), and periodic reconciliation comparing counts and checksums against the source.
 
 **What the interviewer is looking for:**
 CDC or outbox rather than dual writes, versioned idempotent upserts, deletes, rebuilds and monitoring.
@@ -505,7 +530,7 @@ Concrete sizing, the oversharding trap, replica trade-offs and lifecycle managem
 
 **Architecture:**
 1. **Source of truth**: the product catalogue and inventory services. **CDC or events** feed an indexer that builds denormalised search documents (product, variants, price, stock per region, attributes, popularity signals), upserted by id with versions.
-2. **Index design**: one index per language (or language-specific fields) with language-appropriate analysers (stemming, compound splitting for German, decompounding, ICU normalisation). Explicit mappings, `keyword` fields for facets, `rank_feature` fields for popularity and margin. Fast-changing data such as stock and price is updated separately (partial updates) or kept as filters applied from a fast store.
+2. **Index design**: one index per language (or language-specific fields) with language-appropriate analysers (stemming, compound splitting for German, decompounding, **ICU** normalisation (Unicode-aware text handling)). Explicit mappings, `keyword` fields for facets, `rank_feature` fields for popularity and margin. Fast-changing data such as stock and price is updated separately (partial updates) or kept as filters applied from a fast store.
 3. **Sizing**: 10 million products × 5 languages, at about 2–5 KB each, is roughly 100–250 GB across languages. Say 4–6 primaries per language index with 1–2 replicas, on a managed service.
 4. **Query service**: query understanding (language detection, spell correction, unit normalisation, category intent detection), BM25 with field boosts, filters for availability and region, facets, merchandising rules (pins, buries, boosts), then hybrid vector retrieval and RRF for long natural-language queries.
 5. **Performance**: filter caching, `search_after` for deep pagination, caching of popular queries at the API layer, and autocomplete from a separate lightweight index.
@@ -565,7 +590,7 @@ An honest evaluation that avoids adding infrastructure without need, plus clear 
 - **Embedding** each chunk with a versioned embedding model, plus a keyword index of the same chunks.
 
 **Indexes:**
-- One engine with both BM25 and vector (HNSW) fields, such as OpenSearch or Elasticsearch, or a vector database plus a keyword engine. Store ACL fields (allowed users and groups) on every chunk.
+- One engine with both BM25 and vector (HNSW) fields, such as OpenSearch or Elasticsearch, or a vector database plus a keyword engine. Store **ACL** (access control list) fields, the allowed users and groups, on every chunk.
 
 **Query path:**
 1. Resolve the user's identity and groups.
@@ -606,7 +631,7 @@ Permission-aware pre-filtering, hybrid retrieval with re-ranking, evaluation, an
 - **Expensive queries**: replace deep pagination with `search_after`, remove leading wildcards (use n-grams), limit aggregation sizes, avoid scripts in hot paths, and enforce query timeouts and limits in the search API layer.
 - **Shards**: consolidate tiny shards, rebalance hot ones, and add replicas for read-heavy peaks.
 - **Separate workloads**: schedule bulk indexing off-peak, raise `refresh_interval` during heavy indexing, and use separate node roles (dedicated masters, and coordinating nodes for heavy aggregations).
-- **Capacity**: right-size the heap (about half of RAM, up to around 31 GB to keep compressed object pointers), leave memory for the filesystem cache, and scale out ahead of known peaks.
+- **Capacity**: right-size the **heap** (the Java memory Elasticsearch uses: about half of RAM, up to around 31 GB to keep compressed object pointers), leave memory for the filesystem cache, and scale out ahead of known peaks.
 - **Protect the cluster**: rate limiting and caching at the API layer, circuit breakers, and admission control so one tenant or query type can't take everything.
 - **Verify** with load tests replaying production query logs.
 
