@@ -6,19 +6,38 @@ tags: [hiring, interviews]
 level: Senior
 estimatedMinutes: 45
 related: [people-management, behavioural-interviews-star]
-lastReviewed: 2026-11-27
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
 - Hiring is the highest-leverage, longest-lasting decision a team makes. Treat it as an **engineering process**: defined requirements, consistent evaluation, data, and continuous improvement.
-- Start with a **role profile** (outcomes, competencies, level) before writing a job ad or designing interviews.
-- **Structured interviews** — same questions or problems per role, rubrics with defined anchors, independent scoring before discussion — are more predictive and fairer than unstructured chats.
-- Design a loop where **each interview assesses distinct competencies**, mirrors real work, and gives candidates a good experience.
-- Debrief on **evidence against the rubric**, watch for bias, and track metrics (pass-through rates, time to hire, quality of hire, diversity) to improve the process.
+- Start with a **role profile** (the outcomes expected, the **competencies**, meaning skills and behaviours, and the level) before writing a job ad or designing interviews.
+- **Structured interviews** (the same questions or problems for every candidate, scoring **rubrics** that describe what each score looks like, and independent scoring before discussion) predict job performance better and are fairer than unstructured chats.
+- Design an **interview loop** (the set of interviews a candidate goes through) where **each interview assesses different competencies**, mirrors real work, and gives candidates a good experience.
+- **Debrief** (the meeting where interviewers decide) on **evidence against the rubric**, watch for bias, and track metrics (**pass-through rates**, the share of candidates passing each stage; time to hire; quality of hire; diversity) to improve the process.
 
 ## Core Concepts
+
+### Why this matters
+
+One wrong hire can cost a team a year: months of recruiting, onboarding, managing problems and eventually starting again. One wrong rejection loses someone great to a competitor, and nobody ever finds out. Yet many companies hire on gut feel: each interviewer asks whatever they like, and the most confident voice in the room decides. Senior engineers are asked to interview, design questions and sit in debriefs, so knowing how to make hiring consistent, evidence-based and fair is part of the job.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Role profile | A written description of why a role exists, its level and the competencies to assess. |
+| Competency | A skill or behaviour the role needs, such as system design or collaboration. |
+| Structured interview | Every candidate gets the same questions, scored against the same criteria. |
+| Rubric / anchors | A scoring guide; **anchors** describe concretely what each score looks like. |
+| Interview loop | The full sequence of interviews for a role. |
+| Debrief | The meeting where interviewers share evidence and reach a decision. |
+| Bar-raiser | An experienced interviewer from outside the hiring team who guards the hiring standard (a practice from Amazon). |
+| Calibration | Checking that interviewers score consistently, against each other and the rubric. |
+| Validity | How well a selection method predicts later job performance (0 is none, 1 is perfect). |
+| Pass-through rate | The share of candidates who move on from each stage. |
 
 ### Role profile first
 
@@ -30,13 +49,13 @@ Before anything else, agree with the hiring team:
 
 ### Structured interviewing
 
-Research on selection methods consistently finds **structured interviews** among the most predictive methods. Schmidt & Hunter's 1998 meta-analysis put general mental ability tests first, but Sackett and colleagues' 2022 re-analysis corrected an over-adjustment in the earlier figures and ranked **structured interviews highest** (a validity of about 0.42, against about 0.31 for cognitive ability tests and about 0.19 for unstructured interviews). Unstructured "chats" are less predictive and more prone to bias.
+Research on selection methods consistently finds **structured interviews** among the most predictive methods. Schmidt & Hunter's 1998 **meta-analysis** (a study combining the results of many earlier studies) put general mental ability tests first, but Sackett and colleagues' 2022 re-analysis corrected an over-adjustment in the earlier figures and ranked **structured interviews highest** (a **validity**, the correlation between interview scores and later job performance, of about 0.42, against about 0.31 for cognitive ability tests and about 0.19 for unstructured interviews). Unstructured "chats" are less predictive and more prone to bias.
 
 Structure means:
 - **Standard questions/problems** per interview type, with known good, average and weak answers.
 - **Rubrics with behavioural anchors** per competency (e.g. 1–4 with descriptions of what each score looks like).
 - **Independent written feedback** submitted *before* the debrief to avoid anchoring on the loudest voice.
-- **Trained interviewers**, calibrated periodically with shadowing and reverse-shadowing.
+- **Trained interviewers**, calibrated periodically through **shadowing** (watching an experienced interviewer) and **reverse-shadowing** (being watched while leading an interview).
 
 Example rubric for "system design" at senior level:
 
@@ -44,7 +63,7 @@ Example rubric for "system design" at senior level:
 |---|---|
 | 1 — No hire | Jumps to components without requirements; no consideration of scale, failure or trade-offs |
 | 2 — Leaning no | Reasonable high-level design but shallow on data model or failure handling; needs heavy prompting |
-| 3 — Hire | Clarifies requirements and NFRs, sensible design with justified trade-offs, handles 1–2 deep dives well |
+| 3 — Hire | Clarifies requirements and **NFRs** (non-functional requirements: scale, latency, availability), sensible design with justified trade-offs, handles 1–2 deep dives well |
 | 4 — Strong hire | Drives the discussion, quantifies capacity, anticipates failure modes and evolution, explains alternatives clearly |
 
 ### Interview formats
@@ -56,12 +75,12 @@ Example rubric for "system design" at senior level:
 | Take-home / work sample | Real-world code quality | Short (2–4h max), paid or optional, reviewed with rubric, discussed after | Unbounded time; disadvantages candidates with caring duties |
 | Pair programming / code review exercise | Collaboration, reading code, practical skills | Realistic codebase, candidate drives | Interviewer takes over |
 | System design | Architecture, trade-offs, communication | Open problem matched to level | Expecting one "right" design |
-| Behavioural | Past behaviour: ownership, conflict, influence, leadership | Structured questions, probe for specifics (STAR) | Hypotheticals only; accepting vague answers |
+| Behavioural | Past behaviour: ownership, conflict, influence, leadership | Structured questions, probe for specifics (**STAR**: situation, task, action, result) | Hypotheticals only; accepting vague answers |
 | Values / team fit (culture add) | Collaboration style, values alignment | Defined criteria | "Would I have a beer with them" bias |
 
 ### Bias and fairness
 
-Common biases: affinity/similarity, halo/horn, confirmation, first impressions, contrast (comparing to the previous candidate), and stereotypes. Mitigations: structure, rubrics, diverse panels, independent scoring, blind CV review for some stages, inclusive job ads (fewer "must haves", gender-neutral language), accessible processes and reasonable adjustments.
+Common biases: **affinity** (favouring people like you), **halo/horn** (one strong or weak point colouring the whole judgement), **confirmation** (looking for evidence for a first impression), **first impressions**, **contrast** (comparing to the previous candidate rather than the bar) and stereotypes. Mitigations: structure, rubrics, diverse panels, independent scoring, blind CV review for some stages, inclusive job ads (fewer "must haves", gender-neutral language), accessible processes and reasonable adjustments.
 
 ### Worked example: a debrief where the evidence changed the decision
 
@@ -83,6 +102,8 @@ The facilitator goes **by competency, not by interviewer**, and asks for evidenc
 **What the process changed:** without independent written feedback and an evidence-based discussion, the hiring manager's "no" would probably have decided it. The feedback after the debrief also went to B and D, so both now write evidence first and their verdict second.
 
 ## How It Works
+
+The flowchart shows the hiring process end to end, with quality-of-hire data feeding back into the role profile. The sequence follows a debrief run on independent, evidence-based feedback.
 
 ```mermaid
 flowchart LR
@@ -152,7 +173,7 @@ sequenceDiagram
 
 **Context:** A company planned to grow engineering from 40 to 100 in a year. Interviews varied by interviewer; debriefs were dominated by senior engineers; offer acceptance was 55%; the team was very homogeneous; and two of the last eight hires had been let go within a year.
 
-**Decision:** Defined role profiles per level with competency matrices; built a standard loop (screen → practical coding/pairing on a realistic codebase → system design → behavioural → hiring manager) with rubrics and question banks; required independent written feedback before debriefs, with the most junior interviewer speaking first; trained all interviewers (shadow, reverse-shadow); introduced a bar-raiser role; cut the process to 2 weeks from first call to offer; rewrote job ads (fewer requirements, salary ranges) and broadened sourcing.
+**Decision:** Defined role profiles per level with competency matrices; built a standard loop (screen → practical coding/pairing on a realistic codebase → system design → behavioural → hiring manager) with rubrics and question banks; required independent written feedback before debriefs, with the most junior interviewer speaking first; trained all interviewers (shadow, reverse-shadow); introduced a **bar-raiser** role (an experienced interviewer from outside the team who guards the standard); cut the process to 2 weeks from first call to offer; rewrote job ads (fewer requirements, salary ranges) and broadened sourcing.
 
 **Outcome:** Over the next year, offer acceptance rose to ~80%, time to hire halved, interviewer score agreement improved markedly, and early attrition of new hires dropped to near zero. The share of hires from under-represented groups roughly doubled.
 
@@ -424,7 +445,7 @@ Clear level definitions based on scope and impact, specific assessment technique
 - **Standardised, structured process:** role profiles and competency matrices per level; a standard loop with question banks and rubrics; consistent debriefs; bar-raisers or a hiring committee for consistency across teams.
 - **Capacity:** ~90 hires may require thousands of interview hours — train a large pool of interviewers (shadowing, reverse-shadowing), rotate load, and track interviewer time; partner with recruiters and sourcers; consider specialised agencies for hard roles.
 - **Sourcing strategy:** employer brand (engineering blog, talks, open source), referrals with diversity safeguards, targeted outreach, communities and bootcamps for junior pipelines.
-- **Speed:** SLAs between stages, scheduling tooling, decision within 48 hours of the final interview.
+- **Speed:** **SLAs** between stages (internal targets such as "feedback within 24 hours"), scheduling tooling, decision within 48 hours of the final interview.
 - **Onboarding at scale:** cohort onboarding, buddies, documentation, first-week deploys — hiring is wasted if onboarding fails.
 - **Data:** funnel metrics per stage and source, time to hire, offer acceptance, quality-of-hire signals (performance and retention at 6–12 months), diversity metrics; review monthly.
 - **Protect the bar and culture:** don't relax standards to hit numbers; values embedded in interviews and onboarding.
@@ -646,14 +667,14 @@ Understanding motivations early, speed, clear and fair offers within bands, hone
 **Level:** Architect
 
 **Model answer:**
-Remote hiring has made **identity and skill fraud** a real risk. Examples include proxy interviewers sitting the interview for someone else, AI-generated answers read out in real time, and impersonation with stolen identities. In 2022 the FBI warned of deepfake video and stolen personal data being used in remote job interviews. Since 2024, the US Department of Justice has brought repeated cases against schemes in which North Korean IT workers used stolen or fake identities to be hired remotely, sending the salaries to the North Korean government and sometimes stealing data.
+Remote hiring has made **identity and skill fraud** a real risk. Examples include proxy interviewers sitting the interview for someone else, AI-generated answers read out in real time, and impersonation with stolen identities. In 2022 the FBI warned of **deepfake** video (AI-generated video impersonating a real person) and stolen personal data being used in remote job interviews. Since 2024, the US Department of Justice has brought repeated cases against schemes in which North Korean IT workers used stolen or fake identities to be hired remotely, sending the salaries to the North Korean government and sometimes stealing data.
 
 **Defences across the funnel**, proportionate and respectful to genuine candidates:
 - **Screening:** look for inconsistencies between the CV, LinkedIn history, the candidate's voice and video, and references, such as brand-new profiles with impressive histories or the same phone number on several applications.
 - **Interviews:** keep the camera on, and ask candidates to **explain and modify** their own work, or follow up on details of their past projects. Rehearsed or proxied answers fall apart quickly when the conversation goes off script.
 - **Identity checks:** verify identity documents against the person on video before the offer, using a specialist verification service where appropriate. For high-risk roles, hold at least one stage in person, or check identity in person on the first day.
 - **Consistency checks:** make sure the person who interviewed is the person who starts. Compare the voice and video from interviews with onboarding.
-- **Onboarding controls:** ship laptops only to the verified address, not to a forwarding address. Watch for remote-access tools, VPN use that hides location, and unusual access patterns in the first weeks. Grant **least-privilege access** that grows with tenure.
+- **Onboarding controls:** ship laptops only to the verified address, not to a forwarding address. Watch for remote-access tools, **VPN** (virtual private network) use that hides location, and unusual access patterns in the first weeks. Grant **least-privilege access** that grows with tenure.
 - **Payroll and compliance:** check bank accounts and tax details against the verified identity, and check sanctions requirements.
 
 **Balance:** most candidates are genuine. Explain the checks and why they exist, apply them consistently rather than to people who "seem suspicious" (which invites bias), and keep identity data only as long as necessary, in line with data-protection law.

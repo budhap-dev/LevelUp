@@ -6,19 +6,39 @@ tags: [agile, scrum, kanban]
 level: Senior
 estimatedMinutes: 60
 related: [estimation, dora-metrics]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Agile is a set of **values and principles** (2001 Manifesto): working software, customer collaboration, responding to change, short feedback loops. Frameworks are tools to apply them, not the goal.
-- **Scrum** structures work in fixed-length sprints with clear accountabilities (Product Owner, Scrum Master, Developers), events and a Definition of Done — good for product teams needing cadence and focus.
-- **Kanban** optimises **flow**: visualise work, limit work in progress, manage flow with metrics (cycle time, throughput, WIP, work item age) — good for continuous or interrupt-heavy work.
+- Agile is a set of **values and principles** (from the 2001 Agile Manifesto, written by 17 software practitioners): working software, customer collaboration, responding to change, short feedback loops. Frameworks are tools to apply them, not the goal.
+- **Scrum** structures work in fixed-length **sprints** (usually 1–2 weeks) with clear accountabilities (Product Owner, Scrum Master, Developers), regular events and a **Definition of Done** (the quality bar every finished item must meet). It suits product teams that need a rhythm and focus.
+- **Kanban** optimises **flow** (how smoothly work moves from start to finish): make the work visible on a board, limit **work in progress (WIP)**, and manage flow with metrics (cycle time, throughput, WIP, work item age). It suits continuous or interrupt-heavy work.
 - **Little's Law** (WIP = throughput × cycle time) explains why limiting WIP reduces lead time: starting less finishes more.
-- Scaling frameworks (**SAFe**, LeSS, Nexus) coordinate many teams; they help with alignment and dependencies but can become heavyweight. Prefer reducing dependencies through architecture and team design.
+- Scaling frameworks (**SAFe**, the Scaled Agile Framework; LeSS; Nexus) coordinate many teams; they help with alignment and dependencies but can become heavyweight. Prefer reducing dependencies through architecture and team design.
 
 ## Core Concepts
+
+### Why this matters
+
+Before agile, many software projects spent a year writing requirements, a year building and a year testing, and found out at the end that the business needed something else. Agile approaches deliver in small slices and adjust based on feedback. In practice, "agile" is also one of the most misused words in the industry: teams run every Scrum ceremony and still take months to ship, or adopt a heavyweight framework that recreates the old plan-everything approach. This topic explains what the main approaches are, what they're for, and the flow mathematics that explains why limiting work in progress makes teams faster.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Sprint | A fixed time box, usually 1–2 weeks, in which a Scrum team delivers a useful piece of work. |
+| Product Backlog | The ordered list of everything that might be done to the product. |
+| Product Owner / Scrum Master | The person who decides what's most valuable to build next / the coach for the team's process. |
+| Increment | The usable, finished work produced in a sprint. |
+| Definition of Done (DoD) | The quality checklist every item must meet to count as finished. |
+| Retrospective | A regular meeting where the team reviews how it works and picks improvements. |
+| Kanban board | A board with a column per stage of work, showing every item's state. |
+| WIP limit | A cap on how many items can be in a stage (or the system) at once. |
+| Cycle time / throughput | How long an item takes from start to finish / how many items finish per week. |
+| Velocity | Story points (relative size estimates) completed per sprint: a team's own planning aid. |
+| SAFe | The Scaled Agile Framework, a heavyweight structure for coordinating many teams. |
 
 ### The Agile Manifesto
 
@@ -28,32 +48,34 @@ Values (2001):
 - **Customer collaboration** over contract negotiation.
 - **Responding to change** over following a plan.
 
-"While there is value in the items on the right, we value the items on the left more." The 12 principles add frequent delivery, sustainable pace, technical excellence, simplicity, self-organising teams and regular reflection.
+"While there is value in the items on the right, we value the items on the left more." Its 12 principles add frequent delivery, sustainable pace, technical excellence, simplicity, self-organising teams and regular reflection.
 
 ### Scrum (Scrum Guide 2020)
 
-- **Accountabilities:** Product Owner (maximises value; owns the Product Backlog), Scrum Master (team effectiveness, coaching, removing impediments), Developers (create the Increment; own the Sprint Backlog).
-- **Events:** the Sprint (≤1 month, typically 1–2 weeks) containing Sprint Planning, Daily Scrum, Sprint Review and Sprint Retrospective.
-- **Artifacts and commitments:** Product Backlog → **Product Goal**; Sprint Backlog → **Sprint Goal**; Increment → **Definition of Done**.
-- Empiricism: transparency, inspection, adaptation.
+The **Scrum Guide** is the short official definition of Scrum, by its creators Ken Schwaber and Jeff Sutherland.
+
+- **Accountabilities:** the **Product Owner** maximises value and owns the **Product Backlog** (the ordered list of work); the **Scrum Master** helps the team work effectively, coaches and removes **impediments** (blockers); the **Developers** create the **Increment** (the finished, usable work) and own the **Sprint Backlog** (the work chosen for this sprint).
+- **Events:** the Sprint (at most a month, typically 1–2 weeks) contains **Sprint Planning** (choosing the goal and work), the **Daily Scrum** (a 15-minute daily check on progress), the **Sprint Review** (showing the work to stakeholders) and the **Sprint Retrospective** (improving how the team works).
+- **Artifacts and commitments:** each artifact has a commitment that gives it focus. Product Backlog → **Product Goal** (the long-term objective); Sprint Backlog → **Sprint Goal** (why this sprint matters); Increment → **Definition of Done**.
+- **Empiricism** (deciding based on what's observed, not on predictions): transparency, inspection, adaptation.
 
 Scrum works when there is a meaningful Sprint Goal, a real Definition of Done (including tests and deployment readiness), a Product Owner who can make decisions, and a team protected from mid-sprint churn.
 
 ### Kanban
 
-The Kanban Method (David J. Anderson) practices:
+The Kanban Method, adapted for knowledge work by David J. Anderson from Toyota's manufacturing practice, has six practices:
 1. **Visualise** the workflow (columns reflecting real stages, including waiting states).
 2. **Limit WIP** per column or per person.
-3. **Manage flow:** watch for blocked and ageing items; swarm to finish.
-4. **Make policies explicit:** definitions of each stage, pull criteria, classes of service (expedite, fixed date, standard, intangible).
-5. **Implement feedback loops:** replenishment, stand-ups focused on flow, service delivery reviews.
+3. **Manage flow:** watch for blocked and ageing items; **swarm** (several people working together on one item) to finish them.
+4. **Make policies explicit:** definitions of each stage, **pull criteria** (when an item may move to the next stage), and **classes of service** (different handling for urgent, fixed-date, standard and **intangible** work, such as tech debt with no deadline).
+5. **Implement feedback loops:** **replenishment** (regularly choosing what enters the board next), stand-ups focused on flow, and service delivery reviews.
 6. **Improve collaboratively**, evolve experimentally.
 
 No prescribed roles or iterations; you start with what you do now and evolve.
 
 ### Flow metrics and Little's Law
 
-- **Cycle time:** time from start to done for an item (report percentiles, e.g. 85% finish within 6 days).
+- **Cycle time:** time from start to done for an item. Report it as **percentiles** rather than an average: "the 85th percentile is 6 days" means 85% of items finish within 6 days.
 - **Throughput:** items finished per unit of time.
 - **WIP:** items started but not finished.
 - **Work item age:** how long in-progress items have been open — the best early warning signal.
@@ -87,16 +109,18 @@ Age is the leading signal. Cycle time is only known once an item finishes, but a
 
 ### Scaling frameworks
 
-- **SAFe (Scaled Agile Framework):** organises teams into Agile Release Trains (50–125 people), with **PI Planning** (PI now stands for Planning Interval, renamed from Program Increment in SAFe 6.0, 2023) every 8–12 weeks, a Release Train Engineer, portfolio management layers and many roles. Gives large enterprises a structured way to align; criticised for heaviness and for re-creating waterfall planning at a larger scale.
+- **SAFe (Scaled Agile Framework):** organises teams into **Agile Release Trains** (groups of 50–125 people delivering together), with **PI Planning** (a large joint planning event; PI now stands for Planning Interval, renamed from Program Increment in SAFe 6.0, 2023) every 8–12 weeks, a **Release Train Engineer** (who coordinates the train), portfolio management layers and many roles. It gives large enterprises a structured way to align, but is criticised for heaviness and for re-creating **waterfall** planning (planning everything up front, then executing in sequence) at a larger scale.
 - **LeSS (Large-Scale Scrum):** one Product Owner and one Product Backlog for many teams; emphasises organisational simplification.
 - **Nexus:** Scrum.org's framework for 3–9 Scrum teams with an integration team.
-- **"Spotify model":** squads, tribes, chapters, guilds — a description of one company's organisation at a point in time, not a framework to copy (Spotify itself has said so).
+- **"Spotify model":** **squads** (small teams), **tribes** (groups of squads), **chapters** (people with the same skill across squads) and **guilds** (interest communities). It's a description of one company's organisation at a point in time, not a framework to copy (Spotify itself has said so).
 
 ### Supporting practices
 
-Agile without technical practices fails. XP practices: continuous integration, test-driven development, refactoring, pair/mob programming, small releases, collective ownership. DevOps practices: deployment automation, trunk-based development, observability.
+Agile without technical practices fails: short cycles are impossible if every release needs weeks of manual testing. **XP** (Extreme Programming) practices: continuous integration, **test-driven development** (writing the test before the code), refactoring, **pair or mob programming** (two people, or the whole team, working on the same code together), small releases and collective ownership. DevOps practices: deployment automation, **trunk-based development** (everyone integrating into the main branch at least daily) and observability.
 
 ## How It Works
+
+The diagram shows the Scrum cycle and the Kanban flow side by side. The sequence shows a WIP limit stopping new work from starting, and the team finishing what's already in progress instead.
 
 ```mermaid
 flowchart LR
@@ -188,7 +212,7 @@ sequenceDiagram
 
 **Model answer:**
 - **Individuals and interactions over processes and tools:** collaboration and conversation solve problems better than rigid process; tools support people.
-- **Working software over comprehensive documentation:** progress is measured by usable increments; documentation is valuable when it serves a purpose (ADRs, runbooks), not as a substitute for delivery.
+- **Working software over comprehensive documentation:** progress is measured by usable increments; documentation is valuable when it serves a purpose (**ADRs**, architecture decision records; **runbooks**, step-by-step operating guides), not as a substitute for delivery.
 - **Customer collaboration over contract negotiation:** work with customers continuously to learn what they need, rather than fixing everything upfront.
 - **Responding to change over following a plan:** plans are useful, but adapt as you learn.
 
@@ -240,7 +264,7 @@ Kanban practices: **visualise** the workflow; **limit work in progress**; **mana
 WIP limits matter because:
 - **Context switching** wastes time; finishing work is faster than juggling many items.
 - **Little's Law:** with the same throughput, lower WIP means shorter cycle times.
-- **Bottlenecks become visible:** when a column hits its limit, upstream stops pulling and people help downstream (e.g. reviewing PRs instead of starting new work).
+- **Bottlenecks become visible:** when a column hits its limit, upstream stops pulling and people help downstream (for example, reviewing pull requests instead of starting new work).
 - **Predictability improves:** less variability in cycle times, enabling probabilistic forecasts.
 
 Start with WIP limits slightly below current WIP and adjust based on flow data.
@@ -336,11 +360,11 @@ Safety, data, few concrete actions with owners, follow-through and escalation of
 **Model answer:**
 Velocity (story points completed per sprint) is a **team-internal planning aid**, not a productivity measure:
 - **Points are relative and team-specific** — comparing teams is meaningless.
-- **Easy to game:** inflate estimates and velocity "improves" without any change in output (Goodhart's law).
+- **Easy to game:** inflate estimates and velocity "improves" without any change in output (**Goodhart's law**: when a measure becomes a target, it stops being a good measure).
 - **Measures output, not outcomes** — completing points doesn't mean customer value or quality.
 - **Encourages bad behaviour:** avoiding bug fixes and improvement work that "don't have points", splitting stories artificially, cutting quality to finish.
 
-Better: use velocity (or throughput) only for the team's own forecasting; measure **outcomes** (customer and business metrics), **flow** (cycle time, throughput, predictability), **quality** (change failure rate, escaped defects) and **DORA** metrics at team or system level, plus team health.
+Better: use velocity (or throughput) only for the team's own forecasting; measure **outcomes** (customer and business metrics), **flow** (cycle time, throughput, predictability), **quality** (change failure rate, **escaped defects**: bugs found after release) and **DORA** metrics at team or system level, plus team health.
 
 **What the interviewer is looking for:**
 Understanding of velocity's purpose, gaming risk, and better alternatives.
@@ -384,7 +408,7 @@ Data first, root-cause reduction, explicit policies, capacity allocation or rota
 - **Definition of Done (DoD):** the shared quality standard an increment must meet to be considered done — e.g. code reviewed, automated tests passing, security scans clean, documentation updated, deployed to production (or releasable) behind a flag, monitoring and alerts in place, accessibility checked. It's a commitment in Scrum; without it, "done" hides undone work and technical debt.
 - **Definition of Ready (DoR):** optional criteria for backlog items before starting (clear acceptance criteria, dependencies identified, small enough). Useful as a guide, but if applied rigidly it becomes a gate that slows flow and creates handoffs — teams should be able to refine items collaboratively.
 
-Make the DoD strict and evolve it upward as capabilities improve (e.g. add "deployed to production" once CD is in place). Keep DoR lightweight.
+Make the DoD strict and evolve it upward as capabilities improve (for example, add "deployed to production" once **CD**, continuous deployment, is in place). Keep DoR lightweight.
 
 **What the interviewer is looking for:**
 Clear definitions, examples, DoD as non-negotiable quality and DoR as a lightweight guide.

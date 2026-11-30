@@ -6,19 +6,36 @@ tags: [interviews, star]
 level: Senior
 estimatedMinutes: 45
 related: [hiring-interviewing, influence-without-authority]
-lastReviewed: 2026-11-27
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Behavioural interviews assume **past behaviour predicts future behaviour**. You'll be asked "Tell me about a time when…" and probed for specifics.
+- **Behavioural interviews** ask about what you actually did in past situations, on the principle that **past behaviour predicts future behaviour**. You'll be asked "Tell me about a time when…" and then probed for specifics.
 - Structure answers with **STAR**: **S**ituation, **T**ask, **A**ction, **R**esult — spending most time on *your* actions and the measurable result, then add what you **learned** (STAR+L).
-- Prepare a **story bank** of 8–12 real, detailed stories that cover common competencies (conflict, failure, influence, leadership, ambiguity, delivery under pressure, mentoring) and can be adapted to many questions.
+- Prepare a **story bank** of 8–12 real, detailed stories that cover common **competencies** (the skills and behaviours being assessed) (conflict, failure, influence, leadership, ambiguity, delivery under pressure, mentoring) and can be adapted to many questions.
 - At senior, staff and manager levels, interviewers look for **scope, judgement, influence and reflection**, not heroics. Say "I", quantify impact, and be honest about trade-offs and mistakes.
-- Keep answers to **~2–3 minutes**, lead with a one-line summary, and invite follow-up rather than monologuing.
+- Keep answers to **about 2–3 minutes**, lead with a one-line summary, and invite follow-up rather than monologuing.
 
 ## Core Concepts
+
+### Why this matters
+
+At senior levels, behavioural interviews often decide the outcome and the level of the offer. Strong engineers lose them not for lack of experience, but because their answers wander: five minutes of background, "we" instead of "I", no numbers, no clear ending. The interviewer can't score what they can't hear. A simple structure and a few well-prepared stories turn real experience into evidence an interviewer can use. The same skill helps in promotion cases and performance reviews.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Behavioural question | A question about what you did in a real past situation: "Tell me about a time when…". |
+| STAR (+L) | Situation, task, action, result (plus learning): a structure for answering. |
+| Competency | A skill or behaviour being assessed, such as ownership, influence or judgement. |
+| Story bank | A prepared set of real experiences, each noted in STAR form and tagged by competency. |
+| Headline | A one-sentence summary at the start of an answer, saying what the story shows. |
+| Probe / follow-up | The interviewer's next questions, digging into detail, alternatives and reasoning. |
+| Brag document | A running personal log of your work, decisions and their measurable impact. |
+| Senior+ | Senior, staff, principal and manager levels, where scope and judgement matter most. |
 
 ### The STAR structure
 
@@ -42,7 +59,7 @@ Lead with a **headline**: "This is about how I got three teams to agree on a sha
 - **Self-awareness:** honest about mistakes, what you learned, how you changed.
 - **Values:** customer focus, integrity, respect.
 
-Many companies publish their values or leadership principles (e.g. Amazon's Leadership Principles); map your stories to them before the interview.
+Many companies publish their values or leadership principles (for example Amazon's Leadership Principles, such as "Customer Obsession" and "Ownership"); map your stories to them before the interview.
 
 ### Building a story bank
 
@@ -61,6 +78,8 @@ Many companies publish their values or leadership principles (e.g. Amazon's Lead
 > **R:** Migrated in 10 weeks with no customer-facing incidents; payments SEV2s dropped from ~4/month to <1; the engineer I paired with was promoted.
 > **L:** I'd involve the reporting stakeholders even earlier — their late requirements cost us two weeks.
 
+The technical terms in it: a **SEV2** is a serious, but not top-severity, incident. An **RFC** (request for comments) is a written proposal shared for feedback. **Pre-wiring** means discussing a proposal one-to-one with each decision-maker before the group meeting. **CDC** (change data capture) streams database changes to another system, here a **read replica** (a read-only copy). **Dual-write** means writing to the old and new databases at once during a migration.
+
 ### Worked example: rewriting a weak answer
 
 The question: *"Tell me about a time you improved the reliability of a system."* Here is the same real experience told twice:
@@ -70,13 +89,15 @@ The question: *"Tell me about a time you improved the reliability of a system."*
 | Headline | *(none: starts with the company's history)* | "I led the work that took our checkout API from 99.5% to 99.95% availability in a quarter." | The interviewer knows where the story is going and what to listen for |
 | Situation | Two minutes on the architecture, the team and a reorg | "Checkout had 3–4 customer-facing outages a month, mostly from one payment provider timing out." | One or two sentences with the stakes |
 | Task | "We needed to make it more reliable." | "As tech lead, I owned the reliability plan. Nobody had set a target." | Says what *you* owned and why it was hard |
-| Action | "We added retries and some monitoring, and things got better." | "I set an SLO with product, so we had a target and an error budget. I found that 70% of the failures were provider timeouts, so I added a circuit breaker and a fallback provider. I paired a mid-level engineer on the load tests, and I made the trade-off explicit with product: two weeks of feature work for this." | "I", specific decisions, why, and the people involved |
+| Action | "We added retries and some monitoring, and things got better." | "I set an **SLO** (a reliability target) with product, so we had a target and an **error budget** (the downtime the target allows). I found that 70% of the failures were provider timeouts, so I added a **circuit breaker** (which stops calling a failing dependency for a while) and a fallback provider. I paired a mid-level engineer on the load tests, and I made the trade-off explicit with product: two weeks of feature work for this." | "I", specific decisions, why, and the people involved |
 | Result | "It went a lot better after that." | "Availability went from 99.5% to 99.95%, and outages fell from 3–4 a month to one in the next quarter. The circuit breaker pattern was adopted by two other teams." | Numbers, and impact beyond the immediate team |
 | Learning | *(none)* | "I'd set the SLO first next time. Arguing about priorities without a target cost us three weeks." | Shows reflection, and gives the interviewer a natural next question |
 
-The strong version is **shorter in total** (about two and a half minutes), because the situation is cut down and the time goes to actions and results. Nothing in it is invented: the difference is preparation. The numbers and decisions came from the candidate's brag document, not from memory on the day.
+The strong version is **shorter in total** (about two and a half minutes), because the situation is cut down and the time goes to actions and results. Nothing in it is invented: the difference is preparation. The numbers and decisions came from the candidate's **brag document** (a running log of their work and its impact), not from memory on the day.
 
 ## How It Works
+
+The flowchart shows how a strong answer is built, from headline to learning. The sequence shows how an interviewer probes an answer, and what each follow-up is checking.
 
 ```mermaid
 flowchart TD
@@ -404,7 +425,7 @@ Evidence, pre-wiring, adapting to feedback, pilots, making the right path easy a
 *Example:*
 - **S:** Our organisation of 120 engineers deployed a monolith weekly with a 4-hour release process; lead time was 9 days and change failure rate around 25%.
 - **T:** As principal engineer, I was asked to lead the move to continuous delivery without stopping feature work.
-- **A:** I baselined DORA metrics and mapped the value stream with teams to find where time went (manual regression, release coordination, long-lived branches). I wrote the strategy with three guiding policies — trunk-based development with flags, automated test gates, independent module deployments — and secured a VP sponsor and 15% capacity per team for two quarters. I formed a working group of tech leads, ran pilots with two volunteer teams, and built pipeline templates with the platform team. I published monthly progress and adjusted the plan when a team showed modularisation was harder than expected.
+- **A:** I baselined **DORA metrics** (deployment frequency, lead time, change failure rate, recovery time) and mapped the **value stream** (every step from idea to production) with teams to find where time went (manual regression, release coordination, long-lived branches). I wrote the strategy with three guiding policies — trunk-based development with flags, automated test gates, independent module deployments — and secured a VP sponsor and 15% capacity per team for two quarters. I formed a working group of tech leads, ran pilots with two volunteer teams, and built pipeline templates with the platform team. I published monthly progress and adjusted the plan when a team showed modularisation was harder than expected.
 - **R:** In nine months, deployments went from weekly to ~15 per day, lead time dropped to under a day, and change failure rate fell to ~8%. Engineer survey scores on "ease of shipping" doubled.
 - **L:** Securing capacity up front was decisive; I'd involve QA leads earlier, as their role change created anxiety we addressed late.
 
@@ -427,7 +448,7 @@ Organisational scope, diagnosis with data, strategy, sponsorship, coalition and 
 *Example:*
 - **S:** We needed to choose a strategy for multi-region support for an enterprise customer contract, with unclear future demand and a fixed deadline.
 - **T:** As lead architect, I had to recommend an approach within three weeks.
-- **A:** I clarified what was actually required (contractual RPO/RTO, data residency) vs assumed ("active-active everywhere"). I identified the irreversible parts (data partitioning model) vs reversible ones (traffic routing). I ran a one-week spike on the riskiest assumption (database replication lag under load). I wrote an ADR recommending active-passive with geo-partitioned customer data — meeting the contract, keeping the path to active-active open — with explicit revisit triggers (more than three enterprise customers needing it, or latency SLAs below 100 ms in a second region).
+- **A:** I clarified what was actually required (the contractual **RPO/RTO**, how much data we could lose and how fast we had to recover; **data residency**, where data must be stored) vs assumed ("active-active everywhere"). I identified the irreversible parts (data partitioning model) vs reversible ones (traffic routing). I ran a one-week spike on the riskiest assumption (database replication lag under load). I wrote an **ADR** (architecture decision record) recommending active-passive with geo-partitioned customer data — meeting the contract, keeping the path to active-active open — with explicit revisit triggers (more than three enterprise customers needing it, or latency SLAs below 100 ms in a second region).
 - **R:** We met the contract deadline at about 40% of the cost of active-active. Eighteen months later, a revisit trigger fired and we extended to active-active for two regions, building on the partitioning model without rework.
 - **L:** Separating reversible from irreversible decisions and writing revisit triggers made it possible to decide quickly without over-engineering.
 
