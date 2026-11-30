@@ -6,28 +6,47 @@ tags: [git, github, branching, trunk-based, pull-requests]
 level: Senior
 estimatedMinutes: 70
 related: [ci-cd-pipelines, code-review, release-management, dora-metrics]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Choose a **branching strategy** for how you release: short-lived branches into one main branch (trunk-based development or GitHub Flow) suit continuously delivered services; GitFlow's long-lived branches mostly add delay, and its author says so.
-- **Protect main with rules, not trust:** required status checks, required reviews from code owners, no force pushes, and a merge queue when many people merge. On GitHub, **rulesets** apply these consistently across repositories.
-- **History is a tool:** small, focused commits with messages that explain *why* make `git bisect`, `git revert` and reviews work. Pick one merge strategy per repository (often squash) and stick to it.
-- **Git is forgiving if you know the tools:** `revert` for shared history, `reset` and `restore` for local work, and the **reflog** to recover almost anything.
-- At organisation scale, treat GitHub as a platform: teams from the identity provider, least-privilege access, settings as code, and governed GitHub Actions with pinned actions and short-lived credentials.
+- A **branching strategy** is the team's rule for how work moves from individual branches into the code that gets released. Choose it to match how you release. Short-lived branches merged into one main branch (**trunk-based development** or **GitHub Flow**) suit services that deploy continuously. **GitFlow**'s long-lived branches mostly add delay, and its own author says so.
+- **Protect the main branch with rules, not trust:** require automated checks to pass, require reviews from the code's owners, block **force pushes** (overwriting shared history), and use a **merge queue** when many people merge. On GitHub, **rulesets** apply these consistently across repositories.
+- **History is a tool:** small, focused **commits** (saved snapshots of changes) with messages that explain *why* make `git bisect` (finding which commit introduced a bug), `git revert` (undoing a commit) and reviews work. Pick one merge strategy per repository (often squash) and stick to it.
+- **Git is forgiving if you know the tools:** `revert` for shared history, `reset` and `restore` for local work, and the **reflog** (Git's log of where your branches recently pointed) to recover almost anything.
+- At organisation scale, treat GitHub as a platform: teams synced from the company login system, **least-privilege** access (only the permissions each person needs), settings managed as code, and governed **GitHub Actions** (GitHub's automation workflows) with pinned versions and short-lived credentials.
 
 ## Core Concepts
+
+### Why this matters
+
+Git is the history of everything a team has built, and GitHub is where that work is reviewed, tested and released. The habits around them decide how quickly changes reach production, how easy it is to find what broke, and how safe the codebase is from mistakes and attackers. A team with month-long branches, "fix" commit messages and no branch protection loses days to merge conflicts and hours to every investigation.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Repository (repo) | A project's files plus their full change history. |
+| Commit | A saved snapshot of changes, with an author, a message and a unique id (a **SHA**, a long hexadecimal hash). |
+| Branch | A movable pointer to a line of commits, used to work on something without affecting `main`. |
+| `main` (trunk) | The primary branch that releases come from. |
+| Merge / rebase | Two ways to combine one branch's work into another. **Merge** joins histories; **rebase** replays commits on top of another branch. |
+| Pull request (PR) | A request to merge a branch, where the change is reviewed and checked. |
+| CI / status checks | Automated builds and tests that run on each change. A **status check** is one such result shown on a pull request. |
+| Feature flag | A setting that turns unfinished code on or off without deploying, so it can be merged early. |
+| CODEOWNERS | A file mapping parts of the repository to the teams that must review changes to them. |
+| HEAD | Git's pointer to the commit you currently have checked out. |
 
 ### Branching strategies
 
 | Strategy | How it works | Fits | Costs |
 |---|---|---|---|
-| **Trunk-based development** | Everyone integrates into `main` at least daily, through very short-lived branches or directly; unfinished work hides behind feature flags | Continuously delivered services and web apps | Needs strong CI, fast reviews and feature flags |
+| **Trunk-based development** | Everyone **integrates** (merges their work) into `main` at least daily, through very short-lived branches or directly; unfinished work hides behind feature flags | Continuously delivered services and web apps | Needs strong CI, fast reviews and feature flags |
 | **GitHub Flow** | Branch from `main`, open a pull request, review, merge, deploy | Most teams on GitHub; close to trunk-based when branches are short | Long-lived branches creep back in without discipline |
 | **GitLab Flow** | GitHub Flow plus environment or release branches (`production`, `release/2.4`) | Products with scheduled releases or several supported versions | More branches to keep in sync |
-| **GitFlow** | Long-lived `develop` and `main`, plus feature, release and hotfix branches | Software shipped in explicit versions, such as installed products | Slow integration and merge pain; Vincent Driessen, its author, added a 2020 note that it isn't suited to continuously delivered web apps |
+| **GitFlow** | Long-lived `develop` and `main`, plus feature, release and **hotfix** (urgent production fix) branches | Software shipped in explicit versions, such as installed products | Slow integration and merge pain; Vincent Driessen, its author, added a 2020 note that it isn't suited to continuously delivered web apps |
 
 The key variable is **how long work stays unintegrated**. The longer a branch lives, the bigger the merge, the later the feedback and the higher the risk.
 
@@ -35,7 +54,7 @@ The key variable is **how long work stays unintegrated**. The longer a branch li
 
 | Strategy | Result on `main` | Good for | Watch out for |
 |---|---|---|---|
-| **Merge commit** | All branch commits plus a merge commit | Keeping exact history of how work was done | Noisy history; harder bisecting unless you use first-parent views |
+| **Merge commit** | All branch commits plus a merge commit | Keeping exact history of how work was done | Noisy history; harder bisecting unless you use **first-parent** views (following only the merges into `main`) |
 | **Squash and merge** | One commit per pull request | Clean, linear history; one revert undoes one change | Loses intermediate commits; big pull requests become big commits |
 | **Rebase and merge** | Branch commits replayed on top of `main`, linear | Well-crafted commit series worth keeping | Every commit must build and pass, or bisect suffers |
 
@@ -45,8 +64,8 @@ The key variable is **how long work stays unintegrated**. The longer a branch li
 
 - **One logical change per commit,** which builds and passes tests.
 - **A subject line in the imperative,** about 50 characters, and a body that explains *why*: "Retry payment capture on 503 from the provider" plus the reason and link.
-- **Conventional Commits** (`feat:`, `fix:`, `docs:`, `feat!:` for breaking changes) make history machine-readable, so tools can generate changelogs and versions.
-- **Signed commits** (with SSH or GPG keys, or keyless with Sigstore's gitsign) prove who made a commit. GitHub shows them as "Verified".
+- **Conventional Commits** (a standard format of message prefixes: `feat:`, `fix:`, `docs:`, `feat!:` for breaking changes) make history machine-readable, so tools can generate **changelogs** (lists of what changed in each release) and version numbers.
+- **Signed commits** prove who made a commit, using a cryptographic signature: with SSH or GPG keys, or "keyless" with Sigstore's gitsign. GitHub shows them as "Verified".
 
 ### Protecting main on GitHub
 
@@ -55,21 +74,26 @@ The key variable is **how long work stays unintegrated**. The longer a branch li
 - **Require a pull request** with approvals, including from **CODEOWNERS** for the paths changed, and dismiss stale approvals after new pushes.
 - **Require status checks** to pass, with the branch up to date or through a **merge queue**.
 - **Block force pushes and deletions,** and optionally require linear history and signed commits.
-- **Restrict bypass** to a small list, such as a break-glass team, with every bypass recorded.
+- **Restrict bypass** to a small list, such as a **break-glass** team (for emergencies only), with every bypass recorded.
 
 A **merge queue** tests each pull request combined with the ones ahead of it before merging, so `main` stays green when many people merge at once. Workflows must listen for the `merge_group` event as well as `pull_request`.
 
 ### GitHub as a platform
 
-- **Access:** teams synced from the identity provider, roles by least privilege (read, triage, write, maintain, admin), and GitHub Apps rather than personal tokens for automation.
-- **Settings as code:** repository templates, organisation rulesets and tools such as the Terraform GitHub provider keep hundreds of repositories consistent.
-- **Actions governance:** an allow-list of actions, third-party actions **pinned to a full commit SHA**, default `GITHUB_TOKEN` permissions set to read-only, OIDC instead of stored cloud keys, and environments with required reviewers for production.
+- **Access:** teams synced from the **identity provider** (the company's central login system, such as Microsoft Entra ID or Okta), roles by least privilege (read, triage, write, maintain, admin), and **GitHub Apps** rather than personal access tokens for automation.
+- **Settings as code:** repository templates, organisation rulesets and tools such as the Terraform GitHub provider (which manages GitHub settings from configuration files) keep hundreds of repositories consistent.
+- **Actions governance:**
+  - an allow-list of permitted actions;
+  - third-party actions **pinned to a full commit SHA**, so a compromised tag can't swap in malicious code;
+  - the default `GITHUB_TOKEN` permissions set to read-only;
+  - **OIDC** (short-lived identity tokens exchanged for cloud credentials) instead of stored cloud keys;
+  - and **environments** with required reviewers before deploying to production.
 
 ### Worked example: finding a regression with git bisect
 
 A pricing bug appears in production. Version 4.12 was fine; `main` now has **120 commits** since then. Checking each commit by hand could take a day.
 
-`git bisect` does a binary search: mark one good and one bad commit, and Git checks out the midpoint each time. 120 commits need at most **⌈log₂ 120⌉ = 7 steps**.
+`git bisect` does a **binary search**: mark one good and one bad commit, and Git checks out the midpoint each time, halving the range at every step. 120 commits need at most **⌈log₂ 120⌉ = 7 steps**.
 
 ```bash
 git bisect start
@@ -145,7 +169,7 @@ flowchart LR
 - **Long-lived feature branches** — weeks of divergence, painful merges and late surprises.
 - **`develop` branch theatre** — GitFlow adopted for a continuously deployed web app, adding a branch that only delays integration.
 - **Force-pushing shared branches** — rewriting history other people have built on.
-- **"WIP" and "fix" commit messages** on `main` — history nobody can use to understand a change.
+- **"WIP" (work in progress) and "fix" commit messages** on `main` — history nobody can use to understand a change.
 - **Unprotected main** — direct pushes, skipped checks, and admins bypassing rules without a trace.
 - **Unpinned third-party actions** — a moved tag runs someone else's new code with your secrets, as in the 2025 compromise of the `tj-actions/changed-files` action.
 - **Personal access tokens for automation** — long-lived, over-privileged, and tied to someone who might leave.
@@ -160,7 +184,7 @@ flowchart LR
 2. Introduced **organisation rulesets** targeted by a repository property: required checks, code-owner review, no force pushes, and a merge queue on the five busiest repositories.
 3. Set **squash merge** as the only method for services, with Conventional Commit titles checked in CI.
 4. Cut organisation admins to 4, synced teams from the identity provider, and replaced personal tokens with GitHub Apps.
-5. Pinned all third-party actions to commit SHAs with Dependabot updating them, and set default token permissions to read-only.
+5. Pinned all third-party actions to commit SHAs, with **Dependabot** (GitHub's automated dependency updater) updating them, and set default token permissions to read-only.
 
 **Outcome:** Median branch age fell from 11 days to under 2, the stabilisation week disappeared for services, and deploy frequency rose from weekly to several times a day. A later attempt to push directly to `main` with a stolen token was blocked by the rulesets.
 
@@ -185,7 +209,7 @@ The strategies differ mainly in **how long work stays separate from the main lin
 - Several versions supported in the field: `main` plus release branches, fixing on `main` first and backporting.
 - Very rarely: GitFlow, and only if release cycles are genuinely long and versioned.
 
-The DORA research associates trunk-based development, with three or fewer active branches and merges at least daily, with higher delivery performance.
+The **DORA** research (a long-running study of software delivery performance, see DORA Metrics) associates trunk-based development, with three or fewer active branches and merges at least daily, with higher delivery performance.
 
 **What the interviewer is looking for:**
 Branch lifetime as the core difference, a clear description of each, matching the strategy to how the software is released, and awareness of the evidence.
@@ -460,7 +484,7 @@ Repository size usually comes from **large binary files in history** or simply *
 **Find the cause:** `git count-objects -vH` shows the size, and `git filter-repo --analyze` (or `git rev-list --objects --all` with size sorting) shows the largest files and directories in history.
 
 **Large binaries:**
-- Move binary assets to **Git LFS,** which stores pointers in Git and the files in separate storage.
+- Move binary assets to **Git LFS** (Large File Storage), which stores small pointers in Git and the files themselves in separate storage.
 - Removing existing large files from history requires **rewriting history** with `git filter-repo`. It changes every later commit ID, so it needs coordination: everyone re-clones, open pull requests are rebased, and forks keep the old data.
 - Prevent recurrence with a push rule or pre-receive check on file size, and a `.gitattributes` file routing binary types to LFS.
 
@@ -530,7 +554,7 @@ Why authorship needs proof, SSH, GPG and keyless options, automation, a staged r
 A GitHub organisation holds a company's code, so access needs the same care as production systems. The principles are **central identity, least privilege and no personal credentials for automation**.
 
 **Identity:**
-- **Single sign-on** through the company identity provider, with SCIM provisioning so leavers lose access automatically.
+- **Single sign-on** through the company identity provider, with **SCIM** provisioning (a standard for automatically creating and removing user accounts), so leavers lose access automatically.
 - **Two-factor authentication required,** preferably with passkeys or security keys.
 
 **Teams and roles:**
@@ -797,12 +821,12 @@ Open source brings real benefits: better tools, hiring and influence. It also ca
 
 **Contributing to other projects:**
 - **Pre-approved for most contributions:** bug fixes and small improvements to projects the company uses, under common permissive licences.
-- **Contributor agreements:** know whether the company allows engineers to sign a project's CLA, or whether a corporate CLA is needed. Some projects use the **Developer Certificate of Origin** instead, with a `Signed-off-by` line (`git commit -s`).
+- **Contributor agreements:** know whether the company allows engineers to sign a project's **CLA** (contributor licence agreement, which grants the project rights to your contribution), or whether a corporate CLA is needed. Some projects use the **Developer Certificate of Origin** instead, with a `Signed-off-by` line (`git commit -s`).
 - **No confidential information:** no internal code, data, hostnames or credentials in contributions.
 - Use **company or personal accounts** consistently, as the policy defines.
 
 **Publishing company projects:**
-- **A light review:** legal (licence choice and IP), security (secret scanning of the full history, no internal details) and an owner committed to maintaining it.
+- **A light review:** legal (licence choice and **IP**, intellectual property), security (secret scanning of the full history, no internal details) and an owner committed to maintaining it.
 - **Standard files:** `LICENSE`, `README`, `CONTRIBUTING`, `CODE_OF_CONDUCT` and `SECURITY.md` with a vulnerability reporting route.
 - **Secure defaults for the repository:** rulesets, required reviews, Dependabot, secret scanning and signed releases.
 - **A home:** a dedicated organisation for open-source projects, separate from private code.
