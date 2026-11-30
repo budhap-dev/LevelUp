@@ -10182,5 +10182,426 @@
       "applied-cryptography",
       "networking-fundamentals"
     ]
+  },
+  {
+    "id": "lost-update",
+    "term": "Lost Update",
+    "aka": [
+      "Read-modify-write race"
+    ],
+    "group": "data",
+    "definition": "A concurrency bug where two transactions read the same value, each computes a new value from it, and the second write silently overwrites the first.",
+    "details": [
+      "It happens at read committed, the default in PostgreSQL, SQL Server and Oracle, because a plain SELECT takes no lock.",
+      "Fixes: an atomic UPDATE that does the arithmetic in the database, SELECT … FOR UPDATE, or a version column checked on write.",
+      "MySQL InnoDB at repeatable read doesn't detect it. PostgreSQL at repeatable read raises a serialisation error instead."
+    ],
+    "useCases": [
+      "Spotting the bug in ORM code that loads, changes and saves an entity.",
+      "Choosing how to protect counters, balances and stock levels."
+    ],
+    "related": [
+      "transactions-concurrency-control",
+      "databases-sql-nosql"
+    ]
+  },
+  {
+    "id": "write-skew",
+    "term": "Write Skew",
+    "aka": [
+      "Snapshot isolation anomaly"
+    ],
+    "group": "data",
+    "definition": "An anomaly where two transactions read overlapping data, each updates a different row, and together they break a rule each one checked.",
+    "details": [
+      "Snapshot isolation (repeatable read in PostgreSQL, serializable in Oracle) allows it, because neither transaction overwrites the other.",
+      "Classic example: two on-call doctors both see the other is on call and both go off call.",
+      "Prevent it with serializable isolation, by locking a common parent row (materialising the conflict), or with a constraint."
+    ],
+    "useCases": [
+      "Reviewing rules that span several rows, such as limits, rotas and bookings."
+    ],
+    "related": [
+      "transactions-concurrency-control",
+      "databases-sql-nosql"
+    ]
+  },
+  {
+    "id": "pessimistic-locking",
+    "term": "Pessimistic Locking",
+    "aka": [
+      "SELECT … FOR UPDATE",
+      "Row locking"
+    ],
+    "group": "data",
+    "definition": "Locking rows when they are read, so other transactions that want to change them wait until the first transaction commits.",
+    "details": [
+      "In SQL this is usually SELECT … FOR UPDATE inside a short transaction.",
+      "It suits hot rows where conflicts are frequent, but it holds locks, so it can't span user think-time or remote calls.",
+      "Lock rows in a consistent order to avoid deadlocks."
+    ],
+    "useCases": [
+      "Moving money out of an account many jobs touch at once.",
+      "Multi-step logic that must see the latest committed value."
+    ],
+    "related": [
+      "transactions-concurrency-control",
+      "databases-sql-nosql"
+    ]
+  },
+  {
+    "id": "skip-locked",
+    "term": "SKIP LOCKED",
+    "aka": [
+      "FOR UPDATE SKIP LOCKED",
+      "Table-backed queue"
+    ],
+    "group": "data",
+    "definition": "A locking option that makes a query skip rows other transactions have locked instead of waiting for them.",
+    "details": [
+      "Supported by PostgreSQL, MySQL 8.0+ and Oracle. SQL Server has the similar READPAST hint.",
+      "Lets several workers take different jobs from the same table without blocking each other.",
+      "Combine it with a claim timeout, idempotent jobs and a dead-letter status."
+    ],
+    "useCases": [
+      "Job queues and outbox relays inside the main database.",
+      "Handing out \"best available\" items to concurrent buyers."
+    ],
+    "related": [
+      "transactions-concurrency-control",
+      "messaging-event-streaming"
+    ]
+  },
+  {
+    "id": "deadlock",
+    "term": "Deadlock",
+    "aka": [
+      "Lock cycle"
+    ],
+    "group": "data",
+    "definition": "A cycle of transactions each waiting for a lock another one holds, so none can continue until the database aborts one of them.",
+    "details": [
+      "PostgreSQL checks for cycles after deadlock_timeout (1 second by default) and aborts a victim with SQLSTATE 40P01.",
+      "Most come from code paths that lock the same rows in different orders, or batches updated in random order.",
+      "Prevent with a consistent lock order and short transactions, and retry the aborted transaction."
+    ],
+    "useCases": [
+      "Diagnosing intermittent errors under load.",
+      "Designing batch jobs that update many rows."
+    ],
+    "related": [
+      "transactions-concurrency-control"
+    ]
+  },
+  {
+    "id": "advisory-lock",
+    "term": "Advisory Lock",
+    "aka": [
+      "Application lock",
+      "pg_advisory_lock"
+    ],
+    "group": "data",
+    "definition": "A lock on an application-chosen key rather than on a row or table, enforced by the database only between code that asks for the same key.",
+    "details": [
+      "PostgreSQL offers session-level and transaction-level versions, plus non-blocking try variants.",
+      "Session-level advisory locks break behind connection poolers in transaction mode. Prefer the transaction-level form there.",
+      "An advisory lock isn't a fence for work outside the database. Combine it with fencing tokens for that."
+    ],
+    "useCases": [
+      "Running a scheduled job on exactly one replica.",
+      "Serialising work per tenant without a dedicated row."
+    ],
+    "related": [
+      "transactions-concurrency-control",
+      "distributed-systems-fundamentals"
+    ]
+  },
+  {
+    "id": "llm-as-a-judge",
+    "term": "LLM-as-a-Judge",
+    "aka": [
+      "LLM judge",
+      "Model-graded evaluation"
+    ],
+    "group": "ai",
+    "definition": "Using a language model to grade another model's outputs against a written rubric, so judgement-based criteria can be evaluated at scale.",
+    "details": [
+      "Works best with one criterion per judge, a binary verdict, the relevant context, and reasoning before the verdict.",
+      "Known biases include position bias in pairwise comparisons, a preference for longer answers, and a preference for outputs like its own.",
+      "Must be validated against domain experts' labels, especially on how many real failures it catches."
+    ],
+    "useCases": [
+      "Grading faithfulness, completeness or policy compliance in CI.",
+      "Scoring sampled production traces for drift monitoring."
+    ],
+    "related": [
+      "ai-evaluation-engineering",
+      "llms-rag-agents"
+    ]
+  },
+  {
+    "id": "pairwise-evaluation",
+    "term": "Pairwise Evaluation",
+    "aka": [
+      "Pairwise comparison",
+      "A/B judging"
+    ],
+    "group": "ai",
+    "definition": "Evaluation that shows a grader two outputs for the same input and asks which is better, instead of scoring each output on its own.",
+    "details": [
+      "More sensitive to small differences than absolute scores, which suits comparing two versions.",
+      "Run every pair in both orders and only count consistent preferences, to cancel position bias.",
+      "It says which version is better, not whether either is good enough."
+    ],
+    "useCases": [
+      "Choosing between two prompts or models for style and helpfulness."
+    ],
+    "related": [
+      "ai-evaluation-engineering"
+    ]
+  },
+  {
+    "id": "inter-annotator-agreement",
+    "term": "Inter-annotator Agreement",
+    "aka": [
+      "Cohen's kappa",
+      "Inter-rater reliability"
+    ],
+    "group": "ai",
+    "definition": "A measure of how often independent human labellers give the same label to the same item, usually corrected for agreement by chance.",
+    "details": [
+      "Cohen's kappa is common for two labellers: 1 is perfect agreement and 0 is no better than chance.",
+      "If experts don't agree with each other, the criterion is unclear, and no automated judge can be validated against it.",
+      "Track it per criterion and per labeller, and use disagreements to sharpen the guidelines."
+    ],
+    "useCases": [
+      "Checking a labelling rubric before calibrating an LLM judge.",
+      "Running a human review programme."
+    ],
+    "related": [
+      "ai-evaluation-engineering",
+      "ai-ml-fundamentals"
+    ]
+  },
+  {
+    "id": "failure-taxonomy",
+    "term": "Failure Taxonomy",
+    "aka": [
+      "Error analysis",
+      "Open and axial coding"
+    ],
+    "group": "ai",
+    "definition": "A grouped, counted list of the ways an AI feature's outputs go wrong, built by reading real traces and annotating them.",
+    "details": [
+      "Built by writing free-text notes on 100–200 traces (open coding), then grouping them into failure types (axial coding).",
+      "A few failure types usually account for most problems, which tells you what to fix and what to evaluate.",
+      "Each important type becomes a grader and a slice of the evaluation dataset."
+    ],
+    "useCases": [
+      "Deciding which metrics an LLM feature needs.",
+      "Prioritising prompt, retrieval and product fixes."
+    ],
+    "related": [
+      "ai-evaluation-engineering"
+    ]
+  },
+  {
+    "id": "eval-regression-gate",
+    "term": "Eval Regression Gate",
+    "aka": [
+      "Evaluation gate",
+      "Quality gate for LLMs"
+    ],
+    "group": "ai",
+    "definition": "A CI check that runs an evaluation suite on a changed prompt, model or setting and blocks the change if quality drops by more than the noise.",
+    "details": [
+      "Combines hard gates (safety, format) with statistical gates on quality, compared with a baseline on the same cases.",
+      "Usually tiered: a fast suite on every pull request, a full suite before release.",
+      "Shows reviewers the cases that flipped from pass to fail, not just the averages."
+    ],
+    "useCases": [
+      "Stopping a prompt edit or model migration from silently making outputs worse."
+    ],
+    "related": [
+      "ai-evaluation-engineering",
+      "testing-strategy"
+    ]
+  },
+  {
+    "id": "model-cascade",
+    "term": "Model Cascade",
+    "aka": [
+      "LLM routing",
+      "Model router"
+    ],
+    "group": "ai",
+    "definition": "A design that sends each request to a cheaper model first and escalates to a more capable one only when needed, decided by a router or a check on the output.",
+    "details": [
+      "Moves the quality, cost and latency frontier, because most traffic is often simple.",
+      "Its quality depends on how well the router or checker decides when to escalate, so that decision needs evaluating too."
+    ],
+    "useCases": [
+      "Cutting LLM costs without lowering quality on hard requests."
+    ],
+    "related": [
+      "ai-evaluation-engineering",
+      "finops"
+    ]
+  },
+  {
+    "id": "soc-2",
+    "term": "SOC 2",
+    "aka": [
+      "SOC 2 Type I",
+      "SOC 2 Type II",
+      "Trust Services Criteria"
+    ],
+    "group": "quality-security",
+    "definition": "An attestation report from an independent CPA firm on a service organisation's controls, against the AICPA's Trust Services Criteria.",
+    "details": [
+      "Security is always in scope. Availability, Processing Integrity, Confidentiality and Privacy are optional.",
+      "Type I covers whether controls are designed and in place at a date. Type II tests whether they operated over a period, usually 6–12 months.",
+      "It's a report, not a certification. Exceptions found in testing appear in it with management's response."
+    ],
+    "useCases": [
+      "Selling SaaS to mid-market and enterprise customers.",
+      "Reviewing a vendor's controls."
+    ],
+    "related": [
+      "compliance-governance",
+      "devsecops"
+    ]
+  },
+  {
+    "id": "iso-27001",
+    "term": "ISO/IEC 27001",
+    "aka": [
+      "ISO 27001",
+      "ISMS"
+    ],
+    "group": "quality-security",
+    "definition": "An international standard for an information security management system (ISMS), certified by an accredited body.",
+    "details": [
+      "Built around risk assessment and treatment, with 93 reference controls in Annex A of the 2022 version.",
+      "A Statement of Applicability records which Annex A controls apply and why.",
+      "Certificates last 3 years, with yearly surveillance audits."
+    ],
+    "useCases": [
+      "Meeting international and public-sector customer requirements.",
+      "Running security as a managed, risk-driven system."
+    ],
+    "related": [
+      "compliance-governance"
+    ]
+  },
+  {
+    "id": "pci-dss",
+    "term": "PCI DSS",
+    "aka": [
+      "Payment Card Industry Data Security Standard",
+      "Cardholder data environment",
+      "CDE"
+    ],
+    "group": "quality-security",
+    "definition": "The card industry's security standard for anyone who stores, processes or transmits cardholder data.",
+    "details": [
+      "Scope is the cardholder data environment plus every system connected to it or able to affect its security.",
+      "Hosted payment fields, tokenisation and tested network segmentation are the main ways to shrink scope.",
+      "Assessment is by a Qualified Security Assessor or a self-assessment questionnaire, depending on volume and setup."
+    ],
+    "useCases": [
+      "Designing payment flows.",
+      "Deciding which systems may ever see a card number."
+    ],
+    "related": [
+      "compliance-governance",
+      "applied-cryptography"
+    ]
+  },
+  {
+    "id": "hipaa",
+    "term": "HIPAA",
+    "aka": [
+      "Business associate agreement",
+      "BAA",
+      "Protected health information",
+      "PHI"
+    ],
+    "group": "quality-security",
+    "definition": "US federal law protecting health information, through the Privacy, Security and Breach Notification Rules.",
+    "details": [
+      "Applies to covered entities (providers, health plans, clearinghouses) and to business associates that handle PHI for them.",
+      "A business associate agreement is needed with each customer and each vendor that touches PHI.",
+      "There is no official HIPAA certification. Cloud providers list the services their BAA covers."
+    ],
+    "useCases": [
+      "Building features for US healthcare customers.",
+      "Choosing vendors and cloud services for health data."
+    ],
+    "related": [
+      "compliance-governance",
+      "data-privacy"
+    ]
+  },
+  {
+    "id": "common-controls-framework",
+    "term": "Common Controls Framework",
+    "aka": [
+      "Control mapping",
+      "Unified control set"
+    ],
+    "group": "quality-security",
+    "definition": "One set of controls mapped to the requirements of several frameworks, so each control is built and evidenced once.",
+    "details": [
+      "Open examples include the Secure Controls Framework and Adobe's open-source Common Controls Framework.",
+      "Where frameworks differ, the strictest requirement applies to the scope it covers."
+    ],
+    "useCases": [
+      "Running SOC 2, ISO 27001 and PCI DSS together.",
+      "Adding a new framework with little extra work."
+    ],
+    "related": [
+      "compliance-governance"
+    ]
+  },
+  {
+    "id": "cuec",
+    "term": "Complementary User Entity Controls",
+    "aka": [
+      "CUECs",
+      "Inherited controls"
+    ],
+    "group": "quality-security",
+    "definition": "Controls that a vendor's SOC 2 report says its customers must operate for the vendor's controls to be effective.",
+    "details": [
+      "Typical examples: enabling MFA for your users, managing your own keys, reviewing who has access.",
+      "Relying on a vendor's report in your own audit requires implementing its CUECs and reviewing the report each year."
+    ],
+    "useCases": [
+      "Using a cloud provider's or SaaS vendor's report as audit evidence."
+    ],
+    "related": [
+      "compliance-governance",
+      "cloud-fundamentals"
+    ]
+  },
+  {
+    "id": "statement-of-applicability",
+    "term": "Statement of Applicability",
+    "aka": [
+      "SoA"
+    ],
+    "group": "quality-security",
+    "definition": "The ISO 27001 document that lists every Annex A control, whether it applies, why, and whether it is implemented.",
+    "details": [
+      "It links the risk assessment to the chosen controls, so exclusions need a justification.",
+      "Auditors use it as the map for what to test."
+    ],
+    "useCases": [
+      "Preparing for ISO 27001 certification."
+    ],
+    "related": [
+      "compliance-governance"
+    ]
   }
 ]
