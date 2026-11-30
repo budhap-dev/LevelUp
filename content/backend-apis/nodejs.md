@@ -6,23 +6,42 @@ tags: [runtime, backend, async]
 level: Senior
 estimatedMinutes: 60
 related: [javascript, typescript, api-styles]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Node.js runs JavaScript on V8 with an **event loop** (libuv): a single main thread handles many concurrent I/O operations without blocking. It excels at **I/O-bound** workloads (APIs, gateways, real-time) and struggles with **CPU-bound** work on the main thread.
-- **Never block the event loop:** synchronous I/O, heavy JSON/regex/crypto on large inputs, and tight loops stall every request. Offload CPU work to **worker threads**, other services, or native code.
-- Use **streams** with backpressure for large data, `AsyncLocalStorage` for request context, and proper async error handling — unhandled promise rejections crash the process by default (since Node 15).
+- Node.js runs JavaScript on **V8** (Chrome's JavaScript engine) with an **event loop** provided by the **libuv** library: a single main thread handles many concurrent I/O operations without waiting for each one. It excels at **I/O-bound** workloads (time mostly spent waiting on networks and disks: APIs, gateways, real-time) and struggles with **CPU-bound** work (time spent computing) on the main thread.
+- **Never block the event loop:** synchronous I/O, heavy JSON, regex or crypto work on large inputs, and tight loops stall every request. Offload CPU work to **worker threads**, other services, or native code.
+- Use **streams** (processing data in chunks) with **backpressure** (slowing the producer when the consumer falls behind) for large data, `AsyncLocalStorage` for per-request context, and proper async error handling — unhandled promise rejections crash the process by default (since Node 15).
 - Scale by running **multiple processes/instances** (containers, cluster) behind a load balancer; profile with built-in tools (`--cpu-prof`, heap snapshots, `perf_hooks`, event loop delay metrics).
-- Stay on **LTS** releases, manage npm supply-chain risk, and design for graceful shutdown.
+- Stay on **LTS** (long-term support) releases, manage npm supply-chain risk, and design for graceful shutdown.
 
 ## Core Concepts
 
+### Why this matters
+
+A Node.js service handles thousands of requests per second on one thread, until one endpoint runs a slow synchronous operation and every user's request freezes for three seconds. Node's model is very efficient for the kind of work most backends do (waiting on databases and other APIs), but it has sharp edges: one blocked thread blocks everything, unbounded parallelism exhausts sockets and memory, and an unhandled promise rejection takes the whole process down. Understanding the event loop and its helpers is what separates a Node service that scales from one that mysteriously stalls under load.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| V8 / libuv | The JavaScript engine / the C library that provides Node's event loop and asynchronous I/O. |
+| Event loop | The cycle that picks up completed I/O and timers and runs their callbacks on the main thread. |
+| I/O-bound / CPU-bound | Work that mostly waits on networks or disks / work that mostly computes. |
+| Blocking | Code that keeps the main thread busy so nothing else can run. |
+| Thread pool | libuv's small set of background threads for file system, DNS and some crypto work. |
+| Worker thread | A separate JavaScript thread for CPU-heavy tasks, communicating by messages. |
+| Stream / backpressure | Processing data in chunks / signalling a fast producer to slow down. |
+| Microtask | A callback (promise reaction or `process.nextTick`) run before the loop moves on. |
+| Event loop delay | How late callbacks run compared with when they should; the key health metric for Node. |
+| LTS | Long-term support: release lines that get fixes for about 30 months. |
+
 ### The event loop
 
-Node runs JavaScript on one main thread. Asynchronous operations (network, timers, file system via the thread pool) register callbacks; libuv's event loop cycles through **phases**:
+Node runs JavaScript on one main thread. Asynchronous operations (network, timers, file system via the thread pool) register **callbacks** (functions to run when the operation completes); libuv's event loop cycles through **phases**:
 
 1. **timers** — `setTimeout`/`setInterval` callbacks whose time has elapsed
 2. **pending callbacks** — some deferred system callbacks
@@ -48,23 +67,23 @@ console.log('sync');
 Anything synchronous and slow blocks *all* requests:
 - `fs.readFileSync`, `crypto.pbkdf2Sync`, `zlib.*Sync` in request paths.
 - `JSON.parse`/`stringify` of multi-MB payloads.
-- Catastrophic regular expressions (ReDoS) on user input.
+- Catastrophic regular expressions on user input (**ReDoS**, regular-expression denial of service: patterns that take exponential time on crafted input).
 - Large loops, sorting huge arrays, image processing.
 
 Mitigations: async APIs, streaming parsers, size limits on inputs, safe regex (linear-time engines or validated patterns), and **worker threads** or separate services for CPU-heavy tasks.
 
 ### libuv thread pool
 
-File system operations, `dns.lookup`, some `crypto` (pbkdf2, scrypt, randomBytes) and `zlib` run on libuv's **thread pool** (default size 4, configurable with `UV_THREADPOOL_SIZE` up to a limit). Network I/O does **not** use it (it uses the OS's non-blocking mechanisms). A saturated pool causes mysterious latency (e.g. many concurrent `dns.lookup` calls or password hashing).
+File system operations, `dns.lookup`, some `crypto` (pbkdf2, scrypt, randomBytes) and `zlib` run on libuv's **thread pool** (default size 4, configurable with `UV_THREADPOOL_SIZE` up to a limit). Network I/O does **not** use it (it uses the operating system's non-blocking mechanisms: **epoll** on Linux, **kqueue** on macOS, **IOCP** on Windows). A saturated pool causes mysterious latency (e.g. many concurrent `dns.lookup` calls or password hashing).
 
 ### Concurrency options
 
 | Mechanism | What it is | Use for |
 |---|---|---|
 | Async I/O | Default model | Most API work |
-| Worker threads | Separate JS threads with message passing / SharedArrayBuffer | CPU-bound tasks in-process (hashing, parsing, image processing) |
-| `cluster` / multiple processes | Several Node processes sharing a port | Using multiple cores on a VM; in containers, prefer one process per container and scale replicas |
-| Child processes | Spawn other programs | Calling CLIs, isolation |
+| Worker threads | Separate JavaScript threads that communicate by passing messages, or through shared memory (`SharedArrayBuffer`) | CPU-bound tasks in-process (hashing, parsing, image processing) |
+| `cluster` / multiple processes | Several Node processes sharing a port | Using multiple CPU cores on a virtual machine; in containers, prefer one process per container and scale replicas |
+| Child processes | Spawn other programs | Calling command-line tools, isolation |
 | External services/queues | Offload heavy jobs | Long-running or bursty CPU work |
 
 ### Streams and backpressure
@@ -143,16 +162,18 @@ export const log = (msg: string, extra = {}) =>
 ```
 
 - Always `await` or handle promises; enable lint rules (`no-floating-promises`).
-- **Unhandled rejections** terminate the process by default (Node 15+); **uncaught exceptions** leave the process in an unknown state — log, then exit and let the orchestrator restart it.
-- Use centralised error middleware; distinguish operational errors (expected, handled) from programmer errors (bugs).
+- **Unhandled rejections** terminate the process by default (Node 15+); **uncaught exceptions** leave the process in an unknown state — log, then exit and let the **orchestrator** (such as Kubernetes) restart it.
+- Use centralised error **middleware** (a function every request passes through); distinguish **operational errors** (expected failures such as a timeout, which you handle) from **programmer errors** (bugs).
 
 ### Runtime landscape (2026)
 
 - **LTS lines:** up to Node 26, even-numbered releases became LTS (Active then Maintenance, about 30 months). From Node 27 there is one major release a year (alpha, then Current in April, LTS in October) and every major becomes LTS. As of late 2026, Node 26, 24 and 22 are the supported LTS lines; Node 20 reached end of life in April 2026.
-- Built-ins reduce dependencies: `fetch` (undici), test runner (`node:test`), watch mode, `.env` loading (`--env-file`), permission model, and TypeScript type stripping (see the TypeScript topic).
+- Built-ins reduce dependencies: `fetch` (built on the undici HTTP client), a test runner (`node:test`), watch mode, `.env` loading (`--env-file`), a permission model, and TypeScript **type stripping** (running `.ts` files by removing the type annotations; see the TypeScript topic).
 - Alternatives: Deno and Bun offer different trade-offs (built-in TS, tooling, performance) with increasing Node compatibility.
 
 ## How It Works
+
+The flowchart shows where each kind of work goes: network I/O to the operating system, file and crypto work to the thread pool, CPU-heavy work to a worker thread, with the main thread only running short callbacks.
 
 ```mermaid
 flowchart TD
@@ -199,8 +220,8 @@ sequenceDiagram
 
 | Use Node.js when | Consider alternatives when |
 |---|---|
-| I/O-bound APIs, BFFs, gateways, real-time (WebSockets) | Heavy CPU workloads (video, ML inference, large computations) — Go, Rust, Java, Python with native libs, or offload |
-| Full-stack TypeScript teams sharing code and types | Strict latency SLOs where GC pauses matter and alternatives are viable |
+| I/O-bound APIs, **BFFs** (backends for frontends), gateways, real-time (WebSockets) | Heavy CPU workloads (video, ML inference, large computations) — Go, Rust, Java, Python with native libs, or offload |
+| Full-stack TypeScript teams sharing code and types | Strict latency targets (SLOs) where **GC pauses** (brief stops for garbage collection) matter and alternatives are viable |
 | Rapid development with a huge ecosystem | Ecosystem risk is unacceptable without strong supply-chain controls |
 | Serverless functions with fast cold starts | Long-running, memory-heavy processing |
 
@@ -208,7 +229,7 @@ sequenceDiagram
 |---|---|---|
 | Express | Ubiquitous, simple, huge middleware ecosystem | Older design; async error handling improved in Express 5 |
 | Fastify | High performance, schema-based validation and serialisation, plugins | Smaller ecosystem than Express |
-| NestJS | Structured, DI, decorators, opinionated architecture for large teams | Heavier abstraction, decorator-based patterns |
+| NestJS | Structured, **DI** (dependency injection), decorators, opinionated architecture for large teams | Heavier abstraction, decorator-based patterns |
 | Hono and similar | Lightweight, multi-runtime (edge, Bun, Deno, Node) | Younger ecosystem |
 
 ## Common Pitfalls & Anti-patterns
@@ -230,7 +251,7 @@ sequenceDiagram
 
 **Investigation:** Event loop delay metrics (`monitorEventLoopDelay`) showed 3–4 s stalls. A CPU profile (`--cpu-prof` in a staging load test) revealed a synchronous `JSON.stringify` on a 30 MB report object in an export endpoint, plus `bcrypt` hashing via a sync call in login. Separately, the libuv thread pool was saturated by `dns.lookup` calls from an HTTP client without keep-alive.
 
-**Decision:** Moved exports to a background job producing a streamed file; switched to async hashing in a worker pool with bounded concurrency; enabled HTTP keep-alive and DNS caching; increased `UV_THREADPOOL_SIZE` modestly; added event-loop-delay SLO alerts.
+**Decision:** Moved exports to a background job producing a streamed file; switched to async hashing in a worker pool with bounded concurrency; enabled HTTP **keep-alive** (reusing connections) and DNS caching; increased `UV_THREADPOOL_SIZE` modestly; added event-loop-delay SLO alerts.
 
 **Outcome:** p99 dropped below 120 ms; stalls disappeared; throughput per instance improved ~2×.
 
@@ -271,7 +292,7 @@ Blocking happens when synchronous code runs for a long time on the main thread:
 - Catastrophic backtracking regexes (ReDoS) on user input.
 - Long loops or recursion over large data.
 
-**Detect:** event loop delay/lag metrics (`perf_hooks.monitorEventLoopDelay`), APM traces showing gaps, CPU profiles (`--cpu-prof`, clinic.js, Chrome DevTools), latency spikes without network causes.
+**Detect:** event loop delay/lag metrics (`perf_hooks.monitorEventLoopDelay`), **APM** (application performance monitoring) traces showing gaps, CPU profiles (`--cpu-prof`, clinic.js, Chrome DevTools), latency spikes without network causes.
 
 **Avoid:** use async APIs; stream large data; limit input sizes; use safe regexes; offload CPU work to worker threads, background jobs or other services; break work into chunks (`setImmediate` between chunks) if it must stay in-process.
 
@@ -294,7 +315,7 @@ Concrete causes, detection via event loop delay and profiling, and remedies.
 
 **Backpressure** prevents a fast producer from overwhelming a slow consumer: when a writable's internal buffer exceeds its `highWaterMark`, `write()` returns `false`, and the producer should pause until the `drain` event. `stream.pipeline()` (or `pipeline` from `stream/promises`) handles backpressure, errors and cleanup across a chain automatically; async iterators (`for await (const chunk of stream)`) also respect backpressure.
 
-Use cases: file uploads/downloads, exports, proxying, ETL, log processing.
+Use cases: file uploads/downloads, exports, proxying, **ETL** (extract, transform, load data jobs), log processing.
 
 **What the interviewer is looking for:**
 Purpose of streams, backpressure mechanics and using pipeline for correct error handling.
@@ -358,7 +379,7 @@ What uses the pool, default size, symptoms and mitigations.
 **Level:** Senior
 
 **Model answer:**
-- **Multiple processes:** run several Node processes. On VMs, the `cluster` module or a process manager (PM2) forks workers sharing a port. **In containers/Kubernetes**, the usual approach is one process per container and more replicas, with resource requests around one CPU — simpler scheduling, isolation and observability.
+- **Multiple processes:** run several Node processes. On VMs, the `cluster` module or a process manager (such as PM2) forks workers sharing a port. **In containers/Kubernetes**, the usual approach is one process per container and more replicas, with resource requests around one CPU — simpler scheduling, isolation and observability.
 - **Worker threads:** for CPU-bound work inside one process (parsing, hashing, image transforms), using a pool (e.g. Piscina) with bounded concurrency and message passing (or `SharedArrayBuffer` for shared memory). Not for I/O — async I/O already scales on one thread.
 - **Offloading:** queues and dedicated services (possibly in other languages) for heavy or long-running processing.
 - **Statelessness:** keep processes stateless (sessions in Redis, no in-memory state that must be shared) so scaling horizontally works.
@@ -378,11 +399,11 @@ Processes vs threads, containers favour replicas, worker pools for CPU work, sta
 **Level:** Senior
 
 **Model answer:**
-1. **Confirm:** memory (heap used, RSS) grows steadily under steady load without returning after GC; OOM kills in containers.
+1. **Confirm:** memory (heap used, and **RSS**, resident set size: the process's total memory) grows steadily under steady load without returning after GC; OOM kills in containers.
 2. **Reproduce** in a controlled environment with a load test.
 3. **Heap snapshots:** take several (via `--inspect` and DevTools, `v8.writeHeapSnapshot()`, or `--heapsnapshot-signal`) at intervals; compare to find object types growing; inspect **retainer paths** to see what keeps them alive.
 4. **Common causes:**
-   - Unbounded in-memory caches/maps (use LRU with size/TTL limits).
+   - Unbounded in-memory caches or maps (use **LRU** caches, which evict the least recently used entries, with size and expiry limits).
    - Event listeners added per request and never removed.
    - Closures capturing large objects; timers/intervals not cleared.
    - Global arrays of requests/logs; AsyncLocalStorage stores holding large objects.
@@ -460,7 +481,7 @@ async function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
   log(`received ${signal}, draining`);
-  readiness.markNotReady();                       // fail readiness so the LB stops sending traffic
+  readiness.markNotReady();                       // fail readiness so the load balancer stops sending traffic
   await new Promise((r) => setTimeout(r, 5_000)); // allow endpoint removal to propagate
   server.close();                                  // stop accepting new connections
   server.closeIdleConnections?.();                 // Node 18.2+: close idle keep-alive sockets
@@ -513,12 +534,12 @@ Criteria-based comparison and emphasis on paved-road consistency.
 **Level:** Architect
 
 **Model answer:**
-- **Supply chain:** large dependency trees, typosquatting, compromised maintainer accounts, malicious install scripts. Mitigate with lockfiles, `npm ci`, curated registries, SCA with reachability, provenance (npm provenance attestations), restricting install scripts, automated updates with review, minimising dependencies (use built-ins like `fetch`, `node:test`).
+- **Supply chain:** large dependency trees, **typosquatting** (malicious packages with names close to popular ones), compromised maintainer accounts, malicious install scripts. Mitigate with lockfiles, `npm ci`, curated registries, SCA with reachability, provenance (npm provenance attestations), restricting install scripts, automated updates with review, minimising dependencies (use built-ins like `fetch`, `node:test`).
 - **Prototype pollution:** merging untrusted objects (`__proto__`, `constructor.prototype`) altering behaviour — use safe merge utilities, `Object.create(null)` maps, schema validation, and freeze prototypes where appropriate.
 - **ReDoS:** catastrophic regexes on user input blocking the event loop — validate regexes, limit input length, consider linear-time regex engines.
-- **Injection:** SQL/NoSQL (MongoDB operator injection like `{"$gt": ""}`), command injection via `child_process` with shell strings — parameterise and validate.
+- **Injection:** SQL and NoSQL (MongoDB **operator injection**, where user input such as `{"$gt": ""}` turns into a query operator), command injection via `child_process` with shell strings — parameterise and validate.
 - **Deserialisation and eval:** avoid `eval`, `new Function`, `vm` for untrusted code (not a sandbox).
-- **SSRF** from URL-fetching features.
+- **SSRF** (server-side request forgery: tricking the server into calling internal addresses) from URL-fetching features.
 - **Path traversal** in file serving.
 - **Secrets handling** and environment leakage in logs.
 - **Runtime hardening:** run as non-root, least-privilege credentials, the Node permission model for restricting file/network/child process access where suitable (`--permission`, stable since Node 23.5 and 22.13), security headers (Helmet).
@@ -564,10 +585,10 @@ Balanced judgement based on workload characteristics, ecosystem and team.
 - **Keep the main thread free:** async I/O only; schema-based validation and serialisation (e.g. Fastify with JSON schemas) for speed; avoid large synchronous transforms; stream big payloads.
 - **Connection management:** HTTP keep-alive for outbound calls (undici agents), connection pools for databases with sensible sizes, DNS caching.
 - **Bounded concurrency:** limit parallel downstream calls (p-limit, pools), apply backpressure and load shedding (return 503 when queues are full), timeouts with `AbortSignal`.
-- **Caching:** in-process LRU for hot data with TTLs, plus a distributed cache; request coalescing to avoid thundering herds.
+- **Caching:** in-process LRU for hot data with TTLs, plus a distributed cache; **request coalescing** (sharing one in-flight request among many callers) to avoid **thundering herds** (many requests hitting the backend at once when a cache entry expires).
 - **CPU work offloaded** to worker pools or separate services.
 - **Horizontal scaling:** stateless instances, one process per container, autoscaling on RPS/latency/event loop delay.
-- **Observability:** OpenTelemetry traces, RED metrics, event loop delay, GC metrics, profiling in production.
+- **Observability:** OpenTelemetry traces, **RED** metrics (rate, errors, duration), event loop delay, GC metrics, profiling in production.
 - **Load testing** to find limits; tune Node/V8 flags only with evidence (e.g. heap size).
 
 **What the interviewer is looking for:**
@@ -589,7 +610,7 @@ Main-thread hygiene, connection reuse, bounded concurrency and load shedding, ca
 - **Standardise via paved road:** base images, CI templates and `engines` fields pin supported versions; Renovate/Dependabot open upgrade PRs across repositories.
 - **Test upgrades:** run test suites on the next LTS in CI early (matrix builds), watch deprecation warnings, check native modules (node-gyp addons) and dependencies for compatibility.
 - **Roll out progressively:** non-critical services first, then canaries for critical ones; monitor latency, memory and error rates (V8 and GC changes can shift behaviour).
-- **Track the fleet:** dashboard of Node versions per service; escalate stragglers near EOL; patch-level updates applied quickly for security releases.
+- **Track the fleet:** dashboard of Node versions per service; escalate stragglers near **EOL** (end of life, when security fixes stop); patch-level updates applied quickly for security releases.
 - **Adopt new built-ins deliberately** (fetch, test runner, type stripping) to reduce dependencies.
 
 **What the interviewer is looking for:**
@@ -744,7 +765,7 @@ Keeping CPU work off the main thread, choosing between worker pools, a separate 
 **Then narrow it down:**
 - **Event-loop delay and CPU.** If CPU rose for the same throughput, the code got slower: compare CPU profiles (`--cpu-prof`) from both versions, and diff the hot functions.
 - **GC.** A new V8 can change heap sizing and GC heuristics. Compare GC time and pause counts (`--trace-gc`) and heap limits. An explicit `--max-old-space-size` may now be wrong.
-- **Native modules.** Addons rebuilt for the new ABI, or falling back to slower JavaScript implementations.
+- **Native modules.** Addons rebuilt for the new **ABI** (application binary interface, the compiled-code contract that changes between major versions), or falling back to slower JavaScript implementations.
 - **Changed defaults.** New Node versions sometimes change defaults: HTTP client and server timeouts, keep-alive behaviour, DNS result ordering (IPv6 first), or the bundled undici version behind `fetch`. A DNS ordering change can add connection delays to hosts with broken IPv6.
 - **Deprecation warnings** and changes listed in the release notes for the APIs you use.
 

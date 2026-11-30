@@ -6,25 +6,44 @@ tags: [frontend, architecture]
 level: Architect
 estimatedMinutes: 60
 related: [architecture-patterns, reactjs, domain-driven-design]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
 - Micro-frontends split a web front end into **independently developed, tested and deployed parts owned by different teams**, composed into one user experience — the frontend equivalent of microservices.
-- They solve an **organisational problem** (many teams blocked on one frontend codebase and release train), not a technical one. With few teams, a well-structured modular monolith or monorepo is simpler and faster.
-- Composition options: **build-time** (packages), **server-side** (edge/server includes, fragments), **client-side runtime** (Module Federation, import maps, Web Components) and **route-based** splitting (separate apps per path).
-- The costs are real: duplicated dependencies and larger bundles, inconsistent UX, cross-app communication, routing, testing and operational complexity. A strong **platform/shell team**, a **design system** and **contracts** are prerequisites.
-- Draw boundaries along **business domains and user journeys** (bounded contexts), keep shared state minimal, and integrate via the URL, events and platform services.
+- They solve an **organisational problem** (many teams blocked on one frontend codebase and one **release train**, a shared release schedule), not a technical one. With few teams, a well-structured **modular monolith** (one app with strong internal boundaries) or **monorepo** (many packages in one repository) is simpler and faster.
+- **Composition** (assembling the parts into one page) options: **build-time** (packages), **server-side** (the server or **edge**, the CDN, stitches in HTML **fragments**), **client-side at runtime** (the browser loads parts as needed with Module Federation, import maps or Web Components) and **route-based** splitting (separate apps per URL path).
+- The costs are real: duplicated dependencies and larger bundles, inconsistent UX, cross-app communication, routing, testing and operational complexity. A strong **platform team owning the shell** (the outer app that hosts the others), a **design system** and **contracts** (agreed interfaces between parts) are prerequisites.
+- Draw boundaries along **business domains and user journeys** (**bounded contexts**: areas of the business with their own language and model), keep shared state minimal, and integrate via the URL, events and platform services.
 
 ## Core Concepts
+
+### Why this matters
+
+Picture 15 teams working in one React app. Every release needs all of them to be ready, one team's broken test blocks everyone, and nobody dares upgrade a shared library. Backends solved this by splitting into services that deploy independently; micro-frontends apply the same idea to the UI. But the user still expects one fast, consistent site, not five apps stitched together with five copies of React. This topic covers when the split is worth it (mostly when the bottleneck is people, not code), the ways to compose the pieces, and the platform work that keeps them coherent.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Micro-frontend | A part of a web UI that one team builds, tests and deploys independently. |
+| Shell / host | The outer application that provides layout, routing and shared services, and loads the micro-frontends. |
+| Remote | A separately deployed micro-frontend that the shell loads at runtime. |
+| Composition | How the parts are assembled into one page: at build time, on the server, or in the browser. |
+| Module Federation | A bundler feature that lets one app load code from another, separately deployed build at runtime. |
+| Import map | A JSON block telling the browser which URL to load each named module from. |
+| Web Components | Browser-native custom HTML elements, usable from any framework. |
+| BFF | Backend for frontend: a server-side API built for one UI. |
+| Shared singleton | A library (such as React) loaded once and used by every part, rather than bundled into each. |
+| Contract | A versioned agreement between parts: events, routes, mount APIs. |
 
 ### Why teams adopt them
 
 - **Independent deployment:** each team ships on its own schedule without coordinating a monolithic release.
-- **Team autonomy and ownership:** a team owns a vertical slice end to end (UI, BFF/API, data) for a business capability.
-- **Incremental modernisation:** new parts can use newer frameworks while legacy parts are strangled gradually.
+- **Team autonomy and ownership:** a team owns a **vertical slice** end to end (UI, BFF or API, data) for a business capability.
+- **Incremental modernisation:** new parts can use newer frameworks while legacy parts are **strangled** gradually (replaced piece by piece, the "strangler fig" approach).
 - **Isolation of failures and complexity:** one team's code can't break another's build.
 
 ### Composition approaches
@@ -32,15 +51,15 @@ status: complete
 | Approach | How | Strengths | Weaknesses |
 |---|---|---|---|
 | Build-time (npm packages in a monorepo) | Teams publish packages; one app bundles them | Simple, optimised bundle, type-safe | Not independently deployable — still one release |
-| Route-based (separate SPAs per path) | `/checkout` served by one app, `/account` by another; shared shell or links | Strong isolation, simple mental model | Full page transitions; duplicated shells |
-| Server-side composition | Server/edge assembles fragments (SSI, ESI, fragment services, framework-level composition) | Good performance and SEO, progressive enhancement | Infrastructure complexity, caching strategy |
+| Route-based (separate **SPAs**, single-page applications, per path) | `/checkout` served by one app, `/account` by another; shared shell or links | Strong isolation, simple mental model | Full page transitions; duplicated shells |
+| Server-side composition | Server or edge assembles fragments (**SSI** and **ESI**, server-side and edge-side includes; fragment services; framework-level composition) | Good performance and **SEO** (search engine visibility), **progressive enhancement** (the page works before JavaScript loads) | Infrastructure complexity, caching strategy |
 | Client-side runtime (Module Federation, import maps, single-spa) | Shell loads remote modules at runtime | Independent deploys, SPA navigation, shared dependencies | Runtime coupling, version mismatches, complexity |
-| Web Components | Teams expose custom elements | Framework-agnostic, encapsulation | SSR, styling and React interop considerations |
+| Web Components | Teams expose custom elements | Framework-agnostic, encapsulation | **SSR** (server-side rendering), styling and React interop considerations |
 | iframes | Embed apps in frames | Strongest isolation (security, styles) | Poor UX integration, accessibility and performance issues |
 
 ### Module Federation
 
-Webpack 5's Module Federation (and Module Federation 2.0, which supports webpack, Rspack and Vite and adds a JSON manifest, runtime plugins and type hints) lets a **host** (shell) load **remote** modules from separately deployed builds at runtime via a manifest (`remoteEntry`). Dependencies such as React can be **shared** as singletons to avoid duplicate copies, with version negotiation.
+Webpack 5's Module Federation (and Module Federation 2.0, which supports webpack, Rspack and Vite and adds a JSON manifest, runtime plugins and type hints) lets a **host** (shell) load **remote** modules from separately deployed builds at runtime via a **manifest** (a small file, `remoteEntry`, listing what the remote exposes and where). Dependencies such as React can be **shared** as singletons to avoid duplicate copies, with version negotiation.
 
 ```js
 // shell (host) – module federation config (simplified)
@@ -60,6 +79,8 @@ const CheckoutApp = React.lazy(() => import('checkout/App'));
 ### Worked example: the cost of not sharing dependencies
 
 A shell and four micro-frontends each bundle their own copy of the same libraries. Sizes are illustrative, gzipped:
+
+"Gzipped" means compressed for transfer, as browsers download it.
 
 | Library | Per copy |
 |---|---|
@@ -84,11 +105,13 @@ Share only what's large and widely used. Sharing every small utility creates ver
 ### Integration contracts
 
 - **Routing:** the shell owns top-level routes; each micro-frontend owns its sub-routes.
-- **Communication:** URL parameters, custom DOM events or a typed event bus for notifications (`basket:updated`), platform services for auth/session, feature flags and analytics — no shared mutable stores.
+- **Communication:** URL parameters, custom DOM events or a typed **event bus** (a shared publish/subscribe channel) for notifications (`basket:updated`), platform services for auth/session, feature flags and analytics — no shared mutable stores.
 - **Design system:** shared, versioned components and tokens for consistent UX and accessibility.
-- **Contracts are versioned and tested** (event schemas, mount/unmount APIs).
+- **Contracts are versioned and tested** (event schemas, and the **mount/unmount** functions the shell calls to start and remove each micro-frontend).
 
 ## How It Works
+
+The diagram shows a shell routing to three team-owned micro-frontends, each with its own BFF, loaded from a **CDN** (content delivery network) and talking to each other through events.
 
 ```mermaid
 flowchart TB
@@ -364,7 +387,7 @@ Minimal, contract-based communication via URL, events, platform services and bac
 Concerns:
 - **Duplicate dependencies** (multiple framework copies, utility libraries) inflating bundles.
 - **Loading waterfalls:** shell → manifest → remote entry → chunks → data.
-- **Multiple runtimes and hydration** competing for the main thread (hurting INP).
+- **Multiple runtimes and hydration** (attaching JavaScript behaviour to server-rendered HTML) competing for the main thread, hurting **INP** (Interaction to Next Paint, a responsiveness measure).
 - **Inconsistent caching** and many small requests.
 - **Layout shifts** as micro-frontends mount at different times.
 
@@ -372,8 +395,8 @@ Mitigations:
 - Shared singletons for heavy libraries; one framework per page where possible.
 - Server-side or edge composition for initial render; streaming.
 - Preload/prefetch remote entries for likely routes; HTTP/2/3; long-term caching of hashed bundles.
-- **Performance budgets per micro-frontend** enforced in CI; RUM attribution by micro-frontend.
-- Reserved space/skeletons to avoid CLS; error boundaries and timeouts so a slow remote doesn't block the page.
+- **Performance budgets per micro-frontend** enforced in CI; **RUM** (real-user monitoring) data attributed to each micro-frontend.
+- Reserved space and **skeletons** (grey placeholder shapes) to avoid **CLS** (Cumulative Layout Shift, content jumping as it loads); error boundaries and timeouts so a slow remote doesn't block the page.
 - Avoid loading micro-frontends not needed for the current view.
 
 **What the interviewer is looking for:**
@@ -468,7 +491,7 @@ Justification, foundations first, internal modularisation, strangler approach an
 **Model answer:**
 - **The shell application:** layout, top-level routing, global navigation, authentication/session, error boundaries and fallback pages, loading strategies, accessibility of global elements.
 - **Integration infrastructure:** micro-frontend registry/manifests, composition mechanism (Module Federation config, import maps, server composition), version management and rollout tooling.
-- **Shared platform services:** auth client, feature flags, analytics/telemetry SDK, i18n, configuration — with stable, versioned APIs.
+- **Shared platform services:** auth client, feature flags, analytics/telemetry SDK, **i18n** (internationalisation: translations and formats), configuration — with stable, versioned APIs.
 - **Developer experience:** templates for new micro-frontends, local development setup (run one app against deployed others), preview environments, documentation.
 - **Standards and guardrails:** dependency policies, performance budgets, security headers/CSP, accessibility checks, contract tests.
 - **Observability:** RUM and error tracking with attribution per micro-frontend; release dashboards.
@@ -477,7 +500,7 @@ Justification, foundations first, internal modularisation, strangler approach an
 The platform team treats product teams as customers; the shell should remain thin — no business logic.
 
 **What the interviewer is looking for:**
-Clear platform responsibilities across shell, infrastructure, services, DX, standards and observability, with a thin-shell principle.
+Clear platform responsibilities across shell, infrastructure, services, **DX** (developer experience), standards and observability, with a thin-shell principle.
 
 **Follow-ups:**
 - How do you stop the shell accumulating business features?
@@ -495,7 +518,7 @@ Clear platform responsibilities across shell, infrastructure, services, DX, stan
 - **Paved road:** templates and shared tooling that make compliance the default.
 - **Guardrails automated in CI:** bundle size budgets, dependency policy checks (allowed framework versions), contract tests, accessibility checks.
 - **Autonomy inside the boundary:** teams choose internal structure, state management and libraries within the policy.
-- **Technology radar** for frameworks; deviations via ADR (e.g. a team using a different framework must still meet contracts and budgets).
+- **Technology radar** (a published list of technologies to adopt, trial, assess or avoid) for frameworks; deviations via ADR (e.g. a team using a different framework must still meet contracts and budgets).
 - **Design governance** via the design system and UX reviews.
 - **Visibility:** dashboards of versions, budgets, errors and Web Vitals per micro-frontend; regular platform forums.
 
@@ -613,7 +636,7 @@ Why conflicts happen, scoping techniques, shell ownership of global styles, casc
 **One login, owned by the shell.** Users must sign in once, and micro-frontends shouldn't each implement authentication.
 
 **Recommended approach:**
-- The shell (or its **backend-for-frontend**) handles sign-in with OpenID Connect, using the authorisation code flow with PKCE.
+- The shell (or its **backend-for-frontend**) handles sign-in with **OpenID Connect** (the standard login protocol built on OAuth), using the authorisation code flow with **PKCE** (proof key for code exchange, which protects the code from interception).
 - Prefer the **BFF pattern**: the session lives in a secure, **HttpOnly, SameSite cookie**, and tokens stay on the server. Micro-frontends call their own BFF endpoints on the same site, and the cookie authenticates them automatically. No tokens are exposed to JavaScript, which limits the damage from XSS.
 - If micro-frontends must call APIs directly with tokens, the shell exposes a **`getAccessToken(audience)`** function that returns a short-lived token from memory, refreshing it as needed. Never use `localStorage` for tokens.
 
@@ -686,7 +709,7 @@ For pages such as product listings and product details, search engines and first
 **Making it fast and robust:**
 - **Stream the page**: send the layout and above-the-fold fragments first, and stream slower fragments into placeholders as they arrive. Time to first byte isn't held back by the slowest team.
 - **Timeouts and fallbacks per fragment**: if the recommendations fragment takes more than 150 ms, render an empty slot or a cached version, and let the client fill it later. One team's outage mustn't break the page.
-- **Cache per fragment** with its own TTL: the product description for hours, price and stock briefly or not at all. Personalised fragments bypass shared caches.
+- **Cache per fragment** with its own **TTL** (time to live, how long a cached copy stays valid): the product description for hours, price and stock briefly or not at all. Personalised fragments bypass shared caches.
 - **Hydrate selectively**: fragments become interactive as independent islands, loading only their own JavaScript, when visible or interacted with.
 
 **Shared concerns:**
