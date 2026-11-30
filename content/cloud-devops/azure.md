@@ -6,19 +6,39 @@ tags: [azure, cloud]
 level: Senior
 estimatedMinutes: 90
 related: [cloud-fundamentals, infrastructure-as-code]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Azure organises everything under **Microsoft Entra ID** (identity) and a resource hierarchy: **management groups → subscriptions → resource groups → resources**, governed by **Azure RBAC** and **Azure Policy**.
-- Default compute choices: **App Service** for web apps/APIs, **Azure Container Apps** for containerised microservices without cluster ops, **Azure Functions** for event-driven code, **AKS** when you need full Kubernetes, VMs for lift-and-shift.
-- Data: **Azure SQL Database** or **Azure Database for PostgreSQL Flexible Server** for relational, **Cosmos DB** for globally distributed NoSQL, **Blob Storage** for objects; messaging via **Service Bus** (commands), **Event Grid** (reactive events), **Event Hubs** (streams).
-- Secure PaaS with **managed identities** (no secrets), **Key Vault**, **private endpoints** and Entra-based auth; observe with **Azure Monitor / Application Insights** (OpenTelemetry).
-- Build on an **Azure Landing Zone** (Cloud Adoption Framework), deploy with **Bicep or Terraform** from pipelines using workload identity federation, and review with the **Well-Architected Framework**.
+- **Azure** is Microsoft's cloud. Everything sits under **Microsoft Entra ID** (Microsoft's identity service, formerly Azure Active Directory) and a hierarchy of containers: **management groups → subscriptions → resource groups → resources**. Access is controlled by **Azure RBAC** (role-based access control) and rules are enforced by **Azure Policy**.
+- Default compute choices: **App Service** for web apps and APIs, **Azure Container Apps** for containerised services without running a cluster yourself, **Azure Functions** for event-driven code, **AKS** (Azure Kubernetes Service) when you need full Kubernetes, and virtual machines for moving existing systems unchanged (**lift-and-shift**).
+- Data: **Azure SQL Database** or **Azure Database for PostgreSQL Flexible Server** for relational databases, **Cosmos DB** for globally distributed NoSQL, and **Blob Storage** for files. Messaging: **Service Bus** (commands and workflows), **Event Grid** (reacting to events) and **Event Hubs** (high-volume streams).
+- Secure managed (**PaaS**) services with **managed identities** (identities for your apps, so no passwords are stored), **Key Vault** (for secrets and keys), **private endpoints** (private network addresses for services) and Entra-based login. Observe them with **Azure Monitor** and **Application Insights**, which accept OpenTelemetry.
+- Build on an **Azure Landing Zone** (Microsoft's recommended secure setup, from its Cloud Adoption Framework), deploy with **Bicep or Terraform** (infrastructure-as-code tools) from pipelines that log in without stored secrets, and review designs with the **Well-Architected Framework**.
 
 ## Core Concepts
+
+### Why this matters
+
+Azure is the default cloud for many enterprises, especially those already on Microsoft 365, Windows and SQL Server. It offers hundreds of services with overlapping purposes (four load balancers, three messaging services, several ways to run containers), and a lot of its security depends on getting identity, networking and DNS right. This topic covers how Azure is organised, which service to pick by default, and the patterns that prevent the most common mistakes.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Tenant | An organisation's instance of Entra ID: its directory of users, groups and apps. |
+| Subscription | A billing and isolation boundary that holds resources. Usually one per workload and environment. |
+| Resource group | A folder of resources that share a lifecycle (created and deleted together). |
+| Management group | A container for subscriptions, used to apply access and policy to many at once. |
+| RBAC role | A named set of permissions (Owner, Contributor, Reader…) assigned to a user, group or identity at a scope. |
+| Azure Policy | Automatic rules checked against every resource: allowed regions, required tags, no public access. |
+| Managed identity | An identity Azure gives a resource, so it can call other services without a stored password. |
+| Private endpoint | A private IP address in your network for a managed service, so traffic doesn't go over the internet. |
+| VNet | A virtual network: your private network in Azure, divided into subnets. |
+| Landing zone | A pre-built, governed setup of subscriptions, networking, identity and policy that new workloads are placed into. |
+| Bicep / ARM | **ARM** (Azure Resource Manager) is Azure's deployment engine. **Bicep** is Microsoft's language for describing resources, compiled to ARM templates. |
 
 ### Resource hierarchy and governance
 
@@ -32,18 +52,22 @@ Entra ID tenant
     └── Sandbox MG ── experiment subscriptions (relaxed policies, budgets)
 ```
 
-- **Subscriptions** are units of billing, scale limits and isolation — typically one per workload and environment (or per team) for blast radius and cost clarity.
-- **Resource groups** hold resources sharing a lifecycle.
-- **Azure RBAC** assigns roles (Owner, Contributor, Reader, and many service-specific roles) to principals at a scope; inherited downwards.
-- **Azure Policy** evaluates and enforces rules (deny, audit, modify, deployIfNotExists): allowed regions, required tags, no public network access, diagnostic settings deployed automatically. Assign policy **initiatives** at management groups.
-- **Tags + Cost Management** for allocation, budgets and anomaly alerts.
+(In the diagram, MG means management group and "sub" means subscription. The **hub network** is a central network shared by all workloads, connected to the company's own data centres.)
+
+- **Subscriptions** are units of billing, scale limits and isolation: typically one per workload and environment (or per team), to limit the **blast radius** of mistakes and keep costs clear.
+- **Resource groups** hold resources that share a lifecycle.
+- **Azure RBAC** assigns roles (Owner, Contributor, Reader, and many service-specific roles) to **principals** (users, groups or identities) at a **scope** (a management group, subscription, resource group or single resource). Assignments are inherited downwards.
+- **Azure Policy** evaluates and enforces rules, with effects such as deny, audit, modify and **deployIfNotExists** (automatically add a missing setting): allowed regions, required tags, no public network access, diagnostic logging deployed automatically. Group policies into **initiatives** and assign them at management groups.
+- **Tags** (labels such as owner and cost centre) plus **Cost Management** give cost allocation, budgets and alerts on unusual spending.
 
 ### Identity: Entra ID and managed identities
 
-- **Microsoft Entra ID** (renamed from Azure Active Directory in 2023) handles users, groups, app registrations, Conditional Access and SSO (OIDC, SAML).
-- **Privileged Identity Management (PIM):** just-in-time elevation to privileged roles with approval and audit.
+- **Microsoft Entra ID** (renamed from Azure Active Directory in 2023) handles users, groups, **app registrations** (identities for applications), **Conditional Access** (rules such as "require MFA from unmanaged devices") and **SSO** (single sign-on) over the standard protocols OIDC and SAML.
+- **Privileged Identity Management (PIM):** **just-in-time** elevation to privileged roles: admin rights are requested, approved, time-limited and audited.
 - **Managed identities** give Azure resources an identity to call other Azure services (Key Vault, Storage, SQL, Service Bus) **without secrets**: system-assigned (tied to the resource) or user-assigned (shareable, lifecycle independent).
-- **Workload identity federation:** external workloads (GitHub Actions, AKS pods, other clouds) exchange their OIDC tokens for Entra tokens — no client secrets in pipelines.
+- **Workload identity federation:** workloads outside Azure (GitHub Actions, Kubernetes **pods** in AKS, other clouds) exchange the short-lived **OIDC** identity tokens their own platform gives them for Entra tokens. There are no client secrets to store in pipelines.
+
+The code below uploads a file to Blob Storage using the app's managed identity. `DefaultAzureCredential` picks the right identity automatically: the managed identity when running in Azure, or the developer's own login on a laptop.
 
 ```ts
 // Node.js: access Blob Storage with a managed identity — no connection strings
@@ -60,50 +84,52 @@ await container.getBlockBlobClient('2026/03/inv-981.pdf').uploadData(pdfBuffer);
 
 | Service | What it is | Good for |
 |---|---|---|
-| App Service | Managed web hosting (code or containers), slots, autoscale | Web apps and APIs, quick wins |
-| Azure Functions | Serverless functions, triggers/bindings; Durable Functions for workflows | Event handlers, glue, schedules, orchestrations |
-| Azure Container Apps | Serverless containers on managed Kubernetes (KEDA scaling, Dapr, revisions) | Microservices, workers, APIs without cluster ops |
-| AKS | Managed Kubernetes control plane; you run node pools | Platforms needing full Kubernetes, many services, custom operators |
-| Virtual Machines / Scale Sets | IaaS | Lift-and-shift, special software, licensing |
+| App Service | Managed web hosting (code or containers), **deployment slots** (staging copies you can swap into production), autoscale | Web apps and APIs, quick wins |
+| Azure Functions | Serverless functions, started by **triggers** (an HTTP call, a message, a timer) with **bindings** to read and write other services; **Durable Functions** for long-running workflows | Event handlers, glue, schedules, orchestrations |
+| Azure Container Apps | Serverless containers on managed Kubernetes, with **KEDA** (scaling on events such as queue length), **Dapr** (building blocks for microservices) and **revisions** (versions you can split traffic between) | Microservices, workers, APIs without running a cluster |
+| AKS | Managed Kubernetes: Azure runs the **control plane**, you run the **node pools** (groups of worker VMs) | Platforms needing full Kubernetes, many services, custom **operators** (Kubernetes extensions that manage software) |
+| Virtual Machines / Scale Sets | IaaS. **Scale sets** are groups of identical VMs that scale together | Lift-and-shift, special software, licensing |
 | Container Instances | Single containers on demand | Short tasks, burst jobs |
 
 ### Data and storage
 
-- **Storage accounts:** Blob (hot/cool/cold/archive tiers, lifecycle policies), Files (SMB/NFS shares), Queues, Tables; **Data Lake Storage Gen2** (hierarchical namespace) for analytics.
-- **Redundancy:** LRS (3 copies, one data centre), ZRS (across 3 AZs), GRS/RA-GRS (LRS + async copy to the paired region), GZRS/RA-GZRS (ZRS + async geo copy).
-- **Relational:** Azure SQL Database (serverless, Hyperscale), SQL Managed Instance (near-full SQL Server compatibility for migrations), Azure Database for PostgreSQL / MySQL Flexible Server (zone-redundant HA).
-- **Cosmos DB:** multi-model NoSQL with global distribution, multi-region writes, five consistency levels, partition-key-based scaling, RU-based or serverless billing. (Azure Cosmos DB for PostgreSQL, the Citus-based distributed option, no longer accepts new deployments and retires on 31 March 2029. Distributed PostgreSQL now means **elastic clusters** in Azure Database for PostgreSQL Flexible Server.)
+- **Storage accounts:** Blob storage (with hot, cool, cold and archive tiers, and **lifecycle policies** that move or delete old files automatically), Files (network file shares over SMB or NFS), Queues and Tables. **Data Lake Storage Gen2** adds folders (a **hierarchical namespace**) for analytics.
+- **Redundancy options:** **LRS** (locally redundant: 3 copies in one data centre), **ZRS** (zone-redundant: copies across 3 availability zones), **GRS / RA-GRS** (geo-redundant: LRS plus an asynchronous copy in the **paired region**, with "RA" adding read access to that copy), and **GZRS / RA-GZRS** (ZRS plus a geo copy).
+- **Relational:** Azure SQL Database (including a **serverless** tier that pauses when idle, and **Hyperscale** for very large databases), SQL Managed Instance (near-full SQL Server compatibility, for migrations), and Azure Database for PostgreSQL or MySQL Flexible Server (with zone-redundant **high availability**).
+- **Cosmos DB:** a NoSQL database supporting several data models, with global distribution, writes in several regions, five **consistency levels** (from strong to eventual), scaling by **partition key**, and billing in **request units** (RUs, a normalised cost per operation) or serverless. (Azure Cosmos DB for PostgreSQL, the Citus-based distributed option, no longer accepts new deployments and retires on 31 March 2029. Distributed PostgreSQL now means **elastic clusters** in Azure Database for PostgreSQL Flexible Server.)
 - **Caching:** Azure Managed Redis (the successor to Azure Cache for Redis, whose Enterprise tiers retire on 31 March 2027 and Basic/Standard/Premium tiers on 30 September 2028). Creating new Azure Cache for Redis instances has been blocked for all customers since October 2026, so new work starts on Azure Managed Redis.
 
 ### Messaging and integration
 
 | Service | Pattern | Use for |
 |---|---|---|
-| Service Bus | Enterprise broker: queues, topics, sessions, transactions, DLQ, scheduling, duplicate detection | Commands, workflows, ordered processing |
-| Event Grid | Push-based event routing (pub/sub) with filtering; system events from Azure resources; MQTT broker | Reacting to events ("blob created"), lightweight fan-out |
-| Event Hubs | Partitioned log, high throughput, Kafka-compatible endpoint, Capture to storage | Telemetry, clickstreams, streaming analytics |
+| Service Bus | Enterprise message broker: queues, topics, sessions (ordered processing per key), transactions, a **DLQ** (dead-letter queue for failed messages), scheduled delivery, duplicate detection | Commands, workflows, ordered processing |
+| Event Grid | Push-based event routing (**pub/sub**: publish once, deliver to every subscriber) with filtering; events from Azure resources themselves; an **MQTT** broker for IoT devices | Reacting to events ("a blob was created"), lightweight fan-out |
+| Event Hubs | A partitioned log for high throughput, with a Kafka-compatible endpoint, and **Capture** to save the stream to storage | Telemetry, clickstreams, streaming analytics |
 | Storage Queues | Simple, cheap queue | Basic background jobs at large scale |
 | API Management | API gateway: policies, auth, rate limits, developer portal | Publishing and governing APIs |
 | Logic Apps | Low-code workflows with connectors | Integration with SaaS/business systems |
 
 ### Networking
 
-- **VNets and subnets**, **NSGs**, **Azure Firewall** (central egress/inspection), **hub-and-spoke** or **Virtual WAN** topologies.
-- **Private Link / private endpoints** to PaaS services plus **Private DNS zones**; disable public network access on PaaS resources.
-- **Load balancing family:** Front Door (global L7, CDN, WAF), Application Gateway (regional L7, WAF), Load Balancer (regional L4), Traffic Manager (DNS-based global routing).
-- **Hybrid:** VPN Gateway, ExpressRoute (private circuits).
+- **VNets and subnets**, **NSGs** (network security groups: firewall rules on subnets and network interfaces), **Azure Firewall** (central inspection of outbound, or **egress**, traffic), and **hub-and-spoke** (a central hub network with shared services, connected to many workload "spokes") or **Virtual WAN** (Microsoft's managed hub service) topologies.
+- **Private Link / private endpoints** to PaaS services, plus **Private DNS zones** that make the service's name resolve to its private address. Then disable public network access on the PaaS resource.
+- **The load-balancing family:** **Front Door** (global, layer 7 HTTP routing, with a CDN and a **WAF**, web application firewall), **Application Gateway** (regional layer 7, with a WAF), **Load Balancer** (regional layer 4: TCP and UDP) and **Traffic Manager** (global routing using DNS).
+- **Hybrid connectivity** to your own data centres: VPN Gateway, or **ExpressRoute** (private, dedicated circuits).
 
 ### Operations and security
 
-- **Azure Monitor:** metrics, Log Analytics workspaces (KQL), alerts, workbooks; **Application Insights** for application telemetry (Azure Monitor OpenTelemetry Distro).
-- **Key Vault:** secrets, keys, certificates; RBAC authorisation model; soft delete and purge protection.
-- **Microsoft Defender for Cloud:** posture management (secure score), workload protection; **Microsoft Sentinel** for SIEM.
-- **Backup and Site Recovery** for VM/data backup and DR orchestration.
+- **Azure Monitor:** metrics, **Log Analytics workspaces** (log storage, queried with the **KQL** query language), alerts and **workbooks** (interactive reports). **Application Insights** collects application telemetry (through the Azure Monitor OpenTelemetry Distro).
+- **Key Vault:** stores secrets, keys and certificates, with RBAC-based permissions, **soft delete** (deleted items can be recovered for a period) and **purge protection** (nobody can permanently delete during that period).
+- **Microsoft Defender for Cloud:** security **posture management** (a "secure score" of your configuration) and threat protection for workloads. **Microsoft Sentinel** is Azure's **SIEM** (security information and event management system, used by security teams to detect and investigate threats).
+- **Backup and Site Recovery** for backing up VMs and data, and orchestrating disaster recovery.
 - **Azure Advisor** for cost, reliability and security recommendations.
 
 ### Worked example: tracing a private endpoint's DNS
 
 An Azure SQL logical server, `acme-orders.database.windows.net`, has a private endpoint in a spoke VNet at `10.20.4.5`, and **public network access is disabled**. The private DNS zone `privatelink.database.windows.net` lives in the connectivity subscription, linked to the hub and every spoke. An Azure Policy `deployIfNotExists` assignment adds each private endpoint's A record to it.
+
+(A **CNAME** record says "this name is an alias for that name". An **A record** maps a name to an IP address. An Azure Policy rule automatically creates the A record for each new private endpoint.)
 
 **From an app in the spoke VNet**, which uses Azure-provided DNS:
 
@@ -121,13 +147,15 @@ An Azure SQL logical server, `acme-orders.database.windows.net`, has a private e
 | 2 | `acme-orders.privatelink.database.windows.net` | The corporate DNS can't see the private zone, so it carries on through public DNS and gets the server's **public** IP |
 | 3 | Connect to the public IP | Rejected, because public network access is disabled. The error looks like a firewall or login problem, not DNS |
 
-**The fix** is a conditional forwarder on the corporate DNS servers for the *public* zone `database.windows.net`, pointing at the inbound endpoint of an **Azure DNS Private Resolver** in the hub. Azure then answers with the private IP for servers that have private endpoints, and the normal public answer for everything else.
+**The fix** is a **conditional forwarder** on the corporate DNS servers (a rule saying "send questions about this zone to that server") for the *public* zone `database.windows.net`, pointing at the inbound endpoint of an **Azure DNS Private Resolver** (a managed DNS service that on-premises servers can query) in the hub. Azure then answers with the private IP for servers that have private endpoints, and the normal public answer for everything else.
 
 Two habits prevent most of these incidents:
 - **Debug with `nslookup` from the failing client first.** If the name doesn't resolve to a private address, the problem is DNS, whatever the error message says.
 - **Keep one private zone per service, centrally**, linked to every VNet. Per-team copies of the same zone name each hold only some of the records, and a VNet linked to the wrong copy can't resolve the rest.
 
 ## How It Works
+
+A typical secure web workload: Front Door with a WAF in front, Container Apps for the application, private endpoints for every data service, a Functions worker processing messages, and telemetry to Application Insights. The sequence shows a GitHub Actions pipeline deploying to Azure without any stored secret.
 
 Reference architecture: zone-redundant web application with private PaaS backends.
 
@@ -189,7 +217,7 @@ A pull request's token carries a different subject (`repo:acme/orders:pull_reque
 | Container hosting | Container Apps | AKS | Want serverless containers, scale-to-zero, small/medium platform | Need full Kubernetes API, operators, custom networking, large platform team |
 | Web hosting | App Service | Container Apps | Simple web app/API, deployment slots, mature features | Many microservices, event-driven scaling, Dapr |
 | Relational DB | Azure SQL Database | PostgreSQL Flexible Server | SQL Server ecosystem, Hyperscale, T-SQL skills | Open-source stack, Postgres extensions, portability |
-| Lift-and-shift SQL Server | SQL Managed Instance | Azure SQL Database | Need instance features (SQL Agent, cross-db queries, CLR) | App fits single-database model |
+| Lift-and-shift SQL Server | SQL Managed Instance | Azure SQL Database | Need instance-level features (SQL Agent scheduled jobs, queries across databases, **CLR**: .NET code running inside SQL Server) | App fits single-database model |
 | Events | Event Grid | Service Bus | Reacting to state changes, push fan-out, Azure system events | Reliable commands, ordering, transactions, DLQ |
 | Streams | Event Hubs | Service Bus | Millions of events/s, replay, Kafka clients | Per-message workflows |
 | IaC | Bicep | Terraform | Azure-only, day-zero support for new features, no state file | Multi-cloud/providers, existing Terraform skills and modules |
@@ -205,7 +233,7 @@ A pull request's token carries a different subject (`repo:acme/orders:pull_reque
 - **No diagnostic settings** — resource logs never reach Log Analytics; investigations fail.
 - **Single-zone deployments** where zone redundancy was a checkbox away.
 - **Ignoring service limits and quotas** (subscription vCPU quotas, Service Bus/Front Door limits) until a launch.
-- **Over-provisioned Premium SKUs** in dev/test; no auto-shutdown; no reservations or savings plans for steady production.
+- **Over-provisioned Premium SKUs** (product tiers) in dev and test; no auto-shutdown; no reservations or savings plans (discounts for committed use) for steady production workloads.
 - **Click-ops** in the portal with no IaC — drift and irreproducible environments.
 
 ## Real-world Scenario
@@ -412,7 +440,7 @@ Private endpoints + DNS, disabling public access, compute VNet integration, iden
 **Level:** Senior
 
 **Model answer:**
-- **Bicep:** Azure's native DSL compiling to ARM templates. Pros: day-zero support for new Azure features and API versions, no state file (ARM is the state), `what-if` previews, good VS Code tooling, deployment stacks for lifecycle management. Cons: Azure-only; module ecosystem smaller (though Azure Verified Modules help).
+- **Bicep:** Azure's native **DSL** (domain-specific language), compiled to ARM templates. Pros: day-zero support for new Azure features and API versions, no state file (ARM itself holds the state), `what-if` previews, good VS Code tooling, deployment stacks for lifecycle management. Cons: Azure-only; module ecosystem smaller (though Azure Verified Modules help).
 - **Terraform (or OpenTofu) with azurerm/azapi providers:** Pros: one tool and workflow across Azure, other clouds, SaaS (GitHub, Datadog, Entra); large ecosystem; mature plan/apply workflow. Cons: state file management (remote state, locking, secrets in state), provider lag for brand-new features (mitigated by `azapi`), licensing considerations (Terraform BSL since 2023 vs OpenTofu MPL).
 
 Choose by organisation context: Azure-only shops with Microsoft skills often prefer Bicep; multi-cloud or SaaS-heavy organisations prefer Terraform. Either way: modules, pipelines with plan/what-if and approvals, workload identity federation, policy-as-code checks, and drift detection.
@@ -518,7 +546,7 @@ Requirements-driven design, global routing, regional independence, explicit data
   - `deny` for clear-cut, high-risk violations (public storage, disallowed regions).
   - `deployIfNotExists`/`modify` to **auto-remediate** (diagnostic settings, tags inheritance, Defender plans) — guardrails that help rather than block.
   - `audit` for new rules during a grace period.
-- **Shift left:** run the same rules in CI against IaC (e.g. PSRule for Azure, Checkov, `what-if` validation) so developers see violations before deployment.
+- **Shift left** (catch problems earlier in the process): run the same rules in CI against the infrastructure code (for example PSRule for Azure, Checkov, `what-if` validation), so developers see violations before deployment.
 - **Exemptions** with expiry dates and justification (tracked like ADRs), reviewed regularly.
 - **Visibility:** compliance dashboards per team/subscription, remediation tasks, and trend reporting to leadership.
 - **Communication:** changelog and advance notice for new deny policies; office hours.
@@ -669,7 +697,7 @@ The issuer, subject and audience triple, the token exchange, scoping by environm
 - **Diagnostic logs** to Log Analytics, with alerts on unusual access patterns and denied requests.
 
 **Consumption:**
-- App Service and Functions use **Key Vault references** in app settings, AKS uses the **Secrets Store CSI driver**, and code uses the SDK with `DefaultAzureCredential`. Cache secrets in the app instead of fetching per request.
+- App Service and Functions use **Key Vault references** in app settings, AKS uses the **Secrets Store CSI driver** (which mounts secrets into pods as files), and code uses the SDK with `DefaultAzureCredential`. Cache secrets in the app instead of fetching them on every request.
 - **Rotation**: Key Vault publishes Event Grid events such as `SecretNearExpiry`, which can trigger a Function that rotates the secret with the provider.
 
 **The best secret is none**: move each dependency to managed identity and Entra auth where it's supported, and keep Key Vault for what's left.
@@ -695,14 +723,14 @@ Vault granularity, RBAC, soft delete and purge protection, private access, consu
 - Full control over what lives in the hub and how traffic is routed, but every route table, peering and cross-region path is yours to design and maintain.
 
 **Virtual WAN:** Microsoft runs the hubs. Each virtual hub has a managed router.
-- **Any-to-any transit** between VNets, branches (site-to-site VPN and SD-WAN partner integrations), remote users and ExpressRoute, across hubs in different regions, without hand-built routing.
+- **Any-to-any transit** between VNets, branch offices (site-to-site VPN, and **SD-WAN**, software-defined wide-area networking, partner integrations), remote users and ExpressRoute, across hubs in different regions, without hand-built routing.
 - A **secured virtual hub** adds Azure Firewall, and **routing intent** sends private and internet traffic through it with a single setting.
 - Constraints: you can't deploy your own resources inside a virtual hub, so shared services such as the DNS resolver go in a spoke. You also get less fine-grained routing control, and pricing per hub and per GB processed.
 
 **For four regions and 60 branches**, Virtual WAN usually wins. Branch connectivity and global transit are exactly what it automates, and hand-building that mesh is where hub-and-spoke designs accumulate fragile routing. Hub-and-spoke stays the better fit for one or two regions, few branches, or a need for appliances and routing that Virtual WAN doesn't support.
 
 **Either way:**
-- An **IP address plan** with no overlaps, managed in Virtual Network Manager's IPAM or an external tool.
+- An **IP address plan** with no overlaps, managed in Virtual Network Manager's **IPAM** (IP address management) or an external tool.
 - Centralised **private DNS** with conditional forwarding from on-premises.
 - **Network Manager security admin rules** for organisation-wide rules that teams can't override.
 - Network changes deployed through IaC with the landing zone.

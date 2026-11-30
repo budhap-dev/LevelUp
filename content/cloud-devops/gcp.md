@@ -12,13 +12,32 @@ status: complete
 
 ## TL;DR
 
-- **Projects are the unit of everything.** Resources live in projects, projects sit in folders under one organisation, and IAM and organisation policies are inherited down that tree. Use many projects, grouped in folders by environment and team.
-- **Networking is global.** A VPC spans every region, with regional subnets. Shared VPC lets a central team own the network while application teams own their projects.
-- **Serverless first is realistic.** Cloud Run runs containers with scale to zero and handles most web services and jobs. GKE (Autopilot or Standard) is for when you need Kubernetes itself.
-- **Data is GCP's strongest area.** BigQuery is a serverless warehouse you query in SQL, Pub/Sub and Dataflow handle streaming, and Spanner offers globally consistent relational data at scale.
-- **Cost has its own levers:** automatic sustained use discounts, committed use discounts, Spot VMs, and for BigQuery the choice between paying per data scanned and buying capacity. Partitioning and clustering often matter more than any discount.
+- **Google Cloud (GCP)** organises everything into **projects**. Resources live in projects, projects sit in **folders** under one **organisation**, and access rules (**IAM**) and **organisation policies** are inherited down that tree. Use many projects, grouped in folders by environment and team.
+- **Networking is global.** A **VPC** (virtual private network) spans every region, with subnets in each region. **Shared VPC** lets a central team own the network while application teams own their own projects.
+- **Serverless first is realistic.** **Cloud Run** runs containers that scale to zero when idle, and handles most web services and jobs. **GKE** (Google Kubernetes Engine, in Autopilot or Standard mode) is for when you need Kubernetes itself.
+- **Data is GCP's strongest area.** **BigQuery** is a serverless **data warehouse** (a database built for analysing large volumes) that you query in SQL. **Pub/Sub** and **Dataflow** handle streaming data, and **Spanner** offers globally consistent relational data at huge scale.
+- **Cost has its own levers:** automatic **sustained use discounts**, **committed use discounts**, **Spot VMs** (cheap, interruptible machines), and, for BigQuery, the choice between paying per amount of data scanned and buying capacity. **Partitioning** and **clustering** (organising tables so queries read less) often matter more than any discount.
 
 ## Core Concepts
+
+### Why this matters
+
+Google Cloud works differently from AWS and Azure in ways that catch people out: networks span the whole world by default, projects (not accounts or subscriptions) are the unit of isolation, and BigQuery charges by how much data each query reads, so one careless query can cost thousands. Teams choose GCP mostly for data and analytics, Kubernetes and serverless containers. This topic covers its structure, the default services, and the cost and security patterns that matter most.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Organisation / folder / project | The resource hierarchy: the company root, groupings for teams or environments, and the containers that hold resources and billing. |
+| IAM role / principal | A **role** is a set of permissions. A **principal** is who gets it: a user, a group or a service account. |
+| Service account | An identity for software rather than a person. |
+| Organisation policy | A rule limiting what can be configured anywhere below where it's set, such as "no public IPs". |
+| VPC / Shared VPC | Your private network. **Shared VPC** lets many projects use one centrally managed network. |
+| Cloud Run | Google's serverless container service: give it a container image, and it runs and scales it. |
+| GKE | Google Kubernetes Engine: managed Kubernetes. |
+| BigQuery | Google's serverless data warehouse, queried in SQL and billed by data scanned or by capacity. |
+| Pub/Sub | Google's global publish/subscribe messaging service. |
+| Egress | Data leaving a region or Google's network, usually charged per GB. |
 
 ### Resource hierarchy and governance
 
@@ -31,33 +50,33 @@ Organisation (example.com)
 └── Folder: sandbox
 ```
 
-- **Organisation:** the root, tied to a Cloud Identity or Google Workspace domain.
+- **Organisation:** the root, tied to the company's **Cloud Identity** or **Google Workspace** domain (Google's directory of users).
 - **Folders:** group projects by environment, business unit or team. Policies set on a folder apply to everything below it.
 - **Projects:** the container for resources, billing link, APIs and quotas. Projects are cheap: use one per application per environment, which limits blast radius and makes costs and permissions clear.
-- **Labels and tags:** labels for cost reporting. Tags (a separate resource) can be used as conditions in IAM and firewall policies.
+- **Labels and tags:** labels (key-value pairs on resources) for cost reporting. Tags (a separate kind of resource) can be used as conditions in IAM and firewall policies.
 
-**Organisation policies** restrict *what can be configured*, regardless of who asks: allowed regions (`gcp.resourceLocations`), no service account key creation, no external IPs on VMs, uniform bucket-level access, domain-restricted sharing. New organisations get some of these enforced by default.
+**Organisation policies** restrict *what can be configured*, regardless of who asks: allowed regions (`gcp.resourceLocations`), no creating downloadable keys for service accounts, no external IPs on VMs, **uniform bucket-level access** (storage permissions only through IAM, not per file), and **domain-restricted sharing** (only users from your own domain can be granted access). New organisations get some of these enforced by default.
 
 ### IAM essentials
 
-- **Principals:** Google accounts and groups (from Cloud Identity, often synced or federated from another identity provider), **service accounts** for workloads, and federated identities (Workload Identity Federation, Workforce Identity Federation).
+- **Principals:** Google accounts and groups (from Cloud Identity, often synced or **federated** from another identity provider, so people log in with their existing company account), **service accounts** for workloads, and federated identities (Workload Identity Federation for software, Workforce Identity Federation for people).
 - **Roles** are collections of permissions:
   - **Basic roles** (Owner, Editor, Viewer) are very broad. Avoid them outside sandboxes.
   - **Predefined roles** per service (`roles/run.invoker`, `roles/bigquery.dataViewer`). Use these by default.
   - **Custom roles** when no predefined role is narrow enough.
 - **Allow policies** bind principals to roles on a resource (organisation, folder, project or individual resource) and are **inherited downwards**. Access is the union of all applicable bindings. **IAM conditions** add attributes such as time, resource name or tags.
 - **Deny policies** can block specific permissions regardless of allows.
-- **Service accounts without keys:** workloads on GCP use attached service accounts, GKE workloads use Workload Identity Federation for GKE, and workloads outside GCP (CI pipelines, AWS, Azure) use **Workload Identity Federation** with short-lived tokens. Downloadable keys are a common source of breaches.
-- **Grant to groups**, not individuals, and use **service account impersonation** for admins needing elevated access.
+- **Service accounts without keys:** workloads on GCP use **attached** service accounts (the platform supplies credentials automatically), GKE workloads use Workload Identity Federation for GKE, and workloads outside GCP (CI pipelines, AWS, Azure) use **Workload Identity Federation** to exchange their own short-lived tokens for Google credentials. Downloadable keys are a common source of breaches.
+- **Grant to groups**, not individuals, and use **service account impersonation** (temporarily acting as a service account, with each use logged) for admins who need elevated access.
 
 ### Compute
 
 | Service | What it is | Use when |
 |---|---|---|
-| **Compute Engine** | Virtual machines, with managed instance groups for autoscaling | Lift-and-shift, special OS or licensing needs, full control |
-| **GKE Standard** | Managed Kubernetes, you manage node pools | Kubernetes with custom node configuration, GPUs, daemonsets |
-| **GKE Autopilot** | Managed Kubernetes, Google manages nodes, you pay for pod resources | Kubernetes without node management. A good default for GKE |
-| **Cloud Run** | Serverless containers: services (HTTP, with concurrency per instance and scale to zero) and jobs | Most stateless web services, APIs, workers and batch jobs |
+| **Compute Engine** | Virtual machines, with **managed instance groups** (fleets of identical VMs) for autoscaling | Lift-and-shift, special OS or licensing needs, full control |
+| **GKE Standard** | Managed Kubernetes; you manage the **node pools** (groups of worker VMs) | Kubernetes with custom node configuration, GPUs, **daemonsets** (one copy of a pod on every node) |
+| **GKE Autopilot** | Managed Kubernetes; Google manages the nodes, and you pay for the resources your **pods** (running containers) request | Kubernetes without managing nodes. A good default for GKE |
+| **Cloud Run** | Serverless containers: **services** (respond to HTTP, each instance handling many requests at once, scaling to zero) and **jobs** (run to completion) | Most **stateless** web services, APIs, workers and batch jobs |
 | **Cloud Run functions** | Functions (formerly Cloud Functions), built on Cloud Run | Small event handlers |
 | **App Engine** | The older platform-as-a-service | Existing apps. New work usually goes to Cloud Run |
 
@@ -65,9 +84,9 @@ Organisation (example.com)
 
 | Need | Service | Notes |
 |---|---|---|
-| Objects and files | **Cloud Storage** | Standard, Nearline (30-day minimum), Coldline (90-day), Archive (365-day) classes. Regional, dual-region or multi-region locations. Autoclass moves objects between classes automatically |
-| Relational, typical OLTP | **Cloud SQL** | Managed PostgreSQL, MySQL and SQL Server, with regional high availability and read replicas |
-| PostgreSQL with high performance | **AlloyDB** | PostgreSQL-compatible, with faster transactions and a columnar engine for analytics |
+| Objects and files | **Cloud Storage** | Storage classes from Standard to Nearline, Coldline and Archive: cheaper to store, more expensive to read, with minimum storage periods of 30, 90 and 365 days. Regional, dual-region or multi-region locations. Autoclass moves objects between classes automatically |
+| Relational, typical **OLTP** (online transaction processing: the everyday reads and writes of an application) | **Cloud SQL** | Managed PostgreSQL, MySQL and SQL Server, with regional high availability and read replicas |
+| PostgreSQL with high performance | **AlloyDB** | PostgreSQL-compatible, with faster transactions and a **columnar engine** (storing data by column, which speeds up analytical queries) |
 | Relational at global scale | **Spanner** | Horizontally scalable, strongly consistent, multi-region configurations, very high availability |
 | Documents, mobile and web apps | **Firestore** | Serverless document database with real-time listeners and offline mobile SDKs |
 | Wide-column, very high throughput | **Bigtable** | Low-latency reads and writes at huge scale (time series, IoT, personalisation). Row key design is everything |
@@ -76,28 +95,28 @@ Organisation (example.com)
 
 ### Messaging and data processing
 
-- **Pub/Sub:** global publish-subscribe messaging. At-least-once delivery by default (exactly-once delivery is available for pull subscriptions), ordering keys for per-key ordering, dead-letter topics, retention and replay with seek. Push subscriptions call an HTTPS endpoint such as a Cloud Run service. BigQuery and Cloud Storage subscriptions write messages straight into those services.
+- **Pub/Sub:** global publish/subscribe messaging. **At-least-once** delivery by default (duplicates are possible; exactly-once delivery is available for pull subscriptions), **ordering keys** for ordering per key, **dead-letter topics** for messages that keep failing, and retention with **seek** to replay old messages. **Push** subscriptions call an HTTPS endpoint, such as a Cloud Run service. BigQuery and Cloud Storage subscriptions write messages straight into those services.
 - **Eventarc:** routes events from Google Cloud services and Pub/Sub to Cloud Run and other targets.
-- **Dataflow:** managed Apache Beam for batch and streaming pipelines with autoscaling.
-- **Dataproc:** managed Spark and Hadoop, for existing Spark workloads.
-- **Cloud Composer:** managed Apache Airflow for orchestration. **Workflows** for lighter service orchestration.
+- **Dataflow:** runs **Apache Beam** data pipelines (an open-source model for batch and streaming processing), with autoscaling.
+- **Dataproc:** managed **Spark** and **Hadoop** (big-data processing frameworks), for existing Spark workloads.
+- **Cloud Composer:** managed **Apache Airflow** (a tool for scheduling and orchestrating data pipelines). **Workflows** for lighter orchestration of service calls.
 
 ### Networking
 
 - **VPC networks are global.** Subnets are regional, and VMs in any region of one VPC reach each other over Google's network without peering.
-- **Firewall rules and policies** apply by network tags, service accounts or secure tags. Hierarchical firewall policies apply from the organisation or folder down.
+- **Firewall rules and policies** apply by network tags, service accounts or secure tags. **Hierarchical firewall policies** apply from the organisation or folder down.
 - **Shared VPC:** a **host project** owns the network, and **service projects** attach to it and deploy into its subnets. Network control stays central while teams own their projects.
-- **VPC peering** connects networks but isn't transitive. **Network Connectivity Center** provides hub-and-spoke connectivity.
-- **Hybrid:** Cloud Interconnect (Dedicated or Partner) and HA VPN.
-- **Private access:** Private Google Access lets private VMs reach Google APIs. **Private Service Connect** exposes services (yours, Google's or a partner's) on private IPs. **VPC Service Controls** put a perimeter around Google APIs such as BigQuery and Cloud Storage, to stop data being copied out even by someone with valid credentials.
-- **Load balancing:** the global external Application Load Balancer gives one anycast IP for backends in many regions, with Cloud Armor (WAF and DDoS protection) and Cloud CDN.
+- **VPC peering** connects two networks directly, but isn't **transitive** (if A peers with B and B with C, A still can't reach C). **Network Connectivity Center** provides **hub-and-spoke** connectivity (one central hub linking many networks).
+- **Hybrid connectivity** to your own data centres: **Cloud Interconnect** (a dedicated physical link, directly or through a partner) and **HA VPN** (an encrypted tunnel over the internet, with redundancy).
+- **Private access:** **Private Google Access** lets VMs without public IPs reach Google APIs. **Private Service Connect** exposes services (yours, Google's or a partner's) on private IPs inside your network. **VPC Service Controls** put a perimeter around Google APIs such as BigQuery and Cloud Storage, to stop data being copied out, even by someone with valid credentials.
+- **Load balancing:** the global external Application Load Balancer gives one **anycast** IP address (the same address announced worldwide) for backends in many regions, with **Cloud Armor** (a web application firewall and **DDoS** protection, against floods of malicious traffic) and Cloud CDN.
 
 ### Operations and security
 
-- **Cloud Logging, Monitoring and Trace**, with log sinks to central projects, BigQuery or Cloud Storage. **Cloud Audit Logs**: Admin Activity logs are always on. Data Access logs are off by default for most services and must be enabled where needed.
-- **Security Command Center** for posture, threats and misconfigurations.
-- **Cloud KMS** (with Cloud HSM and external key management options) and **Secret Manager**.
-- **Assured Workloads** for regulated and sovereignty requirements.
+- **Cloud Logging, Monitoring and Trace**, with **log sinks** (rules that copy logs elsewhere) to central projects, BigQuery or Cloud Storage. **Cloud Audit Logs**: Admin Activity logs (who changed what) are always on. Data Access logs (who read what) are off by default for most services and must be enabled where needed.
+- **Security Command Center** for security posture, threats and misconfigurations.
+- **Cloud KMS** (key management, with Cloud HSM hardware keys and external key management options) and **Secret Manager**.
+- **Assured Workloads** for regulated and **sovereignty** requirements (rules about which country's jurisdiction data and operations fall under).
 
 ### Cost levers
 
@@ -105,9 +124,9 @@ Organisation (example.com)
 - **Committed use discounts:** resource-based (vCPU and memory in a region for 1 or 3 years) or spend-based (a committed hourly spend across services such as Compute Engine, GKE and Cloud Run).
 - **Spot VMs:** large discounts for interruptible capacity.
 - **Rightsizing recommendations** and idle resource detection.
-- **BigQuery:** on-demand pricing per data scanned, or capacity pricing (editions with slots and autoscaling). Partitioning, clustering and avoiding `SELECT *` reduce both.
-- **Network:** egress between regions and to the internet, and the Premium and Standard network tiers.
-- **Billing export to BigQuery**, budgets with alerts (which notify, they don't cap spending), and labels for showback.
+- **BigQuery:** **on-demand** pricing per amount of data scanned, or **capacity** pricing (editions with **slots**, units of query processing power, and autoscaling). Partitioning, clustering and avoiding `SELECT *` reduce both.
+- **Network:** egress between regions and to the internet, and the Premium and Standard **network tiers** (traffic over Google's own network, or over the public internet, at different prices).
+- **Billing export to BigQuery**, budgets with alerts (which notify, but don't cap spending), and labels for **showback** (showing each team its own costs).
 
 ### Worked example: cutting a BigQuery bill with partitioning and clustering
 
@@ -117,7 +136,7 @@ An e-commerce company keeps 400 days of clickstream in one BigQuery table, about
 - 400 queries × 1.5 TiB = 600 TiB scanned a day.
 - 600 × $6.25 ≈ **$3,750 a day, about $112k a month**.
 
-**Change:** rebuild the table partitioned by day and clustered by the columns most queries filter on, and require a partition filter so nobody scans every day by accident.
+**Change:** rebuild the table **partitioned** by day (stored as separate daily segments, so a query for 7 days reads only 7 of them) and **clustered** by the columns most queries filter on (sorted, so BigQuery can skip blocks that can't match). Then require a partition filter, so nobody scans every day by accident.
 
 ```sql
 CREATE TABLE analytics.events_v2
@@ -145,6 +164,8 @@ GROUP BY page_type;
 - Long-term storage pricing applies automatically to partitions not modified for 90 days, so old partitions also cost less to keep.
 
 ## How It Works
+
+A typical foundation: organisation policies at the top, folders for each environment, a shared network host project, a security project, and application projects that use the shared network. The sequence shows a request flowing through the global load balancer to Cloud Run and on to the data services.
 
 ### A GCP landing zone
 
@@ -387,7 +408,7 @@ Colder classes cost less to store but more to read, and early deletion is charge
 - **Dual-region:** two specific regions, with optional turbo replication for a fast recovery point.
 - **Multi-region:** a large geographic area (such as EU or US), for high availability and content served widely.
 
-**Other essentials:** **uniform bucket-level access** (IAM only, no per-object ACLs), object versioning, retention policies and bucket lock for compliance, and customer-managed encryption keys where required.
+**Other essentials:** **uniform bucket-level access** (permissions through IAM only, no per-object **ACLs**, access control lists), **object versioning** (keeping old versions), retention policies and **bucket lock** (making a retention policy permanent) for compliance, and customer-managed encryption keys where required.
 
 **What the interviewer is looking for:**
 The classes with minimum durations and the access-cost trade-off, lifecycle rules and Autoclass, location types, and governance settings.
@@ -575,7 +596,7 @@ Topics and subscriptions, pull versus push, at-least-once with idempotent consum
 - **Cluster** by commonly filtered columns, so BigQuery skips blocks within partitions.
 - **Select only needed columns.** BigQuery is columnar, so `SELECT *` reads everything.
 - **Materialised views** and pre-aggregated tables for dashboards.
-- **BI Engine** for fast, cached dashboard queries.
+- **BI Engine** (an in-memory acceleration service) for fast, cached dashboard queries in **BI** (business intelligence) tools.
 
 **Guardrails:**
 - **Custom quotas** on bytes scanned per user or project per day.
@@ -613,7 +634,7 @@ Both pricing models, partitioning and clustering, column selection, pre-aggregat
 | Uniform bucket-level access | No object ACLs that bypass IAM |
 | Public access prevention on Cloud Storage | No public buckets by accident |
 | Skip default network creation | No auto-mode default networks with broad firewall rules |
-| Require OS Login | Central control of SSH access to VMs |
+| Require OS Login | Central control of **SSH** (remote command-line) access to VMs, through IAM |
 | Restrict Cloud SQL public IPs | Databases only on private networks |
 
 **Rolling them out:**
@@ -688,7 +709,7 @@ Distinguishing connectivity (Private Google Access), private exposure (PSC) and 
 
 **Billing and cost:** billing export to BigQuery, budgets per project with alerts, labels required by the project factory, and committed use discounts bought centrally.
 
-**Delivery:** the whole foundation as code in a pipeline (Google's enterprise foundations blueprint, or Cloud Foundation Fabric's FAST, are good starting points). Teams onboard through a request that runs the project factory, with a documented golden path for Cloud Run and GKE services.
+**Delivery:** the whole foundation as code in a pipeline (Google's enterprise foundations blueprint, or the FAST setup from the Cloud Foundation Fabric project, are good starting points). Teams onboard through a request that runs the **project factory** (automation that creates new projects with the standard setup), with a documented golden path for Cloud Run and GKE services.
 
 **What the interviewer is looking for:**
 Identity and groups, folder and project structure with a project factory, organisation policies, Shared VPC with hybrid connectivity, central logging and security, perimeters for sensitive data, cost controls, and everything as code.
