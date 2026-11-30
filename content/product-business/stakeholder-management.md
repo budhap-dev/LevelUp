@@ -6,7 +6,7 @@ tags: [stakeholders, communication]
 level: Senior
 estimatedMinutes: 45
 related: [influence-without-authority, product-management]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
@@ -16,9 +16,27 @@ status: complete
 - **Most stakeholder problems are expectation problems.** Agree goals, scope, trade-offs and how you'll communicate *at the start*, and re-confirm them when things change.
 - **No surprises:** deliver bad news early, in person, with options and a recommendation.
 - Speak each stakeholder's language: outcomes, risk, cost and time for executives; impact and timelines for business partners; detail for engineers.
-- Clear **decision rights** (who decides, who is consulted) prevent most conflicts. RACI or a DACI-style model helps.
+- Clear **decision rights** (who decides, who is consulted) prevent most conflicts. **RACI** or a **DACI**-style model (simple tables of who does, decides, advises and is told) helps.
 
 ## Core Concepts
+
+### Why this matters
+
+Engineering projects rarely fail on the code alone. They fail because the finance team learns in week 20 that month-end reporting will break, because two directors both thought they owned the scope, or because a sponsor hears about a slipped date from someone else. Senior engineers lead work that touches many people they don't manage. Knowing who those people are, what they need, and how to keep them informed and aligned is what turns a good technical plan into a delivered one.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Stakeholder | Anyone affected by your work or able to affect it. |
+| Sponsor | The senior person who funds or champions the work and is ultimately accountable for it. |
+| Power / interest grid | A two-by-two map of stakeholders by how much influence they have and how much they care. |
+| Stance | Where a stakeholder currently stands: champion, supporter, neutral, sceptic or blocker. |
+| Decision rights | Who decides, who must be consulted and who is just told. |
+| RACI / DACI | Tables that assign those roles per decision (explained below). |
+| Steering group | A regular meeting of senior stakeholders who review progress and make the big decisions. |
+| RAG status | A red, amber or green rating of how a project is doing. |
+| Escalation | Taking an issue to someone with more authority when it can't be resolved at the current level. |
 
 ### Identifying and mapping stakeholders
 
@@ -29,7 +47,7 @@ Brainstorm broadly. Teams usually miss people, not the obvious sponsor:
 - **The affected:** operations, on-call teams, teams whose systems you depend on or change.
 - **Influencers:** respected senior engineers, people whose opinion others follow.
 
-**Power/interest grid (Mendelow):**
+**The power/interest grid** (from Mendelow's work on stakeholder mapping) places each stakeholder by how much power they have over the work and how interested they are in it:
 
 | | Low interest | High interest |
 |---|---|---|
@@ -73,7 +91,7 @@ Honest RAG status (red, amber, green), with trends and decisions needed at the t
 
 ### Worked example: retiring a legacy reporting tool
 
-A data team plans to retire an old internal reporting tool used by about 400 people, moving them to the company's standard BI platform within two quarters. A first brainstorm lists 6 groups. A second pass, asking "who uses its exports, who supports it, who signs off?", finds 11.
+A data team plans to retire an old internal reporting tool used by about 400 people, moving them to the company's standard **BI** (business intelligence: dashboards and reports) platform within two quarters. A first brainstorm lists 6 groups. A second pass, asking "who uses its exports, who supports it, who signs off?", finds 11.
 
 **Stakeholder map (excerpt):**
 
@@ -98,6 +116,8 @@ A data team plans to retire an old internal reporting tool used by about 400 peo
 **Result:** usage data showed 140 of the 900 reports had been opened in the past year, so the rest were archived instead of migrated, after owners confirmed. The finance reports ran in parallel through one month-end close and reconciled exactly. The undocumented integration was rebuilt before switch-off, not discovered by an outage.
 
 ## How It Works
+
+The flowchart shows the stakeholder management cycle: identify, map, agree expectations, communicate, and revisit as things change. The sequence shows bad news being delivered without surprises.
 
 ```mermaid
 flowchart TD
@@ -364,7 +384,7 @@ Curiosity about the cause, visible trade-offs, a light change mechanism and earl
 **Level:** Senior
 
 **Model answer:**
-- **Translate it into business impact and likelihood:** not "the database is single-AZ", but "if one data centre fails, which happens a few times a year across the industry, customers can't place orders for 1–3 hours. At peak, that's about £80k in lost sales per hour."
+- **Translate it into business impact and likelihood:** not "the database is single-AZ" (running in one **availability zone**, effectively one data centre), but "if one data centre fails, which happens a few times a year across the industry, customers can't place orders for 1–3 hours. At peak, that's about £80k in lost sales per hour."
 - **Use concrete comparisons and recent events:** a competitor's outage, our own near miss.
 - **Quantify what you can,** and be honest about uncertainty with ranges.
 - **Offer options with cost, effort and residual risk:** fix fully, mitigate partially, or accept the risk.
@@ -492,7 +512,7 @@ Decision focus, authority of members, pre-reads, recorded decisions and psycholo
 
 **Model answer:**
 - **Separate the communication role from the technical response:** a communications lead (not the engineers debugging) handles stakeholders, while the incident commander coordinates. This protects the responders from interruptions.
-- **Communicate early and on a cadence:** the first update within 15–30 minutes of declaring a SEV1, even if it only says "we're investigating", then at fixed intervals (for example every 30 minutes) even with no news, so stakeholders don't chase engineers.
+- **Communicate early and on a cadence:** the first update within 15–30 minutes of declaring a **SEV1** (the most severe incident level), even if it only says "we're investigating", then at fixed intervals (for example every 30 minutes) even with no news, so stakeholders don't chase engineers.
 - **Use templates:** what's affected (customer impact in business terms), what we know, what we're doing, the next update time. Avoid speculating on causes or promising ETAs you can't keep.
 - **Segment the audiences:**
   - Executives: impact, business exposure, decisions needed.
@@ -518,7 +538,7 @@ Role separation, cadence and templates, audience segmentation, regulatory awaren
 
 **Model answer:**
 - **Know their incentives:** account managers optimise for renewals and upsells, their engineers for their own roadmap. Align your asks with their interests where possible (case studies, early-adopter feedback).
-- **Make the contract match the reality:** SLAs, support tiers, escalation paths, data-processing terms and exit provisions agreed before you depend on them. Involve procurement and legal early.
+- **Make the contract match the reality:** **SLAs** (service level agreements: the vendor's contractual commitments on availability and response times), support tiers, escalation paths, data-processing terms and exit provisions agreed before you depend on them. Involve procurement and legal early.
 - **Build relationships at several levels:** technical contacts for daily work, the account manager for commercial issues, and an executive sponsor on their side for escalation. Know the escalation path *before* an incident.
 - **Make joint plans with shared milestones** and regular check-ins, and track the vendor's dependencies as risks with mitigations in your own plan.
 - **Reduce dependency risk:** abstraction layers, fallback options, exit plans, and evaluating vendor health (financial, security posture).
@@ -542,9 +562,9 @@ Understanding vendor incentives, contractual foundations, multi-level relationsh
 **Model answer:**
 1. **Bring everyone back to the shared goals:** company objectives, customer outcomes, revenue and retention targets. Agreement at that level makes the trade-off discussion concrete.
 2. **Make each position explicit and steel-manned:**
-   - *Sales:* "These 3 enterprise deals, worth £2.4M, need SSO and audit logs by Q2."
+   - *Sales:* "These 3 enterprise deals, worth £2.4M, need **SSO** (single sign-on with the customer's own identity provider) and audit logs by Q2."
    - *Product:* "The activation redesign affects 100% of new users; we lose 30% at onboarding."
-   - *Engineering:* "The payments platform upgrade is needed before PCI renewal in Q3; skipping it is a compliance risk."
+   - *Engineering:* "The payments platform upgrade is needed before PCI renewal in Q3 (the yearly card-payment security assessment); skipping it is a compliance risk."
 3. **Quantify cost of delay and risk** for each option on a common scale (revenue at risk, users affected, compliance exposure) with confidence levels.
 4. **Explore options:**
    - Sequence the work.
@@ -642,7 +662,7 @@ A clear purpose and output, the decision rule agreed in advance, the right parti
 **Model answer:**
 Changes people didn't ask for, such as a new login, a retired tool or a new process, fail more often through **poor change management** than through poor technology. People resist changes they don't understand or feel done to them.
 
-**Plan for the stages people go through.** Prosci's ADKAR model is a useful checklist:
+**Plan for the stages people go through.** **ADKAR**, a change-management model from the consultancy Prosci, is a useful checklist (the name is the five stages' initials):
 - **Awareness:** why the change is happening.
 - **Desire:** what's in it for them, or at least why it's necessary.
 - **Knowledge:** how to do things the new way.
@@ -691,7 +711,7 @@ Regulators and auditors have real power: findings can stop a launch, bring fines
 - **Accuracy over reassurance:** answer precisely what's asked, say when you don't know and follow up. Never overstate a control.
 - **Track commitments:** every finding and promised remediation has an owner, a date and visible progress.
 
-**Engage early on big changes:** a cloud migration, a new AI system or outsourcing a critical service may need prior notification or approval, such as under the EU's DORA (Digital Operational Resilience Act) for financial entities' critical ICT third-party arrangements. Discuss the design while it can still change.
+**Engage early on big changes:** a cloud migration, a new AI system or outsourcing a critical service may need prior notification or approval, such as under the EU's DORA (Digital Operational Resilience Act) for financial entities' critical **ICT** (information and communication technology) third-party arrangements. Discuss the design while it can still change.
 
 **When you disagree with a finding:** respond with evidence through the formal process, separate facts from interpretation, and propose alternatives that meet the underlying intent.
 
