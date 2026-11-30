@@ -6,41 +6,66 @@ tags: [security, oauth2, oidc, jwt]
 level: Senior
 estimatedMinutes: 75
 related: [owasp-threat-modelling, api-styles]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- **Authentication** proves *who* you are; **authorisation** decides *what* you may do. Most breaches in APIs are authorisation failures (checking the user is logged in but not that they own the object).
-- **OAuth 2.0** is a *delegated authorisation* framework (access tokens for APIs); **OpenID Connect** adds *authentication* on top (ID token, user info). Use the **authorisation code flow with PKCE** for apps; implicit and password grants are deprecated (removed in OAuth 2.1 drafts).
-- **JWTs** are signed, self-contained tokens: validate signature, `iss`, `aud`, `exp` and algorithm every time; keep them short-lived; they're hard to revoke.
-- For browser apps, prefer the **BFF pattern** (tokens on the server, HttpOnly secure session cookie to the browser) over storing tokens in `localStorage`.
-- Model authorisation explicitly (RBAC → ABAC → relationship-based), enforce it **server-side on every request**, centralise policy where it's shared, and **buy identity** rather than build it.
+- **Authentication** proves *who* you are. **Authorisation** decides *what* you may do. Most API breaches are authorisation failures: the code checks that the user is logged in, but not that they own the thing they're asking for.
+- **OAuth 2.0** is a framework for *delegated authorisation*: letting an app call an API on a user's behalf, using **access tokens**. **OpenID Connect (OIDC)** adds *authentication* on top, with an **ID token** describing who logged in. For apps, use the **authorisation code flow with PKCE**. The older implicit and password flows are **deprecated** (being phased out).
+- **JWTs** (JSON Web Tokens) are signed, self-contained tokens. Check the signature, the issuer (`iss`), the intended audience (`aud`), the expiry (`exp`) and the algorithm every time. Keep them short-lived, because they're hard to cancel once issued.
+- For browser apps, prefer the **BFF pattern** (backend for frontend: the tokens stay on your server, and the browser only gets an **HttpOnly** session cookie that JavaScript can't read) over storing tokens in `localStorage`.
+- Choose an authorisation model deliberately (role-based, attribute-based, or relationship-based), enforce it **on the server, on every request**, centralise policy where it's shared, and **buy identity** (use an identity provider) rather than build it.
 
 ## Core Concepts
 
+### Why this matters
+
+A penetration test finds that changing the number in `/invoices/123` to `/invoices/124` shows another company's invoice. The login was perfect; the authorisation check was missing. Another finds one signing secret shared by 14 services, so compromising any of them lets an attacker mint tokens for all of them. Identity and access mistakes are among the most damaging and most common security failures. This topic covers how login and tokens actually work, and how to check permissions properly.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Authentication / authorisation | **Authentication**: proving who you are. **Authorisation**: deciding what you're allowed to do. |
+| Identity provider (IdP) | A service that handles login and issues tokens: Microsoft Entra ID, Okta, Auth0, Keycloak, Amazon Cognito. |
+| SSO | Single sign-on: logging in once with the company account and reaching many apps. |
+| MFA | Multi-factor authentication: proving identity with more than a password (a code, a phone prompt, a security key). |
+| Session | Server-side memory that a user is logged in, referenced by a cookie. |
+| Token | A string the client presents to prove it's allowed in. A **bearer token** works for whoever holds it, like a ticket. |
+| JWT | JSON Web Token: a token containing signed claims (who, for which API, until when) that a service can verify without a database lookup. |
+| OAuth 2.0 / OIDC | OAuth 2.0 lets apps get access tokens for APIs. OIDC adds login on top of it. |
+| Scope | A named permission an access token carries, such as `orders:read`. |
+| RBAC / ABAC / ReBAC | Authorisation based on roles; on attributes (department, region, time); or on relationships (owner, member, shared with). |
+| BOLA / IDOR | Broken object-level authorisation (insecure direct object reference): accessing someone else's data by changing an id. |
+
 ### Authentication building blocks
 
-- **Credentials:** passwords (hash with Argon2id/bcrypt/scrypt; follow NIST SP 800-63B: length over composition rules, check against breached-password lists, no forced periodic rotation), **MFA** (TOTP, push, hardware keys), and **passkeys** (WebAuthn/FIDO2 public-key credentials — phishing-resistant, increasingly the default).
-- **Sessions:** server-side session id in a cookie (`HttpOnly; Secure; SameSite=Lax/Strict`), revocable instantly, simple. Great for web apps on one domain.
-- **Tokens:** bearer tokens (often JWTs) sent in `Authorization: Bearer …`; suited to APIs, mobile and cross-domain calls; stateless validation but harder revocation.
-- **Federation / SSO:** an identity provider (IdP: Entra ID, Okta, Auth0, Keycloak, Cognito) authenticates users; apps trust its assertions via **OIDC** or **SAML 2.0**.
+- **Credentials:**
+  - **Passwords**, stored only as a slow, salted hash (Argon2id, bcrypt or scrypt). Follow NIST SP 800-63B (the US government's digital identity guidelines): prefer length over composition rules ("must contain a symbol"), check new passwords against lists of breached ones, and don't force periodic changes.
+  - **MFA**: **TOTP** (time-based one-time codes from an authenticator app), push notifications, or hardware keys.
+  - **Passkeys**: public-key credentials built on the WebAuthn/FIDO2 standards, stored on the user's device. They're **phishing-resistant** (they only work on the real site) and are increasingly the default.
+- **Sessions:** a server-side session id in a cookie with the flags `HttpOnly` (JavaScript can't read it), `Secure` (only sent over HTTPS) and `SameSite=Lax` or `Strict` (not sent on most cross-site requests). Sessions can be revoked instantly and are simple. Great for web apps on one domain.
+- **Tokens:** bearer tokens (often JWTs) sent in an `Authorization: Bearer …` header. Suited to APIs, mobile apps and calls across domains. They can be checked without a database lookup (**stateless validation**), but are harder to revoke.
+- **Federation / SSO:** an identity provider authenticates users, and apps trust its **assertions** (signed statements about the user) through **OIDC** or **SAML 2.0** (an older, XML-based federation standard common in enterprises).
 
 ### OAuth 2.0 and OpenID Connect
 
-Roles: **resource owner** (user), **client** (app), **authorisation server** (issues tokens), **resource server** (API).
+OAuth defines four **roles**: the **resource owner** (the user), the **client** (the app acting for them), the **authorisation server** (which issues tokens, usually your IdP) and the **resource server** (the API).
 
-Main grants today:
-- **Authorisation code + PKCE** — users signing in to web, SPA (via BFF) and mobile apps.
-- **Client credentials** — machine-to-machine; no user.
-- **Device authorisation grant** — TVs/CLIs without a browser.
-- **Refresh tokens** — obtain new access tokens without re-login; rotate on use.
-- Deprecated: implicit grant and resource owner password credentials (both dropped from OAuth 2.1, which is still an IETF Internet-Draft; the OAuth 2.0 Security Best Current Practice, RFC 9700, already advises against them).
+The main **grants** (ways of getting a token) today:
+- **Authorisation code with PKCE**: for users signing in to web apps, **SPAs** (single-page browser apps, through a BFF) and mobile apps. The user logs in at the IdP, which sends the app a one-time **code** that the app exchanges for tokens. **PKCE** (Proof Key for Code Exchange) proves the app exchanging the code is the one that started the login, so an intercepted code is useless.
+- **Client credentials**: machine-to-machine calls, with no user involved.
+- **Device authorisation grant**: for TVs and command-line tools without a browser (you enter a code on your phone).
+- **Refresh tokens**: long-lived tokens used to get new short-lived access tokens without logging in again. Issue a new one each time it's used (**rotation**).
+- Deprecated: the implicit grant and the resource owner password grant. Both are dropped from OAuth 2.1 (still a draft standard), and the OAuth 2.0 Security Best Current Practice (RFC 9700) already advises against them.
 
-OIDC adds the **ID token** (a JWT about the authentication event: `sub`, `iss`, `aud`, `exp`, `nonce`, `auth_time`, `amr`), a UserInfo endpoint, and discovery (`/.well-known/openid-configuration`) with signing keys (JWKS). **ID tokens are for the client; access tokens are for APIs** — never send an ID token to an API as authorisation.
+OIDC adds the **ID token**: a JWT about the login itself, with **claims** such as `sub` (the user's id), `iss` (who issued it), `aud` (which app it's for), `exp` (expiry), `nonce` (a random value that ties it to this login), `auth_time` and `amr` (how the user authenticated). It also adds a UserInfo endpoint, and **discovery** (`/.well-known/openid-configuration`), which publishes the IdP's settings and its signing keys (the **JWKS**, JSON Web Key Set). **ID tokens are for the client app; access tokens are for APIs.** Never send an ID token to an API as proof of permission.
 
 ### JWT validation
+
+A JWT has three parts, `header.payload.signature`, each **base64url-encoded** (encoded, not encrypted: anyone can read it). Validating one means checking the signature with the issuer's public keys and checking its claims. The code uses the `jose` library:
 
 ```ts
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -60,7 +85,13 @@ export async function authenticate(authHeader?: string) {
 }
 ```
 
-Pitfalls: accepting `alg: none`; algorithm confusion (RS256 public key used as HS256 secret); skipping `aud`/`iss`; long-lived tokens; putting sensitive data in the payload (it's only base64-encoded, not encrypted); trusting claims for authorisation decisions that need fresh data.
+Pitfalls:
+- accepting `alg: none` (a token claiming to need no signature);
+- **algorithm confusion**: a token signed with HS256 (a shared-secret algorithm) using the server's RS256 *public* key as the secret, which a careless verifier accepts;
+- skipping the `aud` or `iss` checks;
+- long-lived tokens;
+- putting sensitive data in the payload, which is only encoded, not encrypted;
+- trusting claims for authorisation decisions that need up-to-date data.
 
 ### Authorisation models
 
@@ -68,20 +99,24 @@ Pitfalls: accepting `alg: none`; algorithm confusion (RS256 public key used as H
 |---|---|---|---|
 | RBAC | User has roles; roles grant permissions | Internal apps, coarse access | Role explosion; no per-object rules |
 | ABAC | Policies over attributes of user, resource, action, context | Fine-grained, contextual rules (region, time, classification) | Policies get complex; needs attribute data at decision time |
-| ReBAC | Relationships graph (user → member of → team → owner of → document) | Sharing, hierarchies, multi-tenant collaboration (Google Docs-style) | Needs a relationship store (Zanzibar-style: OpenFGA, SpiceDB) |
-| Scopes (OAuth) | What the *client* may do on the user's behalf | Limiting third-party app power | Not a substitute for per-user, per-object checks |
+| ReBAC | A graph of relationships (user → member of → team → owner of → document) | Sharing, hierarchies, multi-tenant collaboration (Google Docs-style) | Needs a relationship store, modelled on Google's **Zanzibar** system (OpenFGA, SpiceDB) |
+| Scopes (OAuth) | What the *client app* may do on the user's behalf | Limiting the power of third-party apps | Not a substitute for per-user, per-object checks |
 
-Enforcement points: in the service (always, for object-level checks), optionally at the gateway (coarse checks: authenticated, scope present). Policy engines (OPA/Rego, AWS Cedar, OpenFGA) let you express and test policy separately from code.
+**Role explosion** means needing ever more roles to express fine-grained rules ("EU sales manager, read-only, except refunds").
+
+Where to enforce: always in the service itself, for object-level checks, and optionally also at the **API gateway** for coarse checks (is the caller authenticated, does the token have the scope?). **Policy engines** (OPA with its Rego language, AWS Cedar, OpenFGA) let you write and test authorisation rules separately from application code.
 
 ```ts
-// Object-level authorisation — the check most often missing (OWASP API1: BOLA)
+// Object-level authorisation — the check most often missing (BOLA, number 1 in the OWASP API Security Top 10)
 const order = await orders.get(orderId);
 if (order.tenantId !== ctx.tenantId || !(await can(ctx.user, 'read', order))) throw new NotFound(); // 404 hides existence
 ```
 
 ### Worked example: refresh-token rotation with reuse detection
 
-Every refresh returns a new refresh token and marks the old one used. If a used token ever comes back, someone has a copy, so the whole chain of tokens from that login (the *family*) is revoked:
+**The problem:** refresh tokens are long-lived and valuable. If malware copies one from a device, the attacker can keep getting new access tokens for weeks.
+
+With **rotation**, every refresh returns a new refresh token and marks the old one used. If a used token ever comes back, someone has a copy, so the whole chain of tokens descended from that login (the *family*) is revoked:
 
 ```sql
 CREATE TABLE refresh_tokens (
@@ -138,12 +173,15 @@ Whoever uses the stolen token second, the attacker or the user, triggers the rev
 
 ### Service-to-service identity
 
-- **mTLS** with workload identities (service mesh, SPIFFE/SPIRE) proves which service is calling.
-- **Client credentials tokens** with audience-restricted scopes for calls across trust boundaries.
-- **Token exchange** (RFC 8693) or propagating the end-user context so downstream services can authorise on behalf of the user.
-- Cloud workload identity (managed identities, IAM roles for service accounts, workload identity federation) instead of long-lived secrets.
+Services calling each other need identities too:
+- **mTLS** (mutual TLS: both sides present certificates) with **workload identities** (issued automatically by a service mesh or SPIFFE/SPIRE, a standard for service identity) proves which service is calling.
+- **Client credentials tokens**, restricted to the intended audience and scopes, for calls across **trust boundaries** (between systems with different owners or security levels).
+- **Token exchange** (RFC 8693, swapping one token for another suited to the next service), or passing the end user's context along, so downstream services can authorise on the user's behalf.
+- Cloud **workload identity** (managed identities, IAM roles for service accounts, workload identity federation) instead of long-lived secrets.
 
 ## How It Works
+
+How a browser app logs a user in through a BFF with the authorisation code flow and PKCE. The browser never sees a token: it only holds a session cookie, while the BFF keeps the tokens and calls the API. **CSRF** (cross-site request forgery) is an attack that tricks a logged-in browser into sending an unwanted request.
 
 Authorisation code flow with PKCE through a BFF:
 
@@ -196,7 +234,7 @@ PKCE binds the code to the client that started the flow (the attacker can't rede
 | JWT access tokens | APIs, microservices, mobile | You need instant revocation of every token | Stateless validation; revocation lag = token lifetime |
 | Opaque tokens + introspection | High-security APIs needing revocation | Very high-volume, latency-sensitive paths | Central check per request (cacheable) |
 | BFF for SPAs | Browser apps calling APIs | Pure server-rendered apps (already have sessions) | Extra component; best token security in browsers |
-| Tokens in browser storage | Rarely; low-risk apps | Anything sensitive | XSS can steal tokens |
+| Tokens in browser storage | Rarely; low-risk apps | Anything sensitive | **XSS** (cross-site scripting: injected JavaScript running in your page) can steal tokens |
 | Managed IdP (buy) | Almost always | Extreme sovereignty constraints (then self-host Keycloak) | Cost and lock-in vs security and features |
 | RBAC | Simple, internal | Per-object sharing | Simple vs coarse |
 | ReBAC (Zanzibar-style) | Sharing, hierarchies, multi-tenant collaboration | Simple apps | Expressive vs new infrastructure |
@@ -212,11 +250,11 @@ PKCE binds the code to the client that started the flow (the attacker can't rede
 - **Sending ID tokens to APIs** — mixing authentication proof with API authorisation.
 - **Role explosion** — 400 roles nobody understands; hard-coded role checks scattered across code.
 - **Shared service accounts with static secrets** — no attribution, painful rotation.
-- **Missing rate limits on login/OTP endpoints** — credential stuffing and OTP brute force.
+- **Missing rate limits on login and OTP endpoints** — attackers try leaked username/password pairs from other sites (**credential stuffing**) or guess **one-time passcodes** (OTPs) by brute force.
 
 ## Real-world Scenario
 
-**Context:** A B2B SaaS company (900 business customers) had built its own auth: password login, JWTs signed with one shared HS256 secret used by 14 services, 24-hour token lifetime, roles stored in the token. A penetration test found that changing the `tenantId` in a request body returned another tenant's data in three endpoints, and the HS256 secret was present in several services' config — any of them could mint admin tokens.
+**Context:** A B2B SaaS company (900 business customers) had built its own login system: password login, JWTs signed with one shared **HS256** secret (a symmetric key: anyone who can verify can also sign) used by 14 services, a 24-hour token lifetime, and roles stored in the token. A **penetration test** (an authorised simulated attack) found that changing the `tenantId` in a request body returned another tenant's data in three endpoints, and the HS256 secret was present in several services' config — any of them could mint admin tokens.
 
 **Decision:** Moved authentication to a managed IdP with OIDC (enterprise customers got SAML/OIDC SSO and SCIM provisioning); access tokens became RS256/ES256 with 10-minute lifetimes, audience per API and JWKS rotation; the web app moved to a BFF with HttpOnly cookies. Authorisation: tenant id taken **only** from the validated token; an authorisation library enforcing tenant scoping in the data-access layer (plus PostgreSQL row-level security as defence in depth); permissions moved from hard-coded role checks to a central policy (OPA) with unit-tested rules.
 
@@ -255,7 +293,7 @@ Clear distinction, status codes, and awareness that authorisation flaws dominate
 - **Server-side sessions:** the server stores session state; the browser holds an opaque id in a `HttpOnly; Secure; SameSite` cookie. Pros: instant revocation (delete the session), small cookie, no token exposure to JavaScript. Cons: needs a shared session store at scale; cookies are tied to domains; CSRF must be considered (SameSite + CSRF tokens for state-changing requests).
 - **Tokens (e.g. JWT access tokens):** self-contained, validated without a lookup. Pros: work across domains, mobile and service-to-service; scale without shared state. Cons: revocation is hard until expiry; must be stored safely on clients; larger.
 
-Common pattern: **sessions between browser and your backend (BFF)**, **tokens between backend and APIs**. Mobile apps use tokens stored in the OS secure storage (Keychain/Keystore) with refresh token rotation.
+Common pattern: **sessions between the browser and your backend (BFF)**, and **tokens between the backend and APIs**. Mobile apps use tokens stored in the operating system's secure storage (Keychain on iOS, Keystore on Android) with refresh token rotation.
 
 **What the interviewer is looking for:**
 Trade-offs on revocation, storage, scale and domains, and the hybrid BFF pattern.
@@ -379,7 +417,7 @@ Securing them:
 Revocation strategies:
 - Revoke refresh tokens/sessions at the IdP (logout, password reset, admin action) — new access tokens stop within one access-token lifetime.
 - For immediate cut-off: **opaque tokens + introspection** (with short caching), or a **deny list** of token ids (`jti`) / a per-user "tokens issued before X are invalid" timestamp checked by APIs.
-- Push revocation events (e.g. OpenID Shared Signals / CAEP) to resource servers where supported (the Shared Signals Framework, CAEP and RISC became final OpenID specifications in September 2025, but vendor support still varies).
+- Push revocation events to resource servers where supported, using the OpenID **Shared Signals Framework** and its **CAEP** (Continuous Access Evaluation Profile) and **RISC** (risk incident sharing) profiles, which became final OpenID specifications in September 2025, though vendor support still varies.
 
 **What the interviewer is looking for:**
 Rotation with reuse detection, lifetimes, binding, and realistic revocation options with their trade-offs.
@@ -446,7 +484,7 @@ Workload identity, mTLS/client credentials, least privilege, user-context propag
 - Follow NIST SP 800-63B: a minimum of 15 characters when the password is the only factor (8 when it's one factor of MFA), allow at least 64, no arbitrary composition rules or forced periodic changes, **check against known-breached passwords**, rate-limit and lock out intelligently against credential stuffing.
 
 **MFA:**
-- Adds a second factor; strengths vary: SMS (weak: SIM swap, interception) < TOTP apps < push with number matching < **phishing-resistant** factors (FIDO2 security keys, passkeys).
+- Adds a second factor. Strengths vary: SMS (weak: vulnerable to **SIM swap**, where an attacker moves your number to their phone, and interception) < TOTP apps < push with **number matching** (you type a number shown on screen into the app) < **phishing-resistant** factors (FIDO2 security keys, passkeys).
 - Enforce for admins and sensitive actions; step-up authentication for risky operations.
 
 **Passkeys (WebAuthn/FIDO2):**
@@ -512,7 +550,7 @@ Tenant isolation as non-negotiable with layered enforcement, a central policy mo
 - **Build vs buy:** use a managed IdP or identity broker that supports multi-tenant enterprise SSO (Auth0/Okta organisations, Entra External ID, WorkOS, Keycloak) — implementing SAML yourself is a known source of vulnerabilities.
 
 **What the interviewer is looking for:**
-OIDC and SAML per tenant, discovery, JIT and SCIM (especially deprovisioning), admin controls, security pitfalls and buying the capability.
+OIDC and SAML per tenant, discovery, **JIT** (just-in-time: creating the user account on first login) and **SCIM** provisioning (especially removing leavers), admin controls, security pitfalls and buying the capability.
 
 **Follow-ups:**
 - What happens to active sessions when SCIM deprovisions a user?
@@ -642,7 +680,7 @@ A normal access token is a **bearer** token: whoever holds it can use it. If it 
 - **DPoP** (RFC 9449). The client generates a key pair and proves possession on every request with a `DPoP` header: a short JWT signed with its private key, covering the HTTP method, the URL, a timestamp and (for resource requests) a hash of the access token. The authorisation server binds the token to the public key's thumbprint (the `cnf.jkt` claim). The API checks the proof's signature, method, URL and freshness, and that the key matches the token. It works at the application layer, so it suits browsers and mobile apps.
 - **Mutual TLS-bound tokens** (RFC 8705). The token is bound to the client's TLS certificate (`cnf.x5t#S256`), and the API checks that the connection presented that certificate. It's strong and simple for server-to-server calls where you already manage certificates, and awkward for browsers.
 
-When it's worth it: high-value APIs (payments, open banking, health data), long-lived refresh tokens on public clients, and regulated profiles that require it (FAPI 2.0). The costs are client complexity, replay caches for proof ids (`jti`), clock tolerance, and support across your identity provider and API gateway.
+When it's worth it: high-value APIs (payments, open banking, health data), long-lived refresh tokens on **public clients** (apps that can't keep a secret, such as mobile and browser apps), and regulated profiles that require it (**FAPI** 2.0, the Financial-grade API security profile). The costs are client complexity, replay caches for proof ids (`jti`), clock tolerance, and support across your identity provider and API gateway.
 
 For a typical first-party web app behind a BFF, tokens never reach the browser, so DPoP adds less. Short lifetimes and refresh rotation already limit the damage.
 

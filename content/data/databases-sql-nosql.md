@@ -6,38 +6,72 @@ tags: [databases, sql, nosql]
 level: Senior
 estimatedMinutes: 75
 related: [data-modelling, caching, system-design]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- **Default to a relational database** (PostgreSQL, MySQL, SQL Server, managed) for transactional business data: ACID, joins, constraints, flexible queries, mature tooling. Modern Postgres also covers JSON documents, full-text search and vectors well enough for many cases.
-- Choose **NoSQL for specific access patterns and scale profiles**: key-value for massive simple lookups, document for aggregate-shaped data, wide-column for huge write volumes, graph for relationship traversal, search engines for relevance ranking.
-- NoSQL modelling is **access-pattern first**: design keys and denormalised items for the queries you know; ad-hoc queries become expensive or impossible.
-- Understand **isolation levels, indexes, replication lag and partition keys** — most production database problems come from these, not from the SQL vs NoSQL choice.
-- Scaling path: optimise queries and indexes → vertical scaling → read replicas and caching → partitioning/sharding or distributed SQL. Don't start at the end.
+- **Default to a relational database** (PostgreSQL, MySQL or SQL Server, ideally as a managed service) for business data that changes through transactions. You get **ACID** transactions, joins, constraints, flexible queries and mature tooling. Modern PostgreSQL also handles JSON documents, full-text search and vectors well enough for many cases.
+- Choose **NoSQL** (non-relational databases) **for specific query patterns and scale needs**: **key-value** stores for huge numbers of simple lookups, **document** stores for data naturally shaped as self-contained objects, **wide-column** stores for huge write volumes, **graph** databases for following relationships, and search engines for ranking results by relevance.
+- NoSQL modelling starts from the **access patterns** (the exact queries the application will run): you design keys, and copies of data (**denormalisation**), for the queries you know. Unplanned queries become expensive or impossible.
+- Understand **isolation levels, indexes, replication lag and partition keys**. Most production database problems come from these, not from the SQL-versus-NoSQL choice.
+- The scaling path: optimise queries and indexes → a bigger machine → **read replicas** (read-only copies) and caching → **sharding** (splitting data across databases) or a distributed SQL database. Don't start at the end.
 
 ## Core Concepts
 
+### Why this matters
+
+A team picks a fashionable NoSQL database for an order system, then discovers it can't enforce "one active order per basket", or run the finance team's ad-hoc reports. Another team stays on PostgreSQL but suffers 400 ms queries because of one missing index, and blames the database. Most database pain comes from picking a model that doesn't match the data's shape or from not understanding indexes, isolation and replication. This topic covers how to choose, and the fundamentals that matter whichever you choose.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Relational database | Data stored in tables of rows and columns, linked by keys and queried with SQL. |
+| NoSQL | A broad family of non-relational databases: key-value, document, wide-column, graph and others. |
+| Transaction / ACID | A **transaction** groups changes that succeed or fail together. **ACID** lists its guarantees: atomic, consistent, isolated, durable. |
+| Schema | The defined structure of the data: tables, columns, types and constraints. |
+| Index | An extra data structure that makes certain lookups fast, at the cost of slower writes and more storage. |
+| Query plan | The database's chosen strategy for running a query, shown with `EXPLAIN`. |
+| Normalisation / denormalisation | **Normalising** stores each fact once. **Denormalising** deliberately duplicates data to make reads faster. |
+| Replica / replication lag | A **replica** is a copy of the database kept in sync. **Replication lag** is how far behind it is. |
+| Partition key / sharding | The field that decides where a row is stored when data is split across machines (**sharding**). |
+| Isolation level | How strictly concurrent transactions are kept from seeing each other's in-progress work. |
+
 ### Relational fundamentals
 
-- **ACID:** Atomicity (all or nothing), Consistency (constraints hold), Isolation (concurrent transactions don't interfere beyond the chosen level), Durability (committed data survives crashes, via the write-ahead log).
-- **Schema and constraints:** types, `NOT NULL`, foreign keys, unique and check constraints — the database enforces invariants for every application that writes to it.
-- **Normalisation** removes duplication (3NF) so updates happen in one place; **denormalise deliberately** for read performance (materialised views, summary tables).
-- **Indexes:** B-tree for equality and range; composite indexes follow the leftmost-prefix rule; covering indexes avoid table lookups; partial and expression indexes; GIN for JSONB/arrays/full-text. Each index speeds reads and slows writes.
-- **MVCC:** readers don't block writers; old row versions are cleaned up later (Postgres `VACUUM`).
+- **ACID:** **Atomicity** (all or nothing), **Consistency** (constraints still hold afterwards), **Isolation** (concurrent transactions don't interfere beyond the chosen level), **Durability** (committed data survives a crash, thanks to the **write-ahead log**, which records each change on disk before it's applied).
+- **Schema and constraints:** types, `NOT NULL`, **foreign keys** (a value must exist in another table), and unique and check constraints. The database enforces these **invariants** (rules that must always hold) for every application that writes to it.
+- **Normalisation** removes duplication (up to **3NF**, third normal form, the usual target), so each fact is updated in one place. **Denormalise deliberately** for read performance, with **materialised views** (stored query results) or summary tables.
+- **Indexes:**
+  - **B-tree** indexes (the default) handle equality and range lookups.
+  - **Composite** indexes (on several columns) follow the **leftmost-prefix rule**: an index on `(a, b, c)` helps queries filtering on `a`, or `a` and `b`, but not `b` alone.
+  - **Covering** indexes contain every column a query needs, so the table itself isn't read.
+  - **Partial** indexes cover only rows matching a condition, and **expression** indexes cover a computed value.
+  - **GIN** indexes search inside JSONB documents, arrays and full-text.
+
+  Each index speeds up reads and slows down writes.
+- **MVCC** (multi-version concurrency control): instead of overwriting rows, the database keeps old versions, so readers don't block writers. Old versions are cleaned up later (by `VACUUM` in PostgreSQL).
 
 ### Isolation levels and anomalies
+
+An **isolation level** sets which interference between concurrent transactions is allowed. The **anomalies** are the resulting bugs:
+- a **dirty read** sees another transaction's uncommitted changes;
+- a **non-repeatable read** gets a different value when reading the same row twice;
+- a **phantom** is a new row appearing in a repeated query;
+- **write skew** is two transactions each checking a rule and then each changing a different row, so the rule is broken overall.
+
+(The Transactions & Concurrency Control topic covers these in depth.)
 
 | Level | Dirty read | Non-repeatable read | Phantom | Write skew | Notes |
 |---|---|---|---|---|---|
 | Read uncommitted | possible | possible | possible | possible | Postgres treats as read committed |
 | Read committed | — | possible | possible | possible | Default in Postgres, SQL Server, Oracle |
 | Repeatable read / snapshot | — | — | depends on engine | possible | Default in MySQL InnoDB; Postgres RR = snapshot isolation |
-| Serializable | — | — | — | — | Postgres SSI aborts conflicting transactions; retry needed |
+| Serializable | — | — | — | — | Postgres uses **SSI** (serializable snapshot isolation), which aborts conflicting transactions; the app must retry |
 
-The classic bug at read committed: two requests read `stock = 1`, both decrement, stock becomes −1. Fixes: atomic update (`UPDATE ... SET stock = stock - 1 WHERE id = $1 AND stock > 0`), `SELECT ... FOR UPDATE`, optimistic version columns, or serializable isolation with retries.
+The classic bug at read committed: two requests read `stock = 1`, both decrement it, and stock becomes −1. Fixes: an atomic update (`UPDATE ... SET stock = stock - 1 WHERE id = $1 AND stock > 0`), `SELECT ... FOR UPDATE` (locking the row while reading), **optimistic** version columns (saving only if nobody changed the row since you read it), or serializable isolation with retries.
 
 ```sql
 -- Atomic conditional decrement: safe at read committed
@@ -58,7 +92,7 @@ ORDER BY created_at DESC
 LIMIT 20;
 ```
 
-`EXPLAIN (ANALYZE, BUFFERS)` shows where the time goes (trimmed):
+`EXPLAIN (ANALYZE, BUFFERS)` runs the query and shows the **query plan**: the steps the database took, how many rows each produced and how long it took (trimmed here). A **bitmap scan** first finds matching rows through an index, then reads them from the table; **buffers** are the data pages read:
 
 ```text
 Limit  (actual time=412.3..412.3 rows=20)
@@ -94,26 +128,28 @@ Two refinements:
 - If only open orders are ever queried this way, a **partial index** (`... WHERE status = 'open'`) is much smaller and cheaper to maintain.
 - Check the whole workload before adding indexes. Every index slows writes and uses memory, and an existing index on `(tenant_id, created_at)` might already serve several queries if extended.
 
-Signs to look for in any plan: large "Rows Removed by Filter", estimated rows far from actual rows (stale statistics, so run `ANALYZE`), sorts or hashes spilling to disk, and nested loops over many rows.
+Signs to look for in any plan: large "Rows Removed by Filter"; estimated rows far from actual rows (stale **statistics**, the database's summary of the data, so run `ANALYZE`); sorts or hashes spilling to disk; and **nested loops** (for each row of one input, scanning the other) over many rows.
 
 ### NoSQL families
 
 | Family | Examples | Data model | Strengths | Watch out for |
 |---|---|---|---|---|
 | Key-value | Redis, DynamoDB (also document), Memcached | Key → value | Extreme throughput, low latency | Only key lookups; modelling for every query |
-| Document | MongoDB, Cosmos DB, Firestore, Couchbase | JSON documents, nested | Aggregate-shaped data, flexible schema | Cross-document transactions and joins are limited/costly |
-| Wide-column | Cassandra, ScyllaDB, Bigtable, HBase | Partition key → sorted rows | Massive write throughput, multi-DC | Query-first modelling; tunable consistency trade-offs |
-| Graph | Neo4j, Neptune, Cosmos Gremlin | Nodes + edges | Multi-hop traversals (fraud rings, recommendations) | Scaling writes; niche skills |
-| Search | Elasticsearch, OpenSearch | Inverted index | Full-text relevance, faceting, log analytics | Not a system of record; eventual indexing |
-| Time series | TimescaleDB, InfluxDB, Prometheus | Time-ordered points | Compression, downsampling, time queries | Specialised query models |
-| Distributed SQL | Spanner, CockroachDB, YugabyteDB, Aurora DSQL | Relational, sharded | SQL + horizontal scale + strong consistency | Latency of distributed transactions; cost; hot keys still matter |
+| Document | MongoDB, Cosmos DB, Firestore, Couchbase | JSON documents, with nesting | **Aggregate-shaped** data (an object and its parts read and written together, like an order and its lines), flexible schema | Transactions and joins across documents are limited or costly |
+| Wide-column | Cassandra, ScyllaDB, Bigtable, HBase | Partition key → sorted rows | Massive write throughput, several data centres | Model around the queries; **tunable consistency** (choosing per query how many copies must agree) involves trade-offs |
+| Graph | Neo4j, Neptune, Cosmos Gremlin | **Nodes** (things) and **edges** (relationships) | **Multi-hop traversals**, following chains of relationships (fraud rings, recommendations) | Scaling writes; niche skills |
+| Search | Elasticsearch, OpenSearch | **Inverted index** (a map from each word to the documents containing it) | Full-text relevance, **faceting** (counts by category), log analytics | Not a **system of record** (the authoritative copy); indexing happens with a delay |
+| Time series | TimescaleDB, InfluxDB, Prometheus | Time-ordered data points | Compression, **downsampling** (keeping lower-resolution old data), time-based queries | Specialised query models |
+| Distributed SQL | Spanner, CockroachDB, YugabyteDB, Aurora DSQL | Relational, sharded automatically | SQL plus horizontal scale plus strong consistency | Latency of transactions that span machines; cost; **hot keys** (heavily used rows) still matter |
 
 ### Access-pattern-first modelling (DynamoDB / Cassandra style)
 
-1. List every query the application needs, with frequency and latency requirements.
-2. Choose partition keys that spread load evenly and group items queried together.
-3. Use sort keys for ranges and hierarchies; secondary indexes for alternative access paths.
-4. Denormalise (duplicate attributes, pre-joined items) — writes become more complex to keep reads cheap.
+1. List every query the application needs, with its frequency and latency requirements.
+2. Choose **partition keys** that spread the load evenly and keep items that are queried together in one partition.
+3. Use **sort keys** (which order items within a partition) for ranges and hierarchies, and **secondary indexes** for other ways of looking items up.
+4. Denormalise: duplicate attributes and store pre-joined items. Writes become more complex so that reads stay cheap.
+
+In the example below, one table holds several kinds of item. Keys are built from prefixes (`CUSTOMER#`, `ORDER#`), so related items share a partition and sort in a useful order:
 
 ```text
 Table: app   PK                 SK                         Attributes
@@ -126,11 +162,13 @@ Query "customer's orders in March" => PK = CUSTOMER#c42 AND SK BETWEEN ORDER#202
 
 ### Replication and partitioning
 
-- **Leader–follower replication:** writes to the leader; followers serve reads with **replication lag** (read-your-writes issues). Synchronous replicas for durability cost latency.
-- **Multi-leader / leaderless** (Cassandra, DynamoDB global tables): writes anywhere, conflicts resolved (last-write-wins or app logic); quorum reads/writes (`R + W > N`) for stronger consistency.
-- **Partitioning/sharding:** by hash (even spread, no range scans) or range (range scans, hotspot risk); choosing the key is the critical decision; resharding is painful — plan for it.
+- **Leader–follower replication:** all writes go to the **leader**, and **followers** copy them and serve reads, with some **replication lag**. So a user may not immediately see their own write when reading from a follower. **Synchronous** replicas (the leader waits for them to confirm each write) protect against data loss, at the cost of latency.
+- **Multi-leader or leaderless** (Cassandra, DynamoDB global tables): writes are accepted in several places, and conflicts are resolved by **last-write-wins** or application logic. **Quorum** reads and writes (`R + W > N`: the replicas read plus the replicas written exceed the total, so they always overlap) give stronger consistency.
+- **Partitioning or sharding:** by **hash** of the key (spreads load evenly, but no range scans) or by **range** (range scans work, but there's a risk of **hotspots**, one partition taking most of the load). Choosing the key is the critical decision. **Resharding** (changing how data is split) is painful, so plan for it.
 
 ## How It Works
+
+A decision flow for choosing a database, and a step-by-step look at the classic stock-decrement race and how an atomic update prevents it.
 
 ```mermaid
 flowchart TD
@@ -188,14 +226,14 @@ sequenceDiagram
 | Serverless app with known access patterns | DynamoDB / Cosmos DB | Managed, scales, pay-per-use | Ad-hoc queries, modelling skill required |
 | Global app needing strong consistency | Spanner / CockroachDB | SQL with geo-distribution | Cost, cross-region latency on writes |
 | Search and filtering by relevance | OpenSearch/Elasticsearch | Inverted index, scoring | Separate system to sync; eventual consistency |
-| Fraud networks, recommendations | Graph DB (or Postgres recursive CTEs at small scale) | Traversals | Operational niche |
+| Fraud networks, recommendations | Graph DB (or PostgreSQL **recursive CTEs**, queries that repeatedly follow relationships, at small scale) | Traversals | Operational niche |
 
 ## Common Pitfalls & Anti-patterns
 
 - **NoSQL for "web scale" with relational data** — then re-implementing joins, transactions and constraints in application code.
 - **Missing or wrong indexes** — full table scans at scale; composite index columns in the wrong order.
 - **Too many indexes** — write amplification and bloat.
-- **N+1 queries from ORMs** — 1 query for orders, 100 for their customers.
+- **N+1 queries from ORMs** (object-relational mappers, libraries that map rows to objects) — 1 query for orders, then 100 more, one for each order's customer.
 - **Assuming serializable behaviour at read committed** — lost updates, oversold inventory.
 - **Reading from replicas right after writing** — user doesn't see their own change.
 - **Hot partitions** — low-cardinality or time-based partition keys concentrating traffic.
@@ -275,7 +313,7 @@ Key ideas:
 - **Composite indexes** follow the leftmost-prefix rule: an index on `(tenant_id, created_at)` serves `WHERE tenant_id = ?` and `WHERE tenant_id = ? AND created_at > ?`, but not `WHERE created_at > ?` alone.
 - **Covering indexes** (or `INCLUDE` columns) let queries be answered from the index alone.
 - **Selectivity:** indexes help most on selective predicates; low-cardinality columns (boolean) rarely benefit alone.
-- Specialised types: hash, GIN (JSONB, arrays, full-text), GiST, BRIN (huge naturally ordered tables), partial and expression indexes.
+- Specialised types: hash, GIN (JSONB, arrays, full-text), **GiST** (geometric data, ranges and overlaps), **BRIN** (tiny indexes for huge tables whose rows are naturally in order, such as by time), and partial and expression indexes.
 
 Costs: every insert/update/delete maintains each index (write amplification), more storage and memory, and locking during creation on large tables (use online/concurrent builds). Index for real query patterns, verified with `EXPLAIN`.
 
@@ -348,7 +386,7 @@ Start from **data and access patterns**, not fashion:
 2. **Queries:** known, few access patterns (key lookups) vs ad-hoc filtering, reporting, joins?
 3. **Consistency and invariants:** money, inventory, uniqueness across entities → transactions and constraints.
 4. **Scale profile:** reads vs writes, peak throughput, data volume growth, latency targets, global distribution.
-5. **Operational factors:** managed offerings, team skills, backup/restore and PITR, compliance, cost model (provisioned vs per-request).
+5. **Operational factors:** managed offerings, team skills, backup and restore including **PITR** (point-in-time recovery, restoring to any moment), compliance, and cost model (paying for provisioned capacity versus per request).
 
 Default: **managed PostgreSQL** (or the organisation's standard relational DB) for transactional services — it handles JSON, full-text and moderate scale well. Choose NoSQL when a specific requirement justifies it: predictable key-based access at very high scale (DynamoDB), massive write throughput (Cassandra), document aggregates with flexible schema (MongoDB/Cosmos), or graph traversals. Record the decision in an ADR with the access patterns.
 
@@ -371,7 +409,7 @@ A structured decision driven by access patterns, consistency needs and operation
 Asynchronous replicas trail the primary by milliseconds to seconds (more under load or long transactions). Problems: a user saves a profile and immediately sees the old one; a workflow reads stale state and makes a wrong decision.
 
 Techniques:
-- **Read-your-writes routing:** after a user writes, route their reads to the primary for a short window (session flag or timestamp), or include the write's log position/LSN and read from a replica only once it has caught up (some drivers and proxies support this).
+- **Read-your-writes routing:** after a user writes, route their reads to the primary for a short window (with a session flag or timestamp), or record the write's log position (the **LSN**, log sequence number) and read from a replica only once it has caught up to it (some drivers and proxies support this).
 - **Route by consistency need:** critical reads (balances, inventory checks before purchase) go to the primary; browsing, search and reports go to replicas.
 - **Monitor lag** and take lagging replicas out of rotation automatically.
 - **Avoid replica reads in transactional decision logic** entirely.
@@ -403,7 +441,7 @@ Understanding the read-your-writes problem and practical routing strategies plus
 5. **Denormalise**: duplicate attributes into items to avoid joins; maintain them via streams/change feed.
 6. Consider **single-table design** in DynamoDB to fetch related entities in one query — powerful but harder to evolve and reason about; many teams prefer a few well-designed tables.
 
-Cosmos DB specifics: choose the partition key carefully (it can't be changed easily), and choose a consistency level (strong, bounded staleness, session, consistent prefix, eventual — session is the common default). Monitor RU (request unit) consumption per query.
+Cosmos DB specifics: choose the partition key carefully (it can't be changed easily), and choose a consistency level (strong, bounded staleness, session, consistent prefix or eventual; session, which guarantees each user sees their own writes, is the common default). Monitor RU (request unit) consumption per query.
 
 **What the interviewer is looking for:**
 Access-pattern-driven design, partition and sort key reasoning, indexes and denormalisation trade-offs, and platform-specific details.
@@ -647,7 +685,7 @@ Estimated versus actual plans, reading the tree, scan and join types, and the co
 Why it matters operationally:
 - **Bloat**: on heavily updated tables, if vacuum can't keep up, tables and indexes grow with dead space, and queries read more pages. Tune autovacuum per table, for example lower scale factors on large hot tables.
 - **Long-running transactions block clean-up.** Dead tuples can't be removed while any old snapshot might need them. Common culprits: an analyst's open session, a connection left **idle in transaction**, an abandoned **replication slot**, or `hot_standby_feedback` from a replica running long queries. Monitor the oldest transaction age and set `idle_in_transaction_session_timeout`.
-- **Transaction ID wraparound**: PostgreSQL's transaction ids are 32-bit, so old rows must be frozen before the counter wraps. If vacuum falls far behind, the database eventually refuses writes to protect data. Alert on the age of the oldest unfrozen transaction long before that.
+- **Transaction ID wraparound**: PostgreSQL's transaction ids are 32-bit numbers, so old rows must be **frozen** (marked as visible to everyone) before the counter wraps around. If vacuum falls far behind, the database eventually refuses writes to protect data. Alert on the age of the oldest unfrozen transaction long before that.
 - **HOT updates** (heap-only tuples) avoid index updates when no indexed column changes and there's room on the page. Leaving free space with `fillfactor` on hot tables helps.
 
 MySQL's InnoDB uses undo logs instead, with a background purge. Long transactions there grow the history list and slow everything in a similar way.
@@ -744,7 +782,7 @@ Locality and balance as criteria, tenant id as the usual key, directory versus h
 **Replicas aren't backups.** A replica faithfully copies a mistaken `DELETE`, a bad migration or ransomware encryption. Backups protect against those, and replicas against hardware and zone loss. You need both.
 
 **Meeting the 5-minute RPO: continuous archiving and point-in-time recovery (PITR).**
-- **Physical base backups** (for example weekly full and daily incremental with pgBackRest, or the managed service's automated backups), plus **continuous WAL archiving** to object storage. Any moment can be restored by replaying the log to a timestamp just before the incident.
+- **Physical base backups** (copies of the database files: for example weekly full and daily incremental with pgBackRest, or the managed service's automated backups), plus **continuous WAL archiving** (copying every write-ahead log file) to object storage. Any moment can be restored by replaying the log to a timestamp just before the incident.
 - Watch **archive lag**: the RPO is how far behind the archive is, so alert if WAL shipping falls behind by more than a couple of minutes.
 
 **Meeting the 2-hour RTO: measure it.**
