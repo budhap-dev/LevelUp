@@ -6,19 +6,38 @@ tags: [releases, versioning, change-management, hotfixes]
 level: Senior
 estimatedMinutes: 70
 related: [ci-cd-pipelines, git-github-workflows, cutover-go-live-planning, incident-management]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- **Deploying is technical; releasing is a business decision.** Release management decides what reaches which users when, communicates it, and makes it reversible. Feature flags and progressive delivery separate the two.
-- Choose a **release model** that fits the product: continuous release for web services, scheduled trains where app stores, installed software or customers' change windows impose a rhythm.
-- **Version numbers are a promise.** Semantic versioning tells consumers whether an upgrade can break them; calendar versioning or build IDs suit applications nobody depends on programmatically. Automate versions and changelogs from commit history.
-- **Heavyweight change approval doesn't make releases safer.** DORA's research found external approval boards slow delivery without reducing failures. Peer review, automated checks and small, reversible changes do.
-- Plan for **hotfixes, support windows and security releases** before you need them: upstream-first fixes, clear support policies, and a rehearsed path from bug report to patched customers.
+- **Deploying is technical; releasing is a business decision.** **Release management** decides which changes reach which users and when, tells people about them, and makes them reversible. **Feature flags** (switches that turn code on or off without deploying) and **progressive delivery** (releasing to a growing share of users) let you deploy and release separately.
+- Choose a **release model** that fits the product: continuous release for web services, or scheduled **release trains** (releases on a fixed timetable) where app stores, installed software or customers' **change windows** (agreed times when changes are allowed) impose a rhythm.
+- **Version numbers are a promise.** **Semantic versioning** tells consumers whether an upgrade can break them. **Calendar versioning** or build ids suit applications nobody's code depends on directly. Generate versions and **changelogs** (records of what changed) automatically from commit history.
+- **Heavyweight change approval doesn't make releases safer.** DORA's research (a long-running study of software delivery) found that approval boards outside the team slow delivery without reducing failures. Peer review, automated checks and small, reversible changes do.
+- Plan for **hotfixes** (urgent fixes), **support windows** (how long each version gets fixes) and **security releases** before you need them: fix on the main branch first, publish a clear support policy, and rehearse the path from bug report to patched customers.
 
 ## Core Concepts
+
+### Why this matters
+
+A team ships a big quarterly release. It contains 400 changes, needs three weeks of testing, and still breaks something on day one. Rolling back means losing all 400 changes, customers aren't sure what changed, and the support team learns about new features from angry users. Good release management avoids all of that: changes go out in small, reversible steps, versions say honestly what they contain, and everyone affected knows what's coming.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Deploy / release / launch | **Deploy**: put new code into an environment. **Release**: let users use it. **Launch**: announce it as a business event. |
+| Feature flag | A setting that turns a feature on or off for some or all users, without deploying code. |
+| Progressive delivery | Releasing to a small share of users first (1%, then 10%, then everyone), watching for problems. |
+| Release train | Releases that leave on a fixed schedule with whatever is ready. |
+| SemVer | Semantic versioning: `MAJOR.MINOR.PATCH`, where each number signals the kind of change. |
+| Changelog / release notes | A **changelog** lists changes for developers. **Release notes** explain changes for a particular audience, such as customers. |
+| Hotfix / backport | A **hotfix** is an urgent fix released outside the normal schedule. A **backport** copies a fix to an older, still-supported version. |
+| LTS | Long-term support: a version that keeps getting security fixes for an extended period. |
+| CAB | Change advisory board: a group that approves changes before release, typically in a weekly meeting. |
+| Artefact | The built output that gets deployed: a container image, a package, an app bundle. |
 
 ### Deploy, release and launch
 
@@ -43,22 +62,24 @@ A feature can be deployed for weeks behind a flag, released gradually to 1%, 10%
 
 **Semantic versioning (SemVer 2.0.0):** `MAJOR.MINOR.PATCH`.
 - **MAJOR** for incompatible changes, **MINOR** for backwards-compatible features, **PATCH** for backwards-compatible fixes.
-- **Pre-releases** such as `3.0.0-rc.1` sort *before* `3.0.0`. Build metadata (`+build.42`) is ignored when comparing versions.
+- **Pre-releases** such as `3.0.0-rc.1` (release candidate 1) sort *before* `3.0.0`. Build metadata (`+build.42`) is ignored when comparing versions.
 - `0.y.z` means initial development: anything may change.
 
 **Calendar versioning (CalVer):** versions based on dates, such as `2026.11.28` or Ubuntu's `24.04`. It suits applications and services where "how old is this?" matters more than compatibility.
 
-**Build identifiers:** for internal services, the commit SHA and build number identify exactly what's running. Many teams show CalVer plus the commit to users and support.
+**Build identifiers:** for internal services, the commit **SHA** (Git's unique id for a commit) and build number identify exactly what's running. Many teams show CalVer plus the commit to users and support.
 
 ### Changelogs and release notes
 
 - A **changelog** is the developer-facing record, grouped as in *Keep a Changelog*: Added, Changed, Deprecated, Removed, Fixed and Security.
 - **Release notes** are written for a specific audience: customers care about what they can now do and what changes for them, support cares about known issues and workarounds.
-- **Automate the mechanical part:** tools such as release-please, semantic-release and Changesets read Conventional Commits or change files, choose the next version, write the changelog and open the release pull request.
+- **Automate the mechanical part:** tools such as release-please, semantic-release and Changesets read **Conventional Commits** (commit messages with standard prefixes such as `feat:` and `fix:`) or change files, choose the next version, write the changelog and open the release pull request.
 
 ### Change management without the drag
 
-ITIL 4's **change enablement** practice distinguishes **standard** changes (pre-approved, low-risk and routine), **normal** changes (assessed) and **emergency** changes. In a modern pipeline:
+**The problem:** organisations want control over what changes in production, especially in regulated industries. Traditionally that meant a **change advisory board (CAB)**: a weekly meeting that approves each change. It feels safe, but it adds days of delay and its members rarely understand the changes.
+
+**ITIL 4** (a widely used framework of IT service management practices) calls this area **change enablement**. It distinguishes **standard** changes (pre-approved, low-risk and routine), **normal** changes (assessed individually) and **emergency** changes. In a modern pipeline:
 - Most changes become **standard changes**, pre-approved because they pass automated tests, peer review and progressive rollout.
 - Risky changes get **peer review by people who understand them,** not a weekly board of people who don't.
 - **Evidence is automatic:** who reviewed, which checks passed, when it deployed and to where.
@@ -67,9 +88,9 @@ DORA's research (*Accelerate*, 2018) found that approval by an external body, su
 
 ### Hotfixes and support windows
 
-- **Upstream first:** fix on `main`, then backport to the release branches still supported.
-- **A support policy** says which versions get which fixes, and for how long: for example, the latest two minor versions get bug fixes; the current long-term-support (LTS) version gets security fixes for 24 months.
-- **Security releases** follow a coordinated process: a private fix, an advisory, a CVE where appropriate, and patches for every supported version released together.
+- **Upstream first:** fix on `main`, then backport the fix to the release branches still supported. Fixing an old branch first risks the fix never reaching `main`, so the bug comes back in the next release.
+- **A support policy** says which versions get which fixes, and for how long: for example, the latest two minor versions get bug fixes, and the current long-term-support (LTS) version gets security fixes for 24 months.
+- **Security releases** follow a coordinated process: a private fix, a published **advisory** (a notice describing the vulnerability), a **CVE** id where appropriate (a public catalogue number for the vulnerability), and patches for every supported version released together.
 
 ### Worked example: working out the next version
 
@@ -110,6 +131,8 @@ feat(api)!: remove the deprecated v1 orders endpoint
 The tool gets this right only if the commit messages are honest. A breaking change labelled `fix:` ships as a patch and breaks every consumer who trusted the version number.
 
 ## How It Works
+
+The first diagram shows a hotfix for a supported older version, fixed on `main` first and then backported. The second shows a feature moving from deploy to release to launch.
 
 ### A hotfix for a versioned product
 
@@ -175,7 +198,7 @@ flowchart LR
 
 ## Real-world Scenario
 
-**Context:** A B2B software company released its SaaS product and an on-premise edition every quarter. Each release contained about 400 changes, needed three weeks of regression testing, and was approved by a weekly change advisory board. One release in three needed an emergency patch within a fortnight, and customers on the on-premise edition were spread over 11 versions.
+**Context:** A **B2B** software company (selling to other businesses) released its **SaaS** product (software delivered online) and an **on-premise** edition (installed on customers' own servers) every quarter. Each release contained about 400 changes, needed three weeks of **regression testing** (re-testing everything to check nothing broke), and was approved by a weekly change advisory board. One release in three needed an emergency patch within a fortnight, and customers on the on-premise edition were spread over 11 versions.
 
 **Decision:**
 1. **SaaS:** moved to continuous deployment behind feature flags, with releases controlled per tenant and progressive rollout rings (internal, early access, everyone).
@@ -205,7 +228,7 @@ flowchart LR
 - **`0.y.z`** means initial development, where anything may change.
 - The "public API" must be defined: what consumers can rely on. Changing undocumented internals isn't a breaking change, but changing documented behaviour is, even without a signature change.
 
-**It's the right choice for** anything others depend on programmatically: libraries, SDKs, CLIs used in scripts, APIs and plugins. Package managers use version ranges such as `^2.4.0` that rely on the promise.
+**It's the right choice for** anything others depend on programmatically: libraries, **SDKs** (software development kits), command-line tools used in scripts, APIs and plugins. Package managers use version ranges such as `^2.4.0` ("2.4.0 or any later 2.x") that rely on the promise.
 
 **It's often the wrong choice for:**
 - **End-user applications and web services,** where nobody pins a dependency on them. Every release is effectively "minor", and calendar versioning or build IDs say more.
@@ -438,7 +461,7 @@ A **change freeze** stops or restricts production changes for a period, typicall
 
 **When it can be justified:**
 - **Short, genuinely high-stakes periods** where the cost of an incident is far above normal and the business can't absorb risk.
-- **When the error budget is exhausted:** an SRE-style policy that pauses feature releases until reliability recovers, while reliability fixes continue.
+- **When the error budget is exhausted** (the allowance of failure under the service's reliability target has been used up): an SRE-style policy that pauses feature releases until reliability recovers, while reliability fixes continue.
 - **During critical operations,** such as a major migration or cutover, to reduce the number of moving parts.
 
 **The costs:**
@@ -659,7 +682,7 @@ Purpose and exit criteria, deliberate participant selection, clear terms, per-te
 One process can't fit all three: each channel has different constraints. Design **one shared foundation**, then a release model per channel.
 
 **The shared foundation:**
-- **One build pipeline:** build once, sign, generate SBOMs, and promote the same artefacts through environments.
+- **One build pipeline:** build once, sign, generate **SBOMs** (software bills of materials, listing every dependency in the artefact), and **promote** the same artefacts through environments (test, staging, production) rather than rebuilding for each.
 - **Trunk-based development** with feature flags, so code from all teams integrates continuously.
 - **Standard changes:** changes that pass automated checks and peer review are pre-approved, with evidence captured automatically.
 - **A shared flag platform** with per-tenant, per-version and per-platform targeting.
@@ -704,7 +727,7 @@ A shared foundation (build once, trunk, flags, standard changes, changelogs), a 
 Security fixes need speed **and** confidentiality: a fix that reveals the vulnerability before customers can patch helps attackers. Follow a **coordinated process,** prepared in advance.
 
 **1. Triage privately:**
-- Confirm the issue, assess severity (with CVSS and context such as exploitability) and the **affected versions.**
+- Confirm the issue, assess severity (with **CVSS**, the standard vulnerability scoring system, plus context such as how easily it can be exploited) and the **affected versions.**
 - Work in a **private space:** a restricted repository, fork, or GitHub's private security advisory workspace. Limit who knows.
 
 **2. Fix and prepare:**
@@ -854,7 +877,7 @@ Thousands of projects upgrade automatically within version ranges, so a bad rele
 - **Pre-releases** (`-rc.1`, `-beta.1`) published to a separate distribution tag (such as npm's `next`) so early adopters can test without everyone receiving them.
 
 **Secure the release path:**
-- **Publish only from CI,** not laptops, using **trusted publishing** (OIDC from the CI system to the registry, supported by PyPI since 2023 and npm since 2025) instead of long-lived registry tokens.
+- **Publish only from CI,** not laptops, using **trusted publishing**: the CI system proves its identity to the package registry with a short-lived **OIDC** token (supported by PyPI since 2023 and npm since 2025) instead of long-lived registry tokens.
 - **Provenance and signing,** so users can verify which source and workflow built each package.
 - **Two-factor authentication** for all maintainers, few people with publish rights, and protected release branches and tags.
 

@@ -6,25 +6,44 @@ tags: [platform-engineering, idp, golden-paths, devex]
 level: Architect
 estimatedMinutes: 75
 related: [docker-kubernetes, ci-cd-pipelines, infrastructure-as-code, dora-metrics]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Platform engineering builds **self-service capabilities** (environments, pipelines, infrastructure, observability, security defaults) that let stream-aligned teams ship and run software **without having to become experts in everything**. Its core purpose is reducing **cognitive load**.
+- **Platform engineering** means an internal team building **self-service tools and services** (environments, deployment pipelines, infrastructure, monitoring, security defaults) that let product teams ship and run software **without becoming experts in everything**. Its core purpose is reducing **cognitive load**: how much each team must know and keep in mind.
 - Run the platform **as a product**. Developers are its customers, adoption is earned, and it needs discovery, a roadmap, documentation, support and a product manager. A platform nobody chooses to use has failed, however good its engineering.
-- **Golden paths** are opinionated, supported, end-to-end ways to do common things, such as a new service from template to production in an afternoon. They are **paved roads, not walls**: teams can step off them, and then they own the difference.
-- Start with the **thinnest viable platform**. Solve the top developer pain points first, which are usually environments, CI/CD and onboarding, before building a portal or abstracting Kubernetes.
-- Measure **outcomes**: adoption, time to first deploy, lead time, developer satisfaction and reduced toil. Not the number of features the platform team shipped.
+- **Golden paths** are opinionated, supported, end-to-end ways to do common things, such as taking a new service from template to production in an afternoon. They are **paved roads, not walls**: teams can step off them, and then they own the difference.
+- Start with the **thinnest viable platform**: the smallest thing that genuinely helps. Solve the top developer pain points first, which are usually environments, **CI/CD** (automated build, test and deployment) and onboarding, before building a portal or hiding Kubernetes behind abstractions.
+- Measure **outcomes**: adoption, time to first deploy, lead time, developer satisfaction and reduced **toil** (repetitive manual work). Not the number of features the platform team shipped.
 
 ## Core Concepts
 
 ### Why platforms exist
 
-"You build it, you run it" moved operational ownership to product teams, but it also landed every team with Kubernetes manifests, Terraform, CI pipelines, secrets, observability, compliance evidence and cloud networking. The result is **duplicated effort** (40 teams each writing their own pipeline) and **cognitive overload** (feature teams spending a third of their time on infrastructure).
+"You build it, you run it" (product teams run their own services in production) gave operational ownership to the teams who write the code. But it also landed every team with Kubernetes **manifests** (configuration files describing what to run), Terraform, CI pipelines, secrets, monitoring, compliance evidence and cloud networking. The result is **duplicated effort** (40 teams each writing their own pipeline) and **cognitive overload** (feature teams spending a third of their time on infrastructure).
 
-*Team Topologies* frames the answer: a **platform team** provides internal services **as a service** to **stream-aligned teams**, reducing their cognitive load so they can focus on their domain. **Enabling teams** help teams adopt new capabilities, and **complicated-subsystem teams** own specialist components.
+The book *Team Topologies* frames the answer with four team types:
+- **Stream-aligned teams** own a slice of the product end to end, such as checkout or search.
+- A **platform team** provides internal services to them *as a service*, reducing their cognitive load so they can focus on their own area.
+- **Enabling teams** help other teams adopt new capabilities.
+- **Complicated-subsystem teams** own specialist components, such as a pricing engine.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Platform team | An internal team whose "customers" are the company's own engineers. |
+| Internal developer platform (IDP) | The set of self-service capabilities a platform team offers: pipelines, environments, infrastructure, observability. |
+| Developer portal | A website giving one place to find and use those capabilities, often built on Backstage. |
+| Golden path / paved road | The recommended, supported way of doing a common task, with good defaults built in. |
+| Self-service | Teams get what they need themselves, without filing a ticket and waiting. |
+| Cognitive load | The amount a team has to understand and keep in mind to do its work. |
+| IaC | Infrastructure as code: defining servers, networks and databases in version-controlled files (Terraform, Bicep). |
+| Toil | Manual, repetitive operational work that could be automated. |
+| Template / scaffolder | A starter project generated automatically, with the standard setup already in place. |
+| Policy as code | Rules (such as "no public storage buckets") checked automatically by software. |
 
 ### Platform as a product
 
@@ -46,24 +65,24 @@ A golden path (Spotify's term; Netflix calls it a "paved road") is a **supported
 - Add a PostgreSQL database with backups, encryption and secrets wired in.
 - Publish an event to the shared broker with a registered schema.
 
-Properties: it's the **easiest** way to do the job correct by default (secure, observable, compliant), it's **maintained** by the platform team (upgrades flow to users), and it's **optional**. Teams with special needs can diverge, accepting more ownership.
+Its properties: it's the **easiest** way to do the job, and correct by default (secure, observable, compliant). It's **maintained** by the platform team, so upgrades flow to its users. And it's **optional**: teams with special needs can diverge, accepting more ownership.
 
 ### The thinnest viable platform
 
 Team Topologies' **thinnest viable platform** (TVP) is the smallest set of capabilities that meaningfully accelerates teams. Sometimes it's just a well-curated wiki page of recommended practices and existing cloud services. Grow it only when demand is proven. Common first capabilities, in rough order of value:
 
 1. **CI/CD templates**: reusable pipelines with build, test, scan and deploy.
-2. **Environments on demand**: preview or ephemeral environments, and standardised dev, staging and production.
-3. **Service templates** with observability and security baked in.
-4. **Self-service infrastructure**: databases, queues and buckets via vetted IaC modules or a control plane.
+2. **Environments on demand**: preview or **ephemeral** environments (temporary copies created for a pull request and deleted afterwards), and standardised dev, staging and production.
+3. **Service templates** with observability and security built in.
+4. **Self-service infrastructure**: databases, queues and storage buckets through vetted IaC modules or a **control plane** (a service that creates infrastructure on request).
 5. **A catalogue**: who owns what, where the docs are, what depends on what.
 
 ### Internal developer platform versus developer portal
 
 - An **internal developer platform (IDP)** is the *capabilities*: pipelines, provisioning, runtime, observability, secrets, policy.
-- A **developer portal** is one *interface* to them: a UI with a software catalogue, templates and documentation. **Backstage** (open-sourced by Spotify, a CNCF incubating project) is the most common example.
+- A **developer portal** is one *interface* to them: a website with a software catalogue, templates and documentation. **Backstage** (open-sourced by Spotify, and an incubating project of the CNCF, the Cloud Native Computing Foundation) is the most common example.
 
-Many platforms fail by building a portal first, a shiny front end over capabilities that don't exist yet. Interfaces can also be a CLI, Git (GitOps pull requests), APIs or plain IaC modules.
+Many platforms fail by building a portal first: a shiny front end over capabilities that don't exist yet. Interfaces can also be a command-line tool, Git (**GitOps**: changes made by pull request to a repository that's automatically applied), APIs or plain IaC modules.
 
 ### Interfaces and abstraction
 
@@ -72,11 +91,13 @@ Platforms offer capabilities at different levels of abstraction:
 | Level | Example | Developer writes | Trade-off |
 |---|---|---|---|
 | Raw | "Here's a Kubernetes cluster and an AWS account" | Full manifests and Terraform | Maximum flexibility, maximum cognitive load |
-| Modules | Vetted Terraform modules, Helm charts | Inputs to modules | Reuse with familiar tools, still infrastructure-heavy |
-| Workload spec | Score, an internal `app.yaml`, KubeVela | What the app needs (CPU, a database, a route) | Less to learn, and the platform translates it to infrastructure |
-| Fully managed | "Push to main, it runs" (Heroku-like) | Code only | Simplest, least flexible, so escape hatches are needed |
+| Modules | Vetted Terraform modules, **Helm charts** (packaged Kubernetes configurations) | Inputs to modules | Reuse with familiar tools, still infrastructure-heavy |
+| Workload spec | Score, an internal `app.yaml`, KubeVela | What the app needs (CPU, a database, a route) | Less to learn, and the platform translates it into infrastructure |
+| Fully managed | "Push to main, it runs" (like Heroku) | Code only | Simplest, least flexible, so **escape hatches** (ways to go beyond the defaults) are needed |
 
 Aim for **layered abstractions**: a high-level default path, with the option to drop down a level for a specific need *without leaving the platform entirely*.
+
+Two examples in Backstage's format: every component registers its owner and metadata in a `catalog-info.yaml` file, and a golden-path template creates a new service, its repository and its catalogue entry in one go.
 
 ```yaml
 # catalog-info.yaml — every component registers ownership and metadata (Backstage format)
@@ -131,8 +152,8 @@ spec:
 ### Guardrails, not gates
 
 Security and compliance belong *inside* the paved road:
-- Templates come with secure defaults: non-root containers, dependency and image scanning, SBOM generation, signed artefacts and secrets from a vault.
-- **Policy as code** (OPA/Gatekeeper, Kyverno, Azure Policy, AWS SCPs) enforces the few hard rules automatically, with clear error messages.
+- Templates come with secure defaults: containers that don't run as the all-powerful root user, dependency and image scanning, **SBOM** generation (a list of every dependency), signed artefacts, and secrets from a vault.
+- **Policy as code** (OPA/Gatekeeper, Kyverno, Azure Policy, AWS service control policies) enforces the few hard rules automatically, with clear error messages.
 - **Evidence is generated** by the pipeline for audits, instead of manual change tickets.
 
 The goal is that the compliant way is also the fastest way.
@@ -140,8 +161,8 @@ The goal is that the compliant way is also the fastest way.
 ### Measuring a platform
 
 - **Adoption**: share of services on golden paths, active users of the portal or CLI, and voluntary adoption of new capabilities.
-- **Speed**: time to first production deploy for a new service or new joiner, and lead time for changes (DORA) on and off the platform.
-- **Experience**: regular developer surveys (satisfaction, perceived friction, a DevEx or SPACE-style instrument), and support ticket volume and themes.
+- **Speed**: time to first production deploy for a new service or new joiner, and lead time for changes (one of the **DORA** delivery metrics) on and off the platform.
+- **Experience**: regular developer surveys (satisfaction, perceived friction, a survey based on the DevEx or SPACE frameworks), and support ticket volume and themes.
 - **Efficiency**: toil removed, duplicated tools retired, infrastructure cost per service.
 - **Reliability of the platform itself**: SLOs for CI, deployments and provisioning. Platform outages stop every team at once.
 
@@ -153,7 +174,7 @@ Leadership asks whether a 7-person platform team is worth it for 35 product team
 
 **Evidence gathered first:** a two-week time study and a survey showed engineers spending about **4 hours a week** on work the platform could absorb: pipeline fixes, environment setup, upgrades and evidence for audits. New services took about **10 engineer-days** of setup each, and there are about 25 a year. Audit evidence took 3 people about 6 weeks, twice a year.
 
-**Capacity returned, if the platform halves the infrastructure toil:**
+**Capacity returned, if the platform halves the infrastructure toil** (an **FTE**, full-time equivalent, is one person's working year):
 
 | Source | Calculation | Full-time equivalents a year |
 |---|---|---|
@@ -172,6 +193,8 @@ At a fully loaded £100k per engineer, that's about **£1.23M a year**, against 
 A business case that shows its assumptions and a measurement plan is more credible than a bigger number.
 
 ## How It Works
+
+The layers of a typical platform: product teams use interfaces (a portal, a CLI, GitOps pull requests) on top of shared capabilities (templates, environments, infrastructure, observability, security), which run on Kubernetes and the cloud. The second diagram shows a developer creating a new service through the golden path.
 
 ### Platform layers
 
@@ -453,7 +476,7 @@ User-driven choice, layered abstractions with escape hatches, and debuggability.
 Use a small set across several dimensions, and track trends rather than absolute targets:
 - **Adoption**: share of services and teams on golden paths, voluntary uptake of new capabilities, and active users.
 - **Speed**: time from new service to first production deploy, onboarding time for a new engineer (first PR merged, first deploy), and DORA lead time and deployment frequency for platform users versus non-users.
-- **Experience**: periodic developer surveys (satisfaction, friction points), platform NPS or CSAT, and support ticket volume and themes.
+- **Experience**: periodic developer surveys (satisfaction, friction points), a platform **NPS** (net promoter score: "how likely are you to recommend it?") or **CSAT** (customer satisfaction score), and support ticket volume and themes.
 - **Quality and risk**: security findings and compliance exceptions on and off the path, and change failure rate.
 - **Efficiency**: toil hours removed, tools consolidated, and cost per service.
 - **Platform reliability**: SLOs for CI, deployment and provisioning.
@@ -526,9 +549,9 @@ Guardrails built into defaults and policy, automated evidence, and a changed rol
 **Start with users and constraints**: languages, workload types, compliance regime, why there are two clouds (acquisitions, data residency, customer demand), and current pain points from discovery.
 
 **Architecture, by layer:**
-1. **Foundations**: managed Kubernetes on each cloud (EKS and AKS), with clusters per environment and region provisioned by Terraform. Federated workload identity, one identity provider, and a shared networking pattern (hub and spoke) per cloud.
+1. **Foundations**: managed Kubernetes on each cloud (**EKS** on AWS and **AKS** on Azure), with clusters per environment and region provisioned by Terraform. Federated workload identity, one identity provider, and a shared networking pattern (hub and spoke) per cloud.
 2. **Delivery**: a reusable CI pipeline (build, test, scan, SBOM, sign), images in a registry replicated to both clouds, and GitOps (Argo CD or Flux) per cluster with environment promotion through pull requests.
-3. **Workload abstraction**: a versioned workload spec (Score or an internal CRD) that renders to Kubernetes manifests, with the cloud-specific parts (load balancer annotations, storage classes) handled by the platform. Native manifests are allowed as an escape hatch, validated by Kyverno.
+3. **Workload abstraction**: a versioned workload spec (Score, or an internal **CRD**, a custom resource type added to Kubernetes) that renders to Kubernetes manifests, with the cloud-specific parts (load balancer annotations, storage classes) handled by the platform. Native manifests are allowed as an escape hatch, validated by Kyverno.
 4. **Resources**: self-service databases, queues and buckets via Crossplane compositions or Terraform modules exposing a cloud-neutral interface where it's genuinely the same (PostgreSQL, object storage), and cloud-specific where it isn't. Don't pretend everything is portable.
 5. **Observability**: OpenTelemetry collectors per cluster to one backend. Default dashboards, alerts and an SLO template per service.
 6. **Security**: policy as code, secrets from a vault per cloud via a common interface (External Secrets Operator), and image signing verification at admission.
@@ -812,7 +835,7 @@ AI coding agents now write and change code, open pull requests and run commands.
 
 **Make the platform usable by agents:**
 - **Machine-readable golden paths**: templates, modules and conventions documented in the repository (for example in agent instruction files), so an agent creating a service uses the template instead of inventing a pipeline.
-- **APIs and tools** for the platform's capabilities, for example through MCP servers: look up a service's owner and docs in the catalogue, create a preview environment, query logs for a service, check a deployment's status.
+- **APIs and tools** for the platform's capabilities, for example through **MCP** servers (the Model Context Protocol, a standard way to give AI agents tools): look up a service's owner and docs in the catalogue, create a preview environment, query logs for a service, check a deployment's status.
 - **Fast, reliable feedback**: agents iterate on CI results, so flaky tests and slow pipelines cost even more with agents than with people.
 
 **Keep control with the same guardrails:**
