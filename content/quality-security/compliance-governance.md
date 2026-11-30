@@ -20,17 +20,36 @@ status: complete
 
 ## Core Concepts
 
+### Why this matters
+
+A sales team has a big enterprise deal waiting on one question: "Do you have SOC 2?" Another customer sends a 300-question security questionnaire. An auditor asks for proof that every one of 10,000 production changes last year was reviewed. Compliance shows up in engineering as these requests. Teams that treat it as a yearly scramble burn weeks on screenshots. Teams that build the controls into their platform answer in minutes, and are more secure for it. This topic explains the main frameworks, what they actually ask engineers for, and how to automate it.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Compliance | Meeting the requirements of a law, standard or contract, and being able to prove it. |
+| Framework / standard | A published set of requirements, such as SOC 2, ISO 27001 or PCI DSS. |
+| Control | A specific practice that ensures something stays true, such as "every production change is reviewed". |
+| Control objective | What a control must achieve, such as "only authorised, tested changes reach production". |
+| Evidence | Records proving a control actually operated: settings, logs, approvals. |
+| Audit / auditor | An independent check of your controls and evidence, done by an **auditor**. |
+| Scope | The systems, people and processes a framework applies to. Smaller scope means less to control and audit. |
+| Attestation / certification | An auditor's **attestation** report (SOC 2) describes your controls; a **certification** (ISO 27001) says you meet a standard. |
+| Policy as code | Rules written as machine-checked policies that block or flag non-compliant changes automatically. |
+| PHI / cardholder data | **Protected health information** (US health data) and card numbers: the data HIPAA and PCI DSS protect. |
+
 ### The frameworks engineers meet most
 
 | | SOC 2 | ISO/IEC 27001 | PCI DSS | HIPAA |
 |---|---|---|---|---|
-| What it is | An attestation report by a CPA firm against the AICPA Trust Services Criteria | An international standard for an information security management system (ISMS), with certification | A payment-card industry standard set by the PCI Security Standards Council | US federal law on health information (Privacy, Security and Breach Notification Rules) |
-| Who asks for it | Customers of B2B and SaaS companies, mostly in North America | Customers worldwide, especially in Europe and the public sector | Card brands and acquirers, for anyone storing, processing or transmitting card data | Required for US covered entities (health plans, providers, clearinghouses) and their business associates |
-| What you get | A Type I report (controls designed, at a date) or Type II (operating effectively over a period) | A certificate valid for 3 years, with yearly surveillance audits | A Report on Compliance from a Qualified Security Assessor, or a self-assessment questionnaire (SAQ) | No certificate. Compliance is your obligation, and enforcement follows complaints or breaches |
+| What it is | An attestation report by a **CPA firm** (licensed US accountants) against the AICPA's Trust Services Criteria | An international standard for an **information security management system** (ISMS: the policies, risk process and controls an organisation uses to manage security), with certification | A payment-card industry standard set by the PCI Security Standards Council | US federal law on health information (Privacy, Security and Breach Notification Rules) |
+| Who asks for it | Customers of B2B and SaaS companies, mostly in North America | Customers worldwide, especially in Europe and the public sector | Card brands and **acquirers** (the banks that process card payments for merchants), for anyone storing, processing or transmitting card data | Required for US covered entities (health plans, providers, clearinghouses) and their business associates |
+| What you get | A Type I report (controls designed properly, at one date) or Type II (controls operating effectively over a period) | A certificate valid for 3 years, with yearly **surveillance audits** (smaller check-ups) | A Report on Compliance from a **Qualified Security Assessor** (an accredited PCI auditor), or a self-assessment questionnaire (SAQ) | No certificate. Compliance is your obligation, and enforcement follows complaints or breaches |
 | Scope | You choose the system and the criteria: Security is required, Availability, Processing Integrity, Confidentiality and Privacy are optional | You define the ISMS scope. The Statement of Applicability says which Annex A controls apply | The cardholder data environment and everything connected to it | Systems that create, receive, maintain or transmit protected health information (PHI) |
 | Engineering heavy points | Change management, access, monitoring, vendor management, incident response | Risk assessment and treatment, the 93 Annex A controls (2022 version) | Network segmentation, encryption, logging (12 months, 3 immediately available), vulnerability scans, script control on payment pages | Access controls, audit logs, encryption, risk analysis, a business associate agreement (BAA) with each vendor |
 
-Others that appear in enterprise and regulated work: **NIST CSF 2.0** and **CIS Controls** (security frameworks often used as a control baseline), **SOX** IT general controls (for public companies' financial systems), the EU's **DORA** (operational resilience for financial firms) and **NIS2**, and sector rules such as FedRAMP for US government cloud services.
+Others that appear in enterprise and regulated work: **NIST CSF 2.0** (the US Cybersecurity Framework) and **CIS Controls** (security frameworks often used as a baseline set of controls), **SOX** IT general controls (from the Sarbanes-Oxley Act, for public companies' financial systems), the EU's **DORA** (operational resilience for financial firms; unrelated to the DORA engineering metrics) and **NIS2** (EU cybersecurity rules for essential services), and sector rules such as FedRAMP for US government cloud services.
 
 ### Controls, control objectives and evidence
 
@@ -44,6 +63,8 @@ Write controls as **specific, testable statements** of what happens, who does it
 ### Common controls and mapping
 
 Most of the requirements overlap. Instead of separate programmes, keep **one set of controls** and map each to every framework it satisfies:
+
+The codes are each framework's own reference for the matching requirement, such as SOC 2's criterion CC8.1:
 
 | Control | SOC 2 | ISO 27001:2022 | PCI DSS v4 |
 |---|---|---|---|
@@ -60,11 +81,11 @@ When you run on a cloud provider or use SaaS vendors, some controls are **theirs
 
 - **Review the vendor's report** each year, including any exceptions it lists.
 - Implement the **complementary user entity controls (CUECs)** the report says customers are responsible for, such as "customers configure MFA for their users" or "customers manage their own encryption keys".
-- Decide whether vendors appear in your own audit scope: a SOC 2 report uses either the **carve-out** method (the vendor's controls are excluded and you monitor the vendor) or the **inclusive** method (rare in practice).
+- Decide whether vendors appear in your own audit scope. A SOC 2 report uses either the **carve-out** method (the vendor's controls are excluded, and you show you monitor the vendor) or the **inclusive** method (the vendor's controls are tested as part of your audit, which is rare in practice).
 
 ### Policy as code and continuous compliance
 
-**Policy as code** writes rules as machine-checked policies: cloud policies (Azure Policy, AWS SCPs and Config rules), infrastructure-as-code checks (OPA/Conftest, Checkov) and admission controllers in Kubernetes (Gatekeeper, Kyverno). For compliance this does two things: it **prevents** non-compliant changes, and it **produces evidence** that the rule was enforced all period long.
+**Policy as code** writes rules as machine-checked policies: cloud policies (Azure Policy, AWS service control policies and Config rules), checks on infrastructure-as-code files (OPA/Conftest, Checkov) and **admission controllers** in Kubernetes (Gatekeeper, Kyverno), which reject non-compliant deployments. For compliance this does two things: it **prevents** non-compliant changes, and it **produces evidence** that the rule was enforced all period long.
 
 **Continuous compliance** monitors controls all the time instead of once a year: scheduled checks against cloud APIs, identity providers and source control, with alerts when a control fails and an evidence store auditors can sample from.
 
@@ -104,6 +125,8 @@ export async function checkDeployment(gh: GitHub, repo: string, d: { id: string;
 - The emergency path stayed: a break-glass role can deploy without review, but each use creates an incident ticket that needs a review after the event within 2 working days. That gives auditors a defined, evidenced exception process instead of an unexplained gap.
 
 ## How It Works
+
+The sequence shows change-management evidence being produced automatically, from pull request to deployment to the evidence store. The diagram shows how one set of controls serves several frameworks.
 
 ### From a merged change to audit evidence
 
@@ -168,7 +191,7 @@ flowchart LR
 - **Admins exempt from the rules** — branch protection or MFA that administrators can bypass. Auditors look for exactly this.
 - **Scope creep** — regulated data copied into logs, analytics or test environments brings them into scope. Find and stop the copies.
 - **Ignoring vendors' reports and CUECs** — relying on a cloud provider's SOC 2 without doing the customer-side controls it lists.
-- **A change advisory board as the change control** — slow and weak evidence. Reviewed pull requests, automated tests and pipeline records are stronger evidence (see `cab-vs-automated-change` in Release Management).
+- **A change advisory board as the change control** — slow and weak evidence. Reviewed pull requests, automated tests and pipeline records are stronger evidence (the Release Management topic compares change advisory boards with automated change control).
 - **Treating a certificate as proof of security** — passing an audit and being secure are different things.
 - **Separate programmes per framework** — duplicated controls, evidence and audits. Use common controls mapped to all of them.
 
@@ -311,7 +334,7 @@ A clear distinction, concrete ways they diverge, and how to use compliance to dr
 **Level:** Foundation
 
 **Model answer:**
-Under **shared responsibility** (see `shared-responsibility` in Cloud Fundamentals), the provider runs the controls for what it manages: physical data centres, hardware, the hypervisor, and for managed services the underlying platform. You run the controls for what you configure and build: identities and access, network rules, data classification, encryption settings, application security, logging and backups.
+Under the **shared responsibility model** (see Cloud Fundamentals), the provider runs the controls for what it manages: physical data centres, hardware, the hypervisor, and for managed services the underlying platform. You run the controls for what you configure and build: identities and access, network rules, data classification, encryption settings, application security, logging and backups.
 
 **Relying on the provider's controls in an audit:**
 - Use the provider's own **SOC 2 report, ISO 27001 certificate or PCI DSS attestation** (available from their compliance portals). Your auditor treats those controls as performed by a **subservice organisation**.
@@ -458,7 +481,7 @@ Evidence as a by-product of systems, concrete sources per control, whole-populat
 - Make them **tamper-evident or immutable**: write-once storage, integrity checks.
 - Restrict and log **access to the logs**.
 
-**Retention:** depends on the framework and contracts. **PCI DSS** requires at least **12 months**, with the **most recent 3 months immediately available** for analysis. Others are less specific, and set retention by your policy and risk assessment. Balance it with privacy: logs often hold personal data, so minimise and mask it (see `pii-in-logs` in Data Privacy).
+**Retention:** depends on the framework and contracts. **PCI DSS** requires at least **12 months**, with the **most recent 3 months immediately available** for analysis. Others are less specific, and set retention by your policy and risk assessment. Balance it with privacy: logs often hold personal data, so minimise and mask it (the Data Privacy topic covers keeping personal data out of logs).
 
 **Review:** logs nobody looks at don't satisfy "monitoring". Frameworks expect **automated alerting** on defined events (repeated failed logins, privilege changes, logging disabled) and a record that alerts were triaged.
 
@@ -507,7 +530,7 @@ Role-based access, HR-driven automation for leavers, the mover problem, owners r
 **Level:** Senior
 
 **Model answer:**
-Enterprise customers send security questionnaires during procurement, often hundreds of questions, in their own format or a standard one (the **SIG** from Shared Assessments, or the Cloud Security Alliance's **CAIQ**). Answering each from scratch doesn't scale.
+Enterprise customers send security questionnaires during **procurement** (their buying process), often hundreds of questions, in their own format or a standard one (the **SIG**, Standardized Information Gathering questionnaire, from Shared Assessments, or the Cloud Security Alliance's **CAIQ**, Consensus Assessments Initiative Questionnaire). Answering each from scratch doesn't scale.
 
 **Build a reusable system:**
 - **An answer library:** approved, current answers to common questions, each with an owner and a review date, plus links to evidence. Many tools can suggest answers from the library automatically.
@@ -542,7 +565,7 @@ PCI DSS applies to the **cardholder data environment (CDE)**: every system that 
 
 **Techniques, roughly by impact:**
 1. **Don't touch card data at all.** Use the payment provider's **hosted payment page or iframe fields**, so card numbers go from the customer's browser straight to the provider. A merchant whose e-commerce payments are fully outsourced this way can often use the shortest self-assessment (SAQ A), although the page that loads the payment form still needs protecting.
-2. **Tokenise** (see `tokenisation-vs-encryption` in Applied Cryptography). Systems that only hold provider or vault tokens hold no card data. Recurring billing and refunds use tokens.
+2. **Tokenise** (replace card numbers with random tokens; see Applied Cryptography). Systems that only hold provider or vault tokens hold no card data. Recurring billing and refunds use tokens.
 3. **Isolate** what must remain: a separate network segment, cloud account or subscription for the CDE, with tightly controlled connections. **Segmentation must be tested** (at least yearly for merchants, more often for service providers) to count.
 4. **Keep card data out of everything else:** logs, analytics, support tools, call recordings, email and test data. Discovery scans find stray card numbers.
 5. **Use PCI-compliant providers** for the parts you can't avoid, and get their attestation and responsibility matrix.
@@ -637,7 +660,7 @@ The business associate role and BAAs throughout the vendor chain, data-flow mapp
 - Whether **metadata, logs and telemetry** count?
 - Whether the concern is location, or **legal access** by non-EU authorities (which location alone doesn't fully solve)?
 
-(For the legal basis of transfers, see `international-transfers` in Data Privacy.)
+(For the legal basis of international data transfers, see Data Privacy.)
 
 **Architecture options:**
 - **Regional deployment (cells or stamps):** a full copy of the stack in an EU region, with the customer's tenant placed there. Data stays in the region by construction. A global layer holds only routing information.
@@ -704,12 +727,12 @@ Precise understanding, root cause, population-wide analysis, impact assessment, 
 - **Control catalogue:** the common control set, each control with an owner, the systems it applies to, the automated check, and the frameworks it maps to.
 - **Asset inventory:** every production account, repository, database, cluster and SaaS tool, with its owning team and whether it's in scope. Compliance fails most often on assets nobody knew about. Build it from cloud APIs and the service catalogue, not a spreadsheet.
 - **Collectors and checks:** scheduled jobs (or a compliance platform's connectors) that test each control on each in-scope asset: branch protection on, MFA enforced, encryption on, logging to the central store, backups recent, vulnerabilities fixed within targets, leavers removed.
-- **Preventive guardrails:** policy as code in the platform (cloud policies, infrastructure-as-code checks, admission control), so most failures can't happen on the paved path (see `platform-guardrails` in Platform Engineering).
+- **Preventive guardrails:** policy as code in the platform (cloud policies, infrastructure-as-code checks, admission control), so most failures can't happen on the paved path (see Platform Engineering).
 - **Evidence store:** results with timestamps in write-once storage, linked to controls and assets, ready for auditor sampling.
-- **Exceptions workflow:** failures go to the owning team's backlog with a due date based on severity. Approved exceptions have an owner, a reason, compensating controls and an expiry date (see `security-exceptions` in DevSecOps).
+- **Exceptions workflow:** failures go to the owning team's backlog with a due date based on severity. Approved exceptions have an owner, a reason, compensating controls and an expiry date (the DevSecOps topic covers managing security exceptions).
 - **Dashboards:** pass rates per control, per team and per framework, ageing of open failures, and coverage (how many assets are checked).
 
-**Operating model:** a small governance, risk and compliance (GRC) engineering team owns the catalogue, checks and tooling. Platform teams own the guardrails. **Product teams own fixing their failures.** Audit readiness becomes a dashboard, not a project.
+**Operating model:** a small **GRC** (governance, risk and compliance) engineering team owns the catalogue, checks and tooling. Platform teams own the guardrails. **Product teams own fixing their failures.** Audit readiness becomes a dashboard, not a project.
 
 **Measures of success:** fewer audit exceptions, time to fix control failures, coverage of the asset inventory, and engineering hours spent on audit preparation.
 
@@ -742,7 +765,7 @@ Every SaaS tool, library vendor, API provider and contractor that touches your d
 
 **Engineering's role:** tell security before adopting a tool that will hold company data, design integrations with minimal data and scoped credentials, and support the inventory with SSO and network data.
 
-**Also covers software supply chain:** open-source dependencies and build tools are third parties too (see `supply-chain-security` in OWASP & Threat Modelling).
+**Also covers software supply chain:** open-source dependencies and build tools are third parties too (see OWASP & Threat Modelling for supply-chain security).
 
 **What the interviewer is looking for:**
 Inventory, risk tiering, proportionate due diligence, contract terms, technical controls on the integration, ongoing review and exit plans.
