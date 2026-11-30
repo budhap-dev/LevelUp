@@ -6,19 +6,35 @@ tags: [terraform, bicep, iac]
 level: Senior
 estimatedMinutes: 60
 related: [azure, ci-cd-pipelines]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- **Infrastructure as Code (IaC)** defines infrastructure in version-controlled files, applied by automation — giving reproducible environments, review, audit history and fast recovery.
-- Prefer **declarative** tools (Terraform/OpenTofu, Bicep, CloudFormation, Pulumi's desired-state model): you describe the end state; the tool computes the changes.
-- Terraform-style tools track reality in **state** — protect it (remote, encrypted, locked, least-privilege) and treat it as sensitive.
-- The workflow is **PR → plan → review → apply from a pipeline**, never from laptops; plus **policy as code**, tests, and drift detection.
-- At organisation scale, IaC becomes a **platform product**: versioned modules (golden paths), self-service, guardrails, and clear ownership per state boundary.
+- **Infrastructure as Code (IaC)** defines infrastructure (networks, servers, databases, permissions) in version-controlled files that automation applies, instead of clicking in a cloud console. That gives reproducible environments, code review, an audit history and fast recovery.
+- Prefer **declarative** tools (Terraform/OpenTofu, Bicep, CloudFormation, Pulumi's desired-state model): you describe the end state you want, and the tool works out the changes needed to get there.
+- Terraform-style tools record what they've created in a **state** file. Protect it: store it remotely, encrypted and **locked** (so two runs can't change it at once), with access limited to those who need it. Treat it as sensitive, because it can contain secrets.
+- The workflow is **pull request → plan** (a preview of the changes) **→ review → apply from a pipeline**, never from laptops. Add **policy as code** (automatic rule checks), tests and **drift detection** (spotting manual changes made outside the code).
+- At organisation scale, IaC becomes a **platform product**: versioned **modules** (reusable building blocks, the "golden paths"), self-service, guardrails, and clear ownership of each separate state.
 
 ## Core Concepts
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| IaC | Infrastructure as code: infrastructure defined in files and created by tools. |
+| Terraform / OpenTofu | The most widely used IaC tool, and its open-source fork. Configuration is written in **HCL** (HashiCorp Configuration Language). |
+| Bicep / CloudFormation | Azure's and AWS's own IaC languages. |
+| Provider | A Terraform plugin that talks to one platform's API, such as `azurerm` for Azure. |
+| Resource | One piece of infrastructure the code manages: a database, a network, a role assignment. |
+| State | Terraform's record of which real resources correspond to which code, plus their attributes. |
+| Backend | Where state is stored (a storage bucket, Terraform Cloud), with locking. |
+| Plan / apply | **Plan** shows what would change; **apply** makes the changes. |
+| Module | A reusable, parameterised package of IaC, such as "a secure PostgreSQL server". |
+| Drift | Differences between the real infrastructure and the code, usually from manual changes. |
+| Click-ops | Changing infrastructure by hand in a web console. |
 
 ### Why IaC
 
@@ -26,16 +42,18 @@ status: complete
 - **Change control:** every change reviewed in a PR with a plan showing exactly what will change.
 - **Auditability:** Git history answers who changed what, when and why.
 - **Speed and self-service:** new environments in minutes from modules.
-- **Security and compliance:** policies checked before deployment; no undocumented click-ops.
+- **Security and compliance:** policies checked before deployment, and no undocumented **click-ops** (manual console changes).
 
 ### Declarative vs imperative
 
-- **Declarative:** "there should be a storage account with these properties" — the tool diffs desired vs actual and converges. Idempotent; the plan is predictable. (Terraform/OpenTofu, Bicep/ARM, CloudFormation, Kubernetes manifests, Crossplane.)
-- **Imperative:** scripts of steps ("create X, then update Y") — flexible but you handle ordering, idempotency and partial failures yourself (CLI scripts, some SDK usage).
-- **General-purpose languages for declarative models:** Pulumi, AWS CDK, CDK for Terraform — loops, abstractions, testing in TypeScript/Python/Go/C#, still producing a desired-state graph.
-- **Configuration management** (Ansible, Chef, Puppet) configures software inside servers; much less needed with immutable images and containers.
+- **Declarative:** "there should be a storage account with these properties". The tool compares what you want with what exists and makes them match (**converges**). Running it twice changes nothing the second time (it's **idempotent**), and the plan is predictable. Examples: Terraform/OpenTofu, Bicep/ARM, CloudFormation, Kubernetes manifests, Crossplane.
+- **Imperative:** scripts of steps ("create X, then update Y"). Flexible, but you handle ordering, re-runs and half-finished failures yourself (command-line scripts, some SDK usage).
+- **General-purpose languages for declarative models:** Pulumi, AWS CDK and CDK for Terraform let you use loops, abstractions and tests in TypeScript, Python, Go or C#, while still producing a desired-state model.
+- **Configuration management** (Ansible, Chef, Puppet) configures software *inside* servers. It's much less needed with **immutable images** (servers built once from a fixed image and replaced, never modified) and containers.
 
 ### Terraform example
+
+The configuration below says where to keep state (an Azure storage container), uses a versioned internal module to create a production PostgreSQL server, and **outputs** its address for other code to use:
 
 ```hcl
 terraform {
@@ -71,28 +89,28 @@ output "orders_db_fqdn" {
 
 ### State
 
-Terraform/OpenTofu keep a **state file** mapping resources in code to real resource ids and storing attributes. It enables planning and dependency tracking, and it can contain **secrets** (e.g. generated passwords, connection strings).
+Terraform and OpenTofu keep a **state file** that maps each resource in the code to the real resource's id, and stores its attributes. That's what lets them plan changes and track dependencies, and it can contain **secrets** (generated passwords, connection strings).
 
-- **Remote backend** (Azure Storage, S3, GCS, Terraform Cloud/HCP, Spacelift…) with **encryption**, **versioning** and **locking** to prevent concurrent applies.
-- **Least privilege:** only the pipeline identity can read/write production state.
-- **Split state by blast radius and ownership:** per service and environment, separate networking/platform state from application state. One giant state is slow, risky and a coordination bottleneck.
-- **Refactor safely:** `moved` blocks to rename/restructure without destroy/create; `import` blocks to adopt existing resources; `terraform state` commands only with care and backups.
-- **Keep secrets out of state where you can:** since Terraform 1.11, providers can offer **write-only arguments** (for example a database password) that are sent to the API but never stored in state or plan files, fed from ephemeral values such as a secret read from a vault at apply time.
+- **A remote backend** (Azure Storage, S3, GCS, Terraform Cloud/HCP, Spacelift…) with **encryption**, **versioning** (old copies kept) and **locking** to prevent two applies running at once.
+- **Least privilege:** only the pipeline's identity can read or write production state.
+- **Split state by blast radius and ownership:** separate state per service and environment, and keep networking and platform state apart from application state. One giant state is slow to plan, risky to change, and makes every team wait for each other.
+- **Refactor safely:** `moved` blocks to rename or restructure code without destroying and recreating resources; `import` blocks to bring existing resources under management; `terraform state` commands only with care and backups.
+- **Keep secrets out of state where you can:** since Terraform 1.11, providers can offer **write-only arguments** (for example a database password) that are sent to the API but never stored in state or plan files. They're fed from **ephemeral** values, such as a secret read from a vault at apply time.
 - **Locking on S3** no longer needs a DynamoDB table: Terraform 1.11 made S3-native locking (`use_lockfile = true`) generally available and deprecated the DynamoDB arguments.
 
 ### Modules
 
-- **Composable, opinionated building blocks** encoding standards: a "postgres" module that is always private, zone-redundant in prod, encrypted, with diagnostics and backups configured.
-- **Versioned and published** (registry, Git tags) with semantic versioning, changelogs and examples; consumers pin versions and upgrade deliberately.
-- **Small, focused interfaces:** sensible defaults, few required inputs, validation rules; avoid "god modules" exposing every provider argument.
+- **Opinionated building blocks that encode standards:** a "postgres" module that is always private, zone-redundant in production, encrypted, and has diagnostics and backups configured.
+- **Versioned and published** (in a registry, or as Git tags) with semantic versioning, changelogs and examples. Consumers **pin** a specific version and upgrade deliberately.
+- **Small, focused interfaces:** sensible defaults, few required inputs, validation rules. Avoid "god modules" that expose every provider setting.
 - Cloud-provided curated modules exist (e.g. Azure Verified Modules) as a starting point.
 
 ### Workflow and guardrails
 
-- PR opens → CI runs `fmt`, `validate`, lint (tflint), security/policy scans (Checkov, Trivy, Conftest/OPA, PSRule) and **`plan`**, posting the plan to the PR.
-- Reviewers approve the code **and the plan**; production applies require approval in the pipeline.
-- **Apply from the pipeline** using workload identity federation (OIDC) — no long-lived cloud credentials; humans have read-only access to prod by default.
-- **Drift detection:** scheduled plans alert when reality differs from code; fix by reverting the manual change or codifying it.
+- A pull request opens, and CI runs `fmt` (formatting), `validate`, a linter (tflint), security and policy scans (Checkov, Trivy, Conftest/OPA, PSRule) and **`plan`**, posting the plan to the pull request.
+- Reviewers approve the code **and the plan**. Production applies need a further approval in the pipeline.
+- **Apply from the pipeline**, using **workload identity federation** (short-lived **OIDC** tokens exchanged for cloud credentials), so there are no long-lived cloud keys. People have read-only access to production by default.
+- **Drift detection:** scheduled plans alert when reality differs from the code. Fix it by reverting the manual change, or by adding it to the code.
 
 ### Worked example: a plan that wants to replace the database
 
@@ -136,6 +154,8 @@ The new plan reads `has moved to module.orders_db...` and `Plan: 0 to add, 0 to 
 - Cloud-side protection that IaC can't bypass by accident: deletion protection on databases, resource locks on the resource group, and tested backups.
 
 ## How It Works
+
+The everyday workflow: change, plan, review, merge, apply from the pipeline, plus scheduled drift checks. The sequence shows what happens inside a single plan and apply.
 
 ```mermaid
 flowchart LR
@@ -187,7 +207,7 @@ sequenceDiagram
 
 | Tool | Strengths | Weaknesses | Best fit |
 |---|---|---|---|
-| Terraform / OpenTofu | Multi-cloud and SaaS providers, huge ecosystem, mature plan/apply | State management; HCL limits for complex logic; Terraform BSL licence (OpenTofu is the MPL fork) | Most organisations, multi-provider estates |
+| Terraform / OpenTofu | Multi-cloud and SaaS providers, huge ecosystem, mature plan/apply | State management; HCL limits for complex logic; Terraform's **BSL** licence restricts competing commercial use (OpenTofu is the fork under the open-source **MPL** licence) | Most organisations, multi-provider estates |
 | Bicep (Azure) | Native, day-zero features, no state file, what-if, deployment stacks | Azure-only | Azure-centric teams |
 | CloudFormation / CDK (AWS) | Native, managed state, drift detection, CDK in general-purpose languages | AWS-only; slower feature support at times | AWS-centric teams |
 | Pulumi | Real programming languages, testing, abstractions | Smaller community than Terraform; risk of over-engineering in code | Teams wanting software-engineering practices for infra |
@@ -535,7 +555,7 @@ For cloud infrastructure:
 
 Design considerations:
 - **Repo structure:** separate app source and environment config repos (or directories), clear ownership via CODEOWNERS.
-- **Secrets:** never plain in Git — external secrets operators pulling from a vault, or sealed/SOPS-encrypted secrets.
+- **Secrets:** never in plain text in Git. Use external secrets operators that pull from a vault, or encrypted secrets (Sealed Secrets, or files encrypted with **SOPS**).
 - **Promotion policy:** automated to dev, approval to prod, progressive delivery (Argo Rollouts/Flagger) with automated analysis.
 - **Drift and break-glass:** reconciliation reverts manual changes — have an emergency process that pauses sync deliberately and records the change.
 - **Observability:** sync status, failed reconciliations and deployment events surfaced to teams.
@@ -708,12 +728,12 @@ IaC makes infrastructure **rebuildable**, but a disaster tests things a normal a
 - **State**: if state lives only in the failed region, you can't plan. Replicate state storage to another region, and know how to point the backend at the replica.
 - **Pipeline and tooling**: runners, secrets, artefact registries and module registries must be usable from the recovery region.
 - **Identity and DNS**: deployment identities and DNS changes must work without the failed region.
-- **Hard-coded regional values**: AMI ids, availability zone names, endpoints and ARNs written into code. Parameterise them by region.
+- **Hard-coded regional values**: **AMI** ids (AWS machine image ids, which differ per region), availability zone names, endpoints and **ARNs** (AWS resource identifiers) written into code. Parameterise them by region.
 
 **Make the recovery region deployable in advance:**
 - The same modules deploy to both regions, with region-specific variables, tested regularly.
 - **Quotas and capacity** in the recovery region are raised now, not during the disaster.
-- For a tight RTO, keep a **pilot light** or warm standby already deployed, so recovery is "scale up and switch traffic" rather than "build everything".
+- For a tight **RTO** (recovery time objective: how quickly you must be back), keep a **pilot light** (a minimal copy) or a warm standby already deployed, so recovery is "scale up and switch traffic" rather than "build everything".
 
 **Prove it:** rebuild the recovery environment from scratch on a schedule, time it against the RTO, and fix whatever needed a person. A rebuild that has never been run is a guess.
 
