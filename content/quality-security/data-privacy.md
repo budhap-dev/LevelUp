@@ -6,7 +6,7 @@ tags: [privacy, gdpr, compliance, pii]
 level: Senior
 estimatedMinutes: 70
 related: [data-modelling, data-engineering-basics, responsible-ai, owasp-threat-modelling]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
@@ -15,15 +15,35 @@ status: complete
 - Privacy law (GDPR in the EU, UK GDPR, CCPA/CPRA in California, and similar laws elsewhere) turns into **engineering requirements**: know what personal data you hold and why, collect only what you need, keep it only as long as necessary, protect it, and **honour people's rights** (access, correction, deletion, portability, objection) reliably and on time.
 - **Pseudonymised data is still personal data.** Only truly anonymised data (where re-identification isn't reasonably possible) falls outside GDPR, and true anonymisation is harder than it looks.
 - The hardest technical problems are **finding all the copies** (logs, analytics, search indexes, caches, backups, third parties) and **deleting from immutable systems** (event logs, backups). A **data inventory** plus **crypto-shredding** solves most of it.
-- Build privacy into the **platform**: PII classification in schemas, log scrubbing by default, masked test data, automated subject-request and retention workflows, and privacy review (DPIAs) for risky new processing.
+- Build privacy into the **platform**: classification of **PII** (personally identifiable information) in schemas, log scrubbing by default, masked test data, automated workflows for people's requests and for **retention** (deleting data when it's no longer needed), and privacy review (**DPIAs**, data protection impact assessments) for risky new uses of data.
 - Treat privacy as **risk to people**, not just compliance. GDPR fines can reach 4% of global annual turnover, but the bigger cost is usually lost trust.
 
 ## Core Concepts
 
+### Why this matters
+
+A customer asks: "What data do you hold about me? Now delete it." Can you find every copy (in the main database, the logs, the analytics warehouse, the search index, last month's backups, the CRM and the email tool) within a month, and prove it's gone? Under GDPR you must. Privacy law turns into very concrete engineering work: knowing where personal data lives, collecting less of it, protecting and deleting it reliably, and building that in rather than bolting it on.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| GDPR | The EU's General Data Protection Regulation, the main European privacy law. The UK has its own version, UK GDPR. |
+| Personal data / PII | Any information relating to an identifiable person: names, emails, but also IP addresses, device ids and location. |
+| Data subject | The person the data is about. |
+| Controller / processor | The **controller** decides why and how personal data is used. A **processor** handles it on the controller's behalf (a cloud provider, an email service). |
+| Processing | Anything done with personal data: collecting, storing, analysing, sharing, deleting. |
+| Lawful basis | One of the six legal reasons GDPR allows for processing, such as consent or contract. |
+| DSAR | Data subject access request: a person asking for a copy of their data. Similar requests cover deletion and correction. |
+| Pseudonymisation / anonymisation | Replacing identifiers with tokens (still personal data), versus irreversibly removing any way to identify people (no longer personal data). |
+| DPIA | Data protection impact assessment: a documented review of the privacy risks of a new, risky use of data. |
+| DPO | Data protection officer: the person responsible for overseeing privacy compliance. |
+| Crypto-shredding | Deleting data by destroying the encryption key it was encrypted with. |
+
 ### Personal data and special categories
 
 - **Personal data**: any information relating to an identified or identifiable person. That includes names and emails, but also IP addresses, device ids, cookie ids, location data, and combinations of attributes that single someone out.
-- **Special category data** (GDPR Article 9): health, biometric, genetic, racial or ethnic origin, political opinions, religion, trade union membership, sex life or orientation. Processing is prohibited unless a specific condition applies, and it needs stronger protection.
+- **Special category data** (GDPR Article 9): health, **biometric** (fingerprints, face scans), genetic, racial or ethnic origin, political opinions, religion, trade union membership, sex life or orientation. Processing it is prohibited unless a specific condition applies, and it needs stronger protection.
 - **Pseudonymisation**: replacing identifiers with tokens, with the mapping kept separately. It reduces risk and is encouraged, but the data **remains personal data**.
 - **Anonymisation**: irreversibly removing the ability to identify anyone, even by combining with other data. Anonymised data is outside GDPR, but many "anonymised" datasets have been re-identified (for example through rare combinations of postcode, birth date and gender).
 
@@ -37,14 +57,14 @@ status: complete
 | Accuracy | Users can correct data, and corrections propagate to copies |
 | Storage limitation | Retention periods per data category, enforced automatically |
 | Integrity and confidentiality | Encryption, access control, least privilege, audit logs |
-| Accountability | You can *demonstrate* compliance: records of processing, DPIAs, policies, evidence |
+| Accountability | You can *demonstrate* compliance: records of processing (Article 30 records, listing what you process and why), DPIAs, policies, evidence |
 
 ### Lawful bases (Article 6)
 
 Consent, contract, legal obligation, vital interests, public task and legitimate interests. Common engineering-relevant points:
 - **Contract** covers processing needed to deliver the service the user signed up for.
-- **Consent** must be freely given, specific, informed, unambiguous and as easy to withdraw as to give. It's the wrong basis for processing the service can't work without, and the right one for optional uses such as marketing emails or non-essential cookies (which also fall under the ePrivacy rules).
-- **Legitimate interests** need a balancing test (your interest versus the person's rights) and an opt-out.
+- **Consent** must be freely given, specific, informed, unambiguous and as easy to withdraw as to give. It's the wrong basis for processing the service can't work without, and the right one for optional uses such as marketing emails or non-essential cookies (which also fall under the **ePrivacy** rules, the separate EU law on cookies and electronic communications).
+- **Legitimate interests** need a **balancing test** (your interest weighed against the person's rights) and an opt-out.
 
 ### Data subject rights
 
@@ -53,10 +73,10 @@ Consent, contract, legal obligation, vital interests, public task and legitimate
 | Access (Article 15) | Find and export all of a person's data, usually within one month (extendable by two more for complex cases) |
 | Rectification | Correct data everywhere it's copied |
 | Erasure (Article 17) | Delete across all systems and processors, with documented exceptions (legal retention, for example invoices) |
-| Restriction | Mark data so it's stored but not processed |
-| Portability | Export data the user provided in a machine-readable format |
-| Objection | Stop processing based on legitimate interests or for direct marketing |
-| Automated decisions (Article 22) | Human review for decisions with legal or similarly significant effects |
+| Restriction | Mark data so it's kept but not used |
+| Portability | Export the data the user provided in a machine-readable format, so they can take it elsewhere |
+| Objection | Stop processing based on legitimate interests, or for direct marketing |
+| Automated decisions (Article 22) | Human review for decisions made by software with legal or similarly significant effects (such as refusing credit) |
 
 ### The data inventory
 
@@ -87,28 +107,30 @@ export function redact<T extends Record<string, unknown>>(obj: T, schema: Record
 }
 ```
 
-Automated discovery tools (cloud DLP services such as Amazon Macie, Microsoft Purview or Google Sensitive Data Protection) scan stores for unexpected personal data, which is useful for catching what the inventory misses.
+Automated discovery tools (cloud **DLP**, data loss prevention, services such as Amazon Macie, Microsoft Purview or Google Sensitive Data Protection) scan storage for unexpected personal data, which is useful for catching what the inventory misses.
 
 ### Protecting personal data
 
 - **Encryption** at rest and in transit by default, plus **field-level** or application-level encryption for sensitive fields, so database administrators and backups don't see plaintext.
-- **Tokenisation**: replace identifiers (card numbers, national ids) with tokens, with a vault holding the mapping, limiting how many systems touch the real values.
-- **Least-privilege access**, purpose-based access for analytics, and **audit logs** of who accessed personal data.
-- **Keep personal data out of logs, traces, error reports and URLs** (query strings end up in logs and referrer headers).
+- **Tokenisation**: replace identifiers (card numbers, national ids) with random tokens, with a secure vault holding the mapping, which limits how many systems touch the real values.
+- **Least-privilege access** (only the access each person or system needs), access for analytics granted per purpose, and **audit logs** of who accessed personal data.
+- **Keep personal data out of logs, traces, error reports and URLs** (query strings end up in logs and in the `Referer` header sent to other sites).
 - **Masked or synthetic test data**: production personal data shouldn't be copied to development or test environments.
 
 ### Crypto-shredding
 
-Encrypt each person's (or tenant's) personal data with their own key, stored in a key management service. To erase, **delete the key**. Every copy encrypted with it, including in immutable event logs and backups, becomes unreadable. It's the standard answer to "how do you delete from Kafka, event stores or backups?". It needs careful key management (rotation, availability, never caching keys indefinitely).
+**The problem:** some systems can't delete individual records. An event log in Kafka or an event store is append-only, and backups are written once.
+
+**Crypto-shredding** solves it. Encrypt each person's (or tenant's) personal data with their own key, stored in a **key management service** (KMS). To erase, **delete the key**. Every copy encrypted with it, including those in immutable event logs and backups, becomes unreadable. It's the standard answer to "how do you delete from Kafka, event stores or backups?". It needs careful key management (rotation, availability, never caching keys indefinitely).
 
 ### International transfers
 
-Personal data leaving the EU/EEA needs a transfer mechanism: an **adequacy decision** (for example the UK, Japan, or the US for companies certified under the EU-US Data Privacy Framework adopted in July 2023), **standard contractual clauses** plus a transfer impact assessment, or binding corporate rules. Architecturally, this affects where you host, which vendors (processors and sub-processors) you use, and where support staff can access data from.
+Personal data leaving the EU/EEA (the European Economic Area) needs a legal **transfer mechanism**: an **adequacy decision** (the EU recognising a country's protection as equivalent, for example the UK, Japan, or the US for companies certified under the EU-US Data Privacy Framework adopted in July 2023), **standard contractual clauses** (SCCs, EU-approved contract terms) plus a transfer impact assessment, or **binding corporate rules** (approved internal rules for transfers within a group of companies). Architecturally, this affects where you host, which vendors (processors and sub-processors) you use, and where support staff can access data from.
 
 ### Other regimes
 
 - **UK GDPR** with the Data Protection Act 2018, amended by the Data (Use and Access) Act 2025.
-- **CCPA/CPRA** (California): rights to know, delete, correct and opt out of "sale" or "sharing" for advertising, plus honouring Global Privacy Control signals.
+- **CCPA/CPRA** (California's privacy laws): rights to know, delete, correct and opt out of "sale" or "sharing" for advertising, plus honouring **Global Privacy Control** signals (a browser setting that tells sites the user opts out).
 - Many others (Brazil's LGPD, India's DPDP Act 2023, and a growing set of US state laws). Design for the strictest common denominator where practical, with configuration for regional differences.
 
 ### Worked example: why removing names isn't anonymisation
@@ -124,7 +146,9 @@ A hospital team wants to share a research extract. Names and patient numbers are
 | SW1A 2AB | 1985-05-09 | M | Migraine |
 | SW1A 0AA | 1987-09-17 | M | Migraine |
 
-**Every row is unique** on postcode, birth date and gender. These are **quasi-identifiers**: not names, but enough to single someone out when combined with another source, such as an electoral roll or social media. Latanya Sweeney showed in 2000 that about 87% of the US population could likely be identified by ZIP code, gender and date of birth alone.
+**Every row is unique** on postcode, birth date and gender. These are **quasi-identifiers**: not names, but enough to single someone out when combined with another source, such as an electoral roll or social media.
+
+**k-anonymity** is a measure of protection: a dataset is *k*-anonymous if every combination of quasi-identifiers is shared by at least *k* people, so nobody can be narrowed down to fewer than *k* candidates. Latanya Sweeney showed in 2000 that about 87% of the US population could likely be identified by ZIP code, gender and date of birth alone.
 
 **Step 1, generalise to reach k-anonymity:** report the postcode sector (SW1A) and a 5-year birth band (1985–1989). Now each combination of quasi-identifiers covers at least 3 people, so the extract is **3-anonymous** (k = 3).
 
@@ -140,6 +164,8 @@ A hospital team wants to share a research extract. Names and patient numbers are
 **The lesson:** each step lost detail researchers may need, and a real dataset with more columns is far harder to protect. Unless anonymisation is designed and tested by specialists, treat the extract as **pseudonymised personal data**, still under GDPR, and protect it with access controls and agreements. Alternatively, publish only aggregates with techniques such as differential privacy.
 
 ## How It Works
+
+The sequence follows a deletion request through verification, every system holding the person's data, vendors and backups. The diagram shows the lifecycle of personal data, from collection to deletion, with the inventory underneath.
 
 ### An erasure request across systems
 
@@ -194,7 +220,7 @@ flowchart LR
 |---|---|---|---|
 | Hard deletion | Mutable stores (relational rows, documents, files) | Copies elsewhere, backups | Referential integrity work |
 | Anonymisation in place (keep the record, strip identity) | You need aggregate history (order counts, revenue) | Re-identification risk if done badly | Careful field-by-field design |
-| Crypto-shredding | Event logs, append-only stores, backups | Key management becomes critical | KMS cost and complexity |
+| Crypto-shredding | Event logs, append-only stores, backups | Key management becomes critical | Key management service cost and complexity |
 | Pseudonymisation / tokenisation | Analytics and lower-trust systems that don't need identity | Still personal data under GDPR | A token vault |
 | Synthetic test data | Development and test environments | Realism for edge cases | Generators to maintain |
 | Masked copies of production | Performance testing with realistic distributions | Masking must be thorough, including free text | Masking pipeline |
@@ -207,7 +233,7 @@ flowchart LR
 - **Production data in test environments** — the most common uncontrolled copies, often with weaker security.
 - **Consent for everything** — asking for consent where contract is the real basis, then being unable to operate when it's withdrawn.
 - **Pseudonymisation treated as anonymisation** — hashing an email gives a stable identifier, still personal data and often reversible by guessing.
-- **Forgotten copies** — search indexes, caches, data warehouses, ML feature stores, spreadsheets, third-party tools.
+- **Forgotten copies** — search indexes, caches, data warehouses, machine-learning **feature stores** (prepared model inputs), spreadsheets, third-party tools.
 - **Backups ignored** — no documented approach for erasure from backups.
 - **Unlimited retention** — data kept "in case it's useful", violating storage limitation and growing breach impact.
 - **Vendors without contracts** — sending personal data to a SaaS tool without a data processing agreement or a transfer mechanism.
@@ -584,7 +610,7 @@ The mechanisms, the point that remote access counts as a transfer, vendor and te
 - **Pseudonymise** identifiers in the analytics environment with keys held separately, and restrict re-identification to a controlled service.
 - **Access controls**: purpose-based access, clean rooms for sensitive joins, and query auditing.
 - **Generalisation and k-anonymity**: coarsen quasi-identifiers (age bands, partial postcodes) so each record is indistinguishable from at least k others. Note its weaknesses against attackers with background knowledge.
-- **Differential privacy**: add calibrated noise so the output barely depends on any one person's data. Used by the US Census Bureau (2020) and in large tech companies' telemetry. Good for published statistics and some model training (DP-SGD), at a cost in accuracy and with expertise needed to set the privacy budget.
+- **Differential privacy**: add carefully calibrated random noise, so the output barely depends on any one person's data. Used by the US Census Bureau (2020) and in large tech companies' **telemetry** (usage data collected from devices). Good for published statistics and some model training (DP-SGD), at a cost in accuracy and with expertise needed to set the privacy budget.
 - **Synthetic data** generated from real data, with care, since generators can memorise records.
 - **Federated learning** and on-device processing, where raw data never leaves users' devices.
 
@@ -624,7 +650,7 @@ Governance plus a ladder of techniques with honest limitations.
 Purpose limitation and contracts first, a DPIA, de-identification with verification, opt-outs and erasure, vendor terms and leakage testing.
 
 **Follow-ups:**
-- Would RAG over conversations be lower risk than fine-tuning? Why?
+- Would **RAG** (retrieving relevant conversations at question time) be lower risk than **fine-tuning** (training the model on them)? Why?
 - How would you measure the quality of PII redaction?
 
 **Red flags:**
@@ -703,19 +729,19 @@ Containment and evidence, involving legal and the DPO early, a structured risk a
 **Level:** Senior
 
 **Model answer:**
-In the EU and UK, the rules for storing or reading information on a device come from the **ePrivacy rules** (the ePrivacy Directive, and PECR in the UK), with GDPR defining what valid consent means.
+In the EU and UK, the rules for storing or reading information on a device come from the **ePrivacy rules** (the ePrivacy Directive, and **PECR**, the Privacy and Electronic Communications Regulations, in the UK), with GDPR defining what valid consent means.
 
 **The core rules:**
 - **Strictly necessary** storage, such as session cookies, security tokens and a shopping basket, needs no consent.
 - **Everything else,** such as analytics, advertising and most third-party tags, needs **consent before** it's set or read.
 - Consent must be **freely given, specific, informed and unambiguous:** no pre-ticked boxes (the Court of Justice confirmed this in *Planet49*, 2019), and no access walls for non-essential tracking in most cases.
-- **Rejecting must be as easy as accepting:** a "Reject all" button at the same level as "Accept all". Regulators such as France's CNIL have fined large companies for making refusal harder.
+- **Rejecting must be as easy as accepting:** a "Reject all" button at the same level as "Accept all". Regulators such as France's **CNIL** (its data protection authority) have fined large companies for making refusal harder.
 - People can **withdraw** consent as easily as they gave it, at any time.
 
 **Engineering it properly:**
 - **Block non-essential tags until consent:** load them through a tag manager or consent-aware loader that checks the user's choice first. A banner alone doesn't stop scripts running.
 - **Store the consent record:** the choice, the version of the banner and policy, and the time, as evidence.
-- **Pass consent to vendors,** for example through Google's Consent Mode or the IAB Transparency and Consent Framework, and check what they do with it.
+- **Pass consent to vendors,** for example through Google's Consent Mode or the **IAB** (Interactive Advertising Bureau) Transparency and Consent Framework, and check what they do with it.
 - **Audit regularly:** scan pages to confirm no unexpected cookies or network calls happen before consent.
 
 **Regional differences:** in California, people can opt out of the "sale" or "sharing" of personal data, and businesses must honour **Global Privacy Control** signals. In the UK, the Data (Use and Access) Act 2025 adds consent exemptions for some low-risk purposes, such as certain analytics, provided users get clear information and a simple way to object. Check exactly when and how each exemption applies before relying on it.
@@ -746,7 +772,7 @@ Consent is scattered by default: a cookie banner on the web, OS prompts on mobil
 **Architecture:**
 - A **consent service** with an API to record and query choices, owned by a platform team.
 - **Capture points** everywhere people make choices: web banner, mobile settings, account preferences, email unsubscribe links, support tools. All call the same service.
-- **Propagation:** publish `ConsentChanged` events so downstream systems (email platform, CDP, ad integrations, data warehouse) update quickly, with a target time such as minutes, and reconcile nightly.
+- **Propagation:** publish `ConsentChanged` events so downstream systems (email platform, **CDP** or customer data platform, ad integrations, data warehouse) update quickly, with a target time such as minutes, and reconcile nightly.
 - **Enforcement at the point of use:** the email sender checks consent at send time, not only when the list was built; analytics pipelines filter by purpose; ad audiences are rebuilt from current consent.
 
 **Other requirements:**
@@ -776,7 +802,7 @@ Children get stronger protection in most privacy laws, and regulators expect ser
 **Know the main rules:**
 - **GDPR Article 8:** for online services offered directly to children that rely on consent, parental consent is needed below 16, or a lower age set by each country, down to 13. The UK uses 13.
 - **The UK Age Appropriate Design Code** (the Children's Code) applies to online services likely to be accessed by under-18s, with 15 standards including the child's best interests, high-privacy defaults, geolocation off by default, no nudging towards weaker privacy settings, and DPIAs.
-- **In the US, COPPA** requires verifiable parental consent before collecting personal information from children under 13, and the FTC updated its rule in 2025.
+- **In the US, COPPA** (the Children's Online Privacy Protection Act) requires verifiable parental consent before collecting personal information from children under 13, and the **FTC** (Federal Trade Commission) updated its rule in 2025.
 - **Online safety laws,** such as the UK Online Safety Act, add duties around harmful content and age assurance.
 
 **What changes in the product and platform:**

@@ -6,33 +6,52 @@ tags: [security, cors, csp, cookies, frontend]
 level: Senior
 estimatedMinutes: 70
 related: [owasp-threat-modelling, authentication-authorisation, micro-frontends, javascript]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- The **same-origin policy (SOP)** is the browser's foundation: scripts from one origin (scheme + host + port) can't read another origin's data. Almost every web security mechanism either relaxes it safely (**CORS**, `postMessage`) or reinforces it (**CSP**, cookie attributes, cross-origin isolation headers).
+- The **same-origin policy (SOP)** is the browser's foundation: scripts from one **origin** (the combination of scheme, host and port, such as `https://app.example.com:443`) can't read another origin's data. Almost every web security mechanism either relaxes it safely (**CORS**, cross-origin resource sharing; `postMessage`) or reinforces it (**CSP**, Content Security Policy; cookie attributes; cross-origin isolation headers).
 - **CORS is not a security control for your server.** It tells browsers when they may let a page *read* a cross-origin response. It doesn't stop requests being sent, and it doesn't protect against non-browser clients. Misconfigured CORS (reflecting any origin with credentials) hands attackers your users' data.
-- **Content Security Policy** is the strongest defence-in-depth against XSS. Use a **strict, nonce- or hash-based policy** with `strict-dynamic`, not long allow-lists of hosts. Add **Trusted Types** to remove DOM XSS sinks.
-- **Cookies** carry most session security: use `Secure`, `HttpOnly`, `SameSite=Lax` (or `Strict`) and the `__Host-` prefix. `SameSite` is a strong CSRF mitigation, but not complete on its own.
-- Ship a **baseline of security headers** on every response: HSTS, CSP, `frame-ancestors` against clickjacking, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Cross-Origin-Opener-Policy` where possible.
+- **Content Security Policy** is the strongest extra layer of defence against **XSS** (cross-site scripting: an attacker's script running in your page). Use a **strict policy** based on a **nonce** (a random value per page) or **hashes**, with `strict-dynamic`, not long allow-lists of hosts. Add **Trusted Types** to block the code paths where injected text can become executable code.
+- **Cookies** carry most session security: use `Secure`, `HttpOnly`, `SameSite=Lax` (or `Strict`) and the `__Host-` prefix. `SameSite` is a strong defence against **CSRF** (cross-site request forgery: another site making your browser send requests to this one), but not complete on its own.
+- Send a **baseline of security headers** on every response: **HSTS** (always use HTTPS), CSP, `frame-ancestors` against **clickjacking** (tricking users into clicking inside a hidden frame), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Cross-Origin-Opener-Policy` where possible.
 
 ## Core Concepts
+
+### Why this matters
+
+Your browser has your bank, your email and your company's admin console open in different tabs, plus whatever site you just clicked on. The only thing stopping that last site's scripts from reading your bank balance is the browser's security model. Web applications have to cooperate with that model: a single misconfigured header can hand an attacker your users' data, and a missing cookie attribute can let any website trigger actions as your user. This topic explains the rules the browser enforces and the settings that make them effective.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Origin | Scheme + host + port, such as `https://app.example.com`. Two URLs differing in any of the three are different origins. |
+| Site | Scheme + registrable domain, such as `https://example.com`. `app.example.com` and `api.example.com` are the same site but different origins. |
+| Same-origin policy | The browser rule that a page can send requests to other origins but can't read their responses unless they allow it. |
+| CORS | Cross-origin resource sharing: response headers with which a server tells the browser which other origins may read its responses. |
+| CSP | Content Security Policy: a header telling the browser which scripts, styles and frames a page may load or run. |
+| XSS | Cross-site scripting: an attacker's script running inside your page, with your user's access. |
+| CSRF | Cross-site request forgery: another site causing the user's browser to send an unwanted request to yours, with their cookies. |
+| Clickjacking | Loading your page invisibly in a frame and tricking users into clicking things in it. |
+| DOM | Document Object Model: the browser's live representation of the page, which JavaScript reads and changes. |
+| Header | A name–value pair sent with an HTTP request or response, such as `Content-Security-Policy: …`. |
 
 ### Origins and sites
 
 - **Origin** = scheme + host + port. `https://app.example.com` and `https://api.example.com` are **different origins**. `http://` and `https://` versions are different origins too.
-- **Site** = scheme + registrable domain (eTLD+1). `app.example.com` and `api.example.com` are the **same site**. `SameSite` cookies and some isolation features work at the site level, not the origin level.
+- **Site** = scheme + **registrable domain** (technically the **eTLD+1**: the public suffix, such as `.com` or `.co.uk`, plus one more label). `app.example.com` and `api.example.com` are the **same site**. `SameSite` cookies and some isolation features work at the site level, not the origin level.
 
 The **same-origin policy** lets a page *send* many kinds of cross-origin requests (forms, images, scripts) but stops it *reading* the responses, unless the other origin opts in.
 
 ### CORS
 
-CORS lets a server tell the browser which other origins may read its responses.
+CORS lets a server tell the browser which other origins may read its responses. Requests fall into two kinds:
 
-- **Simple requests** (GET, HEAD or POST with standard content types such as `application/x-www-form-urlencoded` and no custom headers) are sent directly. The browser checks `Access-Control-Allow-Origin` on the response before exposing it to the script.
-- **Preflighted requests** (other methods, JSON content type, custom headers such as `Authorization`) first send an `OPTIONS` request. The server must approve the method, headers and origin before the real request goes out.
+- **Simple requests** (GET, HEAD or POST with standard form content types such as `application/x-www-form-urlencoded`, and no custom headers) are sent straight away. The browser checks the response's `Access-Control-Allow-Origin` header before letting the script see the response.
+- **Preflighted requests** (other methods, a JSON content type, or custom headers such as `Authorization`) first send an `OPTIONS` request, the **preflight**, asking permission. The server must approve the method, headers and origin before the real request goes out.
 - **Credentials** (cookies, HTTP auth) need `credentials: 'include'` on the client, plus `Access-Control-Allow-Credentials: true` and an **exact** origin (not `*`) on the server.
 
 ```ts
@@ -54,7 +73,7 @@ Remember: CORS only governs what the browser exposes to scripts. Authentication,
 
 ### Content Security Policy
 
-CSP tells the browser which scripts, styles, frames and connections a page may use. The most effective modern form is a **strict CSP** based on nonces or hashes rather than host allow-lists, which are easy to bypass through JSONP endpoints or script gadgets on allowed hosts.
+CSP tells the browser which scripts, styles, frames and connections a page may use. The most effective modern form is a **strict CSP** based on nonces or hashes rather than lists of allowed hosts. Host lists are easy to bypass: an allowed host may offer a **JSONP** endpoint (an old technique that returns attacker-chosen JavaScript) or **script gadgets** (existing library code an attacker can steer).
 
 ```http
 Content-Security-Policy:
@@ -67,12 +86,12 @@ Content-Security-Policy:
 ```
 
 - A **fresh random nonce per response** is added to each legitimate `<script nonce="…">` tag. Injected scripts don't know it, so they don't run.
-- **`strict-dynamic`** lets trusted, nonced scripts load further scripts (bundler chunks, tag managers), while ignoring host allow-lists. `https:` and `'unsafe-inline'` are fallbacks for old browsers that ignore nonces; modern browsers ignore them when a nonce is present.
-- **`object-src 'none'`** and **`base-uri 'none'`** close classic bypasses.
+- **`strict-dynamic`** lets trusted, nonced scripts load further scripts (code-split bundle chunks, tag managers), while ignoring host allow-lists. `https:` and `'unsafe-inline'` are fallbacks for old browsers that ignore nonces; modern browsers ignore them when a nonce is present.
+- **`object-src 'none'`** (no plugins) and **`base-uri 'none'`** (no changing the base URL that relative links resolve against) close classic bypasses.
 - **`frame-ancestors`** controls who may frame the page, replacing `X-Frame-Options`.
 - **Roll out** with `Content-Security-Policy-Report-Only` first, collect reports, fix violations, then enforce.
 
-**Trusted Types** (`require-trusted-types-for 'script'`) makes dangerous DOM sinks (`innerHTML`, `eval`-like APIs, `script.src`) reject plain strings. Code must pass values through a reviewed policy (for example DOMPurify), which turns DOM XSS prevention from code review into enforcement. It's supported in Chromium browsers, and has arrived more recently in others.
+**Trusted Types** (`require-trusted-types-for 'script'`) makes dangerous **DOM sinks** (browser APIs where a string becomes HTML or code: `innerHTML`, `eval`-like functions, `script.src`) reject plain strings. Code must pass values through a reviewed policy (for example DOMPurify), which turns DOM XSS prevention from code review into enforcement. It's supported in Chromium browsers, and has arrived more recently in others.
 
 ### Cookies
 
@@ -85,9 +104,9 @@ Content-Security-Policy:
 | `SameSite=None; Secure` | Sent cross-site | Only for genuine third-party or embedded use |
 | `__Host-` prefix | Requires `Secure`, `Path=/` and no `Domain`, so the cookie is locked to one host | Session cookies, to prevent subdomain overwriting |
 | `Domain=` | Shares the cookie with subdomains | Avoid unless needed. A compromised subdomain can read or overwrite it |
-| `Partitioned` (CHIPS) | Third-party cookie keyed to the top-level site | Embedded widgets that need state per embedding site |
+| `Partitioned` (**CHIPS**, cookies having independent partitioned state) | A third-party cookie stored separately for each top-level site that embeds it | Embedded widgets that need state per embedding site |
 
-Browser policies on third-party cookies differ: Safari and Firefox block them by default, while Chrome dropped its plan to phase them out in 2024–2025. Design embedded and cross-site flows so they don't depend on third-party cookies.
+A **third-party cookie** is one set by a different site from the one in the address bar, typically by an embedded widget or advert. Browser policies differ: Safari and Firefox block them by default, while Chrome dropped its plan to phase them out in 2024–2025. Design embedded and cross-site flows so they don't depend on third-party cookies.
 
 ```ts
 // Setting a hardened session cookie (Express).
@@ -123,17 +142,17 @@ iframe.contentWindow?.postMessage({ type: 'init', orderId }, 'https://checkout.e
 
 ### Cross-origin isolation headers
 
-- **COOP** (`Cross-Origin-Opener-Policy: same-origin`) severs the link between your window and cross-origin windows it opens or is opened by, defending against cross-window attacks such as XS-Leaks and tabnabbing.
-- **CORP** (`Cross-Origin-Resource-Policy: same-origin` or `same-site`) stops other sites embedding your resources (images, scripts) in their pages, mitigating Spectre-style data leaks.
-- **COEP** (`Cross-Origin-Embedder-Policy: require-corp` or `credentialless`) requires embedded resources to opt in. Together with COOP it enables **cross-origin isolation**, which unlocks `SharedArrayBuffer` and high-resolution timers.
+- **COOP** (`Cross-Origin-Opener-Policy: same-origin`) cuts the link between your window and cross-origin windows it opens or is opened by. That defends against cross-window attacks such as **XS-Leaks** (inferring private information from side effects, like how many frames a page has) and **tabnabbing** (an opened page redirecting the tab that opened it to a fake login).
+- **CORP** (`Cross-Origin-Resource-Policy: same-origin` or `same-site`) stops other sites embedding your resources (images, scripts) in their pages, reducing **Spectre**-style leaks (CPU flaws that can let one page read memory belonging to another loaded in the same process).
+- **COEP** (`Cross-Origin-Embedder-Policy: require-corp` or `credentialless`) requires every embedded resource to opt in. Together with COOP it enables **cross-origin isolation**, which unlocks powerful features such as `SharedArrayBuffer` (memory shared between threads) and high-resolution timers.
 
 ### Transport and other headers
 
-- **HSTS** (`Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`): browsers use HTTPS only, defeating SSL stripping. Preloading bakes it into browsers; make sure every subdomain supports HTTPS before adding `includeSubDomains` and `preload`.
-- **`X-Content-Type-Options: nosniff`**: stops MIME sniffing that could turn uploads into scripts.
+- **HSTS** (`Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`): browsers use HTTPS only for your site, defeating **SSL stripping** (an attacker on the network downgrading the connection to plain HTTP). **Preloading** builds the rule into browsers themselves, so make sure every subdomain supports HTTPS before adding `includeSubDomains` and `preload`.
+- **`X-Content-Type-Options: nosniff`**: stops **MIME sniffing** (the browser guessing a file's type from its content), which could turn an uploaded file into a script.
 - **`Referrer-Policy: strict-origin-when-cross-origin`**: avoids leaking paths and query strings (which may contain tokens) to other sites.
 - **`Permissions-Policy`**: disables powerful features (camera, geolocation, payment) for your page and its frames unless needed.
-- **Subresource Integrity (SRI)**: `<script src="…" integrity="sha384-…" crossorigin>` makes the browser refuse third-party files that were modified. Works only for static, versioned files.
+- **Subresource Integrity (SRI)**: `<script src="…" integrity="sha384-…" crossorigin>` includes a hash of the expected file, so the browser refuses a third-party file that was modified. Works only for static, versioned files.
 
 ### Worked example: which requests carry a SameSite=Lax cookie?
 
@@ -157,6 +176,8 @@ The app at `app.example.com` sets `__Host-session=…; Secure; HttpOnly; SameSit
 **Defence in depth for state-changing requests:** check the `Origin` header or `Sec-Fetch-Site` on the server, and use CSRF tokens for cookie-authenticated forms.
 
 ## How It Works
+
+The sequence follows a credentialed cross-origin API call, including the CORS preflight. The diagram maps common browser attacks to their defences.
 
 ### A preflighted CORS request
 
@@ -408,7 +429,7 @@ Nonce-based strict CSP, why host allow-lists are weak, and a report-only rollout
 - **Reflecting the `Origin` header** into `Access-Control-Allow-Origin` together with `Access-Control-Allow-Credentials: true`. Any website can make credentialed requests and read the responses, including personal data and CSRF tokens.
 - **Trusting `null`**: `Origin: null` comes from sandboxed iframes, `file:` pages and some redirects, all of which an attacker can produce.
 - **Loose matching**: `endsWith('example.com')` matches `attackerexample.com`. Unanchored regexes match `example.com.attacker.net`. `startsWith('https://example.com')` matches `https://example.com.evil.io`.
-- **Trusting all subdomains**: one XSS on any subdomain (or a subdomain takeover through a dangling DNS record) becomes access to the API.
+- **Trusting all subdomains**: one XSS on any subdomain becomes access to the API. So does a **subdomain takeover**, where a forgotten DNS record still points at a cloud resource that someone else can now claim.
 - **Allowing `http://` origins** for a credentialed HTTPS API: a network attacker can inject script into the HTTP page.
 - **Overly broad `Access-Control-Expose-Headers` or methods** beyond what's needed.
 - **Missing `Vary: Origin`** when the response varies by origin, so caches serve one origin's CORS headers to another.
@@ -551,7 +572,7 @@ Every third-party script runs with **full privileges** in your origin: it can re
 **Governance:**
 1. **Inventory and ownership**: list every script, its purpose, owner, vendor and the pages it runs on. Remove what isn't used. 15 often becomes 8.
 2. **Risk assessment per vendor**: security posture, data access, contract and data processing terms (GDPR). Approve new scripts through a lightweight review.
-3. **Keep scripts off sensitive pages**: no marketing or analytics scripts on checkout, payment, login or account-settings pages. PCI DSS v4 now explicitly requires inventory, authorisation and integrity checks for scripts on payment pages.
+3. **Keep scripts off sensitive pages**: no marketing or analytics scripts on checkout, payment, login or account-settings pages. **PCI DSS** v4 (the card-payment security standard) now explicitly requires inventory, authorisation and integrity checks for scripts on payment pages.
 
 **Technical controls:**
 - **Strict CSP** with nonces, so only scripts you deliberately load can run. Use `connect-src` to restrict where data can be sent, which limits exfiltration.
@@ -588,7 +609,7 @@ Understanding of the privilege of third-party scripts, inventory and governance,
 
 **Third parties:** none on authenticated pages, except vetted, sandboxed partner widgets. Analytics through server-side events.
 
-**Transport:** HSTS with preload, TLS 1.2+ only, CAA records, certificate monitoring.
+**Transport:** HSTS with preload, TLS 1.2 or later only, **CAA** records (DNS records stating which certificate authorities may issue certificates for the domain), and certificate monitoring.
 
 **Detection:** CSP and Trusted Types violation reporting, alerts on unusual session behaviour, and client-side integrity monitoring on payment pages.
 
