@@ -6,39 +6,58 @@ tags: [mobile, cross-platform]
 level: Senior
 estimatedMinutes: 60
 related: [reactjs, typescript]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- React Native lets you build **truly native iOS and Android apps with React and TypeScript**: components render to native views, not a web view, and one codebase targets both platforms (and more via out-of-tree platforms).
-- The **New Architecture** (JSI, Fabric renderer, TurboModules, bridgeless mode) has been the only architecture since React Native 0.82 (October 2025), replacing the asynchronous JSON bridge with direct, synchronous-capable calls between JavaScript and native code.
-- **Expo** is the recommended way to start: managed native configuration, a rich SDK, cloud builds (EAS) and over-the-air updates — while still allowing custom native code.
-- Performance depends on **keeping the JS thread free**, efficient lists (FlashList/FlatList), animations on the UI thread (Reanimated), minimal re-renders and the Hermes engine.
-- Mobile releases are different from the web: app store reviews, staged rollouts, **OTA updates for JS changes**, backward-compatible APIs for old app versions and crash monitoring.
+- React Native lets you build **truly native iOS and Android apps with React and TypeScript**: components render to the platform's own **native views** (real iOS and Android UI elements), not a **web view** (a browser embedded in the app), and one codebase targets both platforms (and more, such as Windows, via **out-of-tree platforms** maintained outside the core project).
+- The **New Architecture** (JSI, the Fabric renderer, TurboModules and bridgeless mode, explained below) has been the only architecture since React Native 0.82 (October 2025). It replaced the old **bridge**, which passed JSON messages asynchronously between JavaScript and native code, with direct calls that can be synchronous.
+- **Expo** is the recommended way to start: managed native configuration, a rich SDK, cloud builds (**EAS**, Expo Application Services) and **over-the-air (OTA) updates** (shipping new JavaScript to installed apps without a store release) — while still allowing custom native code.
+- Performance depends on **keeping the JavaScript thread free**, efficient lists (FlashList/FlatList), animations that run on the UI thread (Reanimated), minimal **re-renders** and the **Hermes** JavaScript engine.
+- Mobile releases are different from the web: app store reviews, **staged rollouts** (releasing to a percentage of users first), OTA updates for JavaScript changes, backward-compatible APIs for old app versions still in use, and crash monitoring.
 
 ## Core Concepts
+
+### Why this matters
+
+On the web, a bug fix reaches every user on their next page load. On mobile, users run whatever version they installed months ago, every release waits for app store review, and a crash on a three-year-old Android phone is something you'll only know about if the app reports it. React Native lets one team build both iOS and Android apps with the React skills they already have, which is why many companies use it. But it's still mobile: the release process, performance on modest devices, native capabilities and old versions in the field all need a different mindset from the web.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Native view | A real iOS or Android UI element, as opposed to HTML in a web view. |
+| JS thread / UI thread | The thread running your React code / the main thread drawing the screen and handling touches. |
+| New Architecture | React Native's current internals: JSI, Fabric and TurboModules, replacing the old bridge. |
+| Native module | Swift, Objective-C or Kotlin code exposed to JavaScript, for features such as Bluetooth. |
+| Hermes | The JavaScript engine Meta built for React Native, optimised for fast start-up. |
+| Expo / EAS | A framework and toolset around React Native / its cloud build, submit and update services. |
+| OTA update | Replacing the JavaScript bundle on installed apps without going through the app store. |
+| Runtime version | The label tying an OTA update to the native app builds it's compatible with. |
+| Deep link | A URL that opens a specific screen in the app. |
+| Staged rollout | Releasing to a growing percentage of users while watching crash rates. |
 
 ### How it works
 
 - Your React components describe UI with primitives like `View`, `Text`, `Image`, `Pressable`, `ScrollView`; React Native maps them to native views (`UIView`, Android `View`).
-- JavaScript runs on a JS engine — **Hermes** by default (optimised for mobile: bytecode precompilation, fast startup, lower memory).
-- Threads: the **JS thread** (React logic), the **UI/main thread** (native rendering and gestures), and background threads for layout (Yoga, a Flexbox implementation in C++).
+- JavaScript runs on a JavaScript engine — **Hermes** by default (optimised for mobile: **bytecode precompilation**, meaning code is compiled at build time rather than on the phone, fast startup and lower memory).
+- Threads: the **JS thread** (React logic), the **UI/main thread** (native rendering and gestures), and background threads for layout (**Yoga**, a C++ implementation of CSS Flexbox layout).
 - **New Architecture:**
-  - **JSI (JavaScript Interface):** C++ API letting JS hold references to native objects and call them directly — no JSON serialisation bridge.
-  - **Fabric:** the new renderer with a C++ core, enabling concurrent React features and synchronous layout reads when needed.
-  - **TurboModules:** lazily loaded, type-safe native modules generated from typed specs (Codegen).
+  - **JSI (JavaScript Interface):** a C++ API letting JavaScript hold references to native objects and call them directly, with no conversion to JSON in between.
+  - **Fabric:** the new renderer with a C++ core, enabling **concurrent React** features (rendering that can be interrupted for urgent updates) and synchronous layout reads when needed.
+  - **TurboModules:** native modules loaded **lazily** (only when first used) and type-safe, generated from typed specifications by **Codegen**.
   - **Bridgeless mode:** removes the legacy bridge entirely.
 
 ### Expo
 
-Expo is a framework and platform around React Native: the Expo SDK (camera, notifications, file system, secure storage…), **Expo Router** (file-based navigation), **config plugins** and **prebuild** to generate native projects from configuration, **EAS Build** (cloud builds and signing), **EAS Submit** and **EAS Update** (OTA updates). Custom native code is supported through development builds and native modules.
+Expo is a framework and platform around React Native: the Expo SDK (camera, notifications, file system, secure storage…), **Expo Router** (file-based navigation), **config plugins** and **prebuild** to generate the native iOS and Android projects from configuration (so you don't edit them by hand), **EAS Build** (cloud builds and signing), **EAS Submit** and **EAS Update** (OTA updates). Custom native code is supported through **development builds** (your own debug version of the app, including your native code) and native modules.
 
 ### Styling and layout
 
 - Styles are JavaScript objects (`StyleSheet.create`) with a subset of CSS; layout uses **Flexbox** (default `flexDirection: 'column'`).
-- Dimensions are density-independent points; handle different screen sizes, notches and safe areas (`react-native-safe-area-context`), dynamic type/font scaling, dark mode.
+- Dimensions are **density-independent points** (the same physical size on low- and high-resolution screens); handle different screen sizes, notches and **safe areas** (the parts of the screen not covered by notches or system bars, via `react-native-safe-area-context`), dynamic type and font scaling, and dark mode.
 - Platform differences via `Platform.OS`, `.ios.tsx`/`.android.tsx` files, and native look-and-feel expectations (navigation patterns, back button on Android).
 
 ```tsx
@@ -70,7 +89,7 @@ const styles = StyleSheet.create({
 
 ### Navigation
 
-React Navigation (stack, tab, drawer navigators with native stack for performance) or **Expo Router** (file-based, built on React Navigation, with deep linking and typed routes). Deep links and universal/app links connect URLs and notifications to screens.
+React Navigation (stack, tab and drawer **navigators**, the components that manage moving between screens, with a native stack for performance) or **Expo Router** (file-based, built on React Navigation, with deep linking and typed routes). **Deep links** (URLs that open a specific screen) and **universal links / App Links** (normal web URLs that open the app if installed) connect URLs and notifications to screens.
 
 ### Native capabilities
 
@@ -78,8 +97,8 @@ Use existing libraries (Expo SDK, community modules) where possible. Write nativ
 
 ### Data, storage and offline
 
-- Server state with TanStack Query (with persistence) or similar; offline-first apps use local databases (SQLite via `expo-sqlite`, WatermelonDB, sync engines).
-- Small key-value data: MMKV or AsyncStorage; secrets in **Keychain/Keystore** (`expo-secure-store`), never AsyncStorage.
+- **Server state** (data fetched from the backend) with TanStack Query (with persistence) or similar; **offline-first** apps (which work without a connection and sync later) use local databases (SQLite via `expo-sqlite`, WatermelonDB, sync engines).
+- Small key-value data: MMKV or AsyncStorage (unencrypted on-device storage); secrets in the operating system's secure stores, the iOS **Keychain** and Android **Keystore** (`expo-secure-store`), never AsyncStorage.
 - Handle connectivity changes, background fetch limits and app lifecycle states.
 
 ### Worked example: which users can receive this OTA update?
@@ -107,6 +126,8 @@ How to avoid getting this wrong:
 - Stay within **store rules**: OTA updates fix bugs and adjust behaviour. They mustn't change the app's purpose or add features that would need store review.
 
 ## How It Works
+
+The diagram shows the New Architecture: React code on the JavaScript thread, connected through JSI and the C++ core to native views and native modules. The sequence follows a push notification, from asking permission to the user tapping it.
 
 ```mermaid
 flowchart LR
@@ -136,7 +157,7 @@ flowchart LR
 sequenceDiagram
   participant App as App
   participant OS as iOS or Android
-  participant PS as APNs or FCM
+  participant PS as APNs or FCM (Apple and Google push services)
   participant BE as Backend
   %% step: At a meaningful moment, such as after the first order rather than at first launch, the app asks for permission to send notifications. On iOS and recent Android versions, the user must agree.
   %% step: The operating system registers the device with Apple's (APNs) or Google's (FCM) push service.
@@ -164,7 +185,7 @@ sequenceDiagram
 | Fully native (Swift/Kotlin) | Platform-specific UX, deep OS integration, performance-critical apps | Small teams needing both platforms quickly | Best platform fidelity vs two codebases |
 | Flutter | Pixel-consistent custom UI across platforms, Dart-friendly team | Teams invested in React/TS and web code sharing | Consistent rendering vs separate ecosystem |
 | Progressive Web App | Content and simple tools, no store distribution needed | Deep device APIs, iOS push and background limitations matter | Single web codebase vs platform limits |
-| Brownfield RN in native app | Adding cross-platform features to existing native apps | Small apps where full rewrite is simpler | Incremental adoption vs integration complexity |
+| **Brownfield** React Native (added to an existing native app) | Adding cross-platform features to existing native apps | Small apps where full rewrite is simpler | Incremental adoption vs integration complexity |
 
 ## Common Pitfalls & Anti-patterns
 
@@ -307,7 +328,7 @@ JSI, Fabric, TurboModules, bridgeless, benefits and migration considerations.
 **Level:** Senior
 
 **Model answer:**
-- **Measure:** startup time, frame rates (JS and UI thread FPS), memory, with Flipper alternatives/React Native DevTools, Perfetto/Instruments, and production monitoring (Sentry, Firebase Performance).
+- **Measure:** startup time, frame rates (JS and UI thread **FPS**, frames per second), memory, with Flipper alternatives/React Native DevTools, Perfetto/Instruments, and production monitoring (Sentry, Firebase Performance).
 - **Startup:** Hermes bytecode, lazy-loading screens and modules (TurboModules are lazy), minimise work before first render, optimise splash-to-content time.
 - **Lists:** FlashList or properly tuned FlatList (`keyExtractor`, `getItemLayout`, memoised rows, avoid inline heavy work), never ScrollView for long lists.
 - **Re-renders:** colocated state, memoisation where profiled, selector-based stores, stable callbacks.
@@ -387,7 +408,7 @@ Justification, modern APIs, typed contracts, threading and lifecycle, config plu
   - **SQLite** (`expo-sqlite`, WatermelonDB, op-sqlite) for structured data and queries; sync engines for offline-first.
   - **File system** for media and documents.
 - **Server state caching** with TanStack Query persistence for read-heavy offline viewing.
-- **Writes offline:** queue mutations with ids and retries; sync when connectivity returns; resolve conflicts (last-writer-wins, server-authoritative or CRDTs).
+- **Writes offline:** queue mutations with ids and retries; sync when connectivity returns; resolve conflicts (last-writer-wins, server-authoritative, or **CRDTs**, conflict-free replicated data types that merge automatically).
 - **Connectivity awareness:** NetInfo for status, but treat requests as able to fail anyway.
 - **Background sync limits** on iOS/Android — sync on app foreground and with background tasks where permitted.
 - **Migrations and encryption** for local databases; clear data on logout.
@@ -408,8 +429,8 @@ Data classification, appropriate storage per type, offline write queues, conflic
 
 **Model answer:**
 - **Unit tests** with Jest for logic, hooks and utilities.
-- **Component tests** with React Native Testing Library — query by role/label/text, simulate user events, assert on output; mock native modules at the boundary and the network with MSW.
-- **End-to-end tests** on simulators/emulators and real devices with **Detox** (grey-box, synchronises with the app) or **Maestro** (YAML flows, simple and robust) for critical journeys: login, checkout, deep links, push-notification flows.
+- **Component tests** with React Native Testing Library — query by role/label/text, simulate user events, assert on output; mock native modules at the boundary and the network with **MSW** (Mock Service Worker).
+- **End-to-end tests** on simulators/emulators and real devices with **Detox** (**grey-box**: it knows the app's internal state and waits until it's idle) or **Maestro** (YAML flows, simple and robust) for critical journeys: login, checkout, deep links, push-notification flows.
 - **Device coverage:** cloud device farms for a matrix of OS versions and low-end Android devices.
 - **Visual and accessibility checks:** screenshots for key screens; accessibility labels and roles verified in component tests; manual VoiceOver/TalkBack testing.
 - **Release testing:** internal tracks (TestFlight, Play internal testing), staged rollouts with crash monitoring.
@@ -479,7 +500,7 @@ What to share at each layer, React Native Web trade-offs, monorepo structure and
 **Model answer:**
 - **Assume the client is hostile:** JS bundles and binaries can be extracted and inspected; never embed secrets (API keys with privileges) — use a backend.
 - **Secure storage** for tokens (Keychain/Keystore); short-lived access tokens and refresh token rotation; OAuth with PKCE via the system browser (AppAuth/Expo AuthSession), not embedded web views for third-party login.
-- **Transport:** HTTPS everywhere; consider certificate pinning for high-risk apps (with careful rotation plans).
+- **Transport:** HTTPS everywhere; consider **certificate pinning** (the app only trusts your server's specific certificate) for high-risk apps (with careful rotation plans).
 - **Deep link and intent validation:** treat incoming links as untrusted input; avoid sensitive actions triggered directly by links.
 - **WebViews:** restrict origins, disable JS bridges unless needed, validate messages.
 - **Biometrics** for re-authentication of sensitive actions, backed by server-side checks.
@@ -695,7 +716,7 @@ On mobile you can't SSH into the device. Everything you'll ever know about a pro
 
 **Crashes and errors:**
 - A crash reporting tool (Sentry, Firebase Crashlytics or similar) capturing **native crashes** (iOS signals, Android exceptions), **Android ANRs** (app not responding), and **JavaScript errors**, with breadcrumbs of recent screens and actions.
-- **Symbolication**: upload source maps for the JS bundle (including every OTA update), dSYM files for iOS, and ProGuard/R8 mapping files for Android, per build. Without them, stack traces are unreadable.
+- **Symbolication** (turning raw crash addresses into readable function names and lines): upload source maps for the JS bundle (including every OTA update), **dSYM** debug-symbol files for iOS, and ProGuard/R8 mapping files (which undo Android's code shrinking) for Android, per build. Without them, stack traces are unreadable.
 - Tag every event with app version, **OTA update id**, device, OS version and feature flags.
 
 **Performance:**
