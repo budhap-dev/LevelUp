@@ -12,13 +12,33 @@ status: complete
 
 ## TL;DR
 
-- **Evals are the test suite for behaviour you can't assert exactly.** An LLM feature changes whenever its prompt, model, retrieval or data changes. Without evals, every one of those changes ships on vibes.
-- **Start from real failures, not a metric menu.** Read a few hundred production traces, write down what goes wrong, and turn each failure type into a check. Generic scores ("helpfulness 4.2") rarely find the bugs that matter.
-- **Use the cheapest grader that's reliable.** Code checks first (schema, citations, forbidden content), LLM judges for judgement calls, humans to calibrate both. A judge you haven't measured against human labels is an opinion, not a metric.
-- **Treat scores as noisy measurements.** With 200 cases, a pass rate has a 95% confidence interval of about ±5 points. Compare versions on the same cases, repeat runs where outputs vary, and gate on regressions bigger than the noise.
-- **Evaluation continues in production.** Offline suites catch known failures. Online signals, sampled human review and drift monitoring catch new ones, which go back into the dataset.
+- **Evals** (evaluations) **are the test suite for behaviour you can't check with an exact assertion.** A feature built on an **LLM** (large language model) changes whenever its prompt, model, retrieval or data changes. Without evals, every one of those changes ships on gut feel.
+- **Start from real failures, not a menu of metrics.** Read a few hundred **production traces** (records of real requests and the model's responses), write down what goes wrong, and turn each kind of failure into a check. Generic scores ("helpfulness 4.2") rarely find the bugs that matter.
+- **Use the cheapest grader that's reliable.** A **grader** is whatever scores an output. Use code checks first (format, citations, forbidden content), **LLM judges** (a model scoring outputs against a rubric) for judgement calls, and humans to calibrate both. A judge you haven't measured against human labels is an opinion, not a metric.
+- **Treat scores as noisy measurements.** With 200 cases, a pass rate has a 95% **confidence interval** (the range the true value probably lies in) of about ±5 points. Compare versions on the same cases, repeat runs where outputs vary, and block releases only on drops bigger than the noise.
+- **Evaluation continues in production.** Offline test suites catch known failures. Live signals, sampled human review and **drift** monitoring (watching for gradual change in inputs or quality) catch new ones, which then go back into the dataset.
 
 ## Core Concepts
+
+### Why this matters
+
+A team improves a prompt so the assistant handles refund questions better. Nobody notices that it now ignores the second question in multi-part emails, until complaints arrive two weeks later. Or the team switches to a cheaper model and can't tell whether quality dropped, because "it seemed fine on the five examples we tried". Ordinary unit tests can't catch this, because there's no single correct output to compare against. Evaluation engineering builds the datasets, graders and statistics to measure quality reliably, so AI features can change safely.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Eval | An automated evaluation: run the system on a set of inputs and score the outputs. |
+| Dataset / golden set | The inputs used for evaluation, often with reference answers or required properties. |
+| Grader | Code, a model or a person that scores an output. |
+| LLM-as-judge | Using a language model, with a rubric, to grade another model's output. |
+| Rubric | Written criteria for what counts as a good or bad answer. |
+| Trace | A recorded production request: inputs, retrieved context, tool calls, output, versions and cost. |
+| Pass rate | The share of cases that pass all graders. |
+| Confidence interval | A range that the true value probably falls within, given the sample size. |
+| Regression | A change that makes previously correct behaviour worse. |
+| Offline / online evaluation | **Offline**: on a fixed dataset before release. **Online**: on real production traffic. |
+| Calibration | Checking a grader's verdicts against human judgements to see how often they agree. |
 
 ### What an eval is made of
 
@@ -29,13 +49,13 @@ status: complete
 | **Graders** | Code or models that score each output | JSON schema valid, no promise of a refund, judge says "answers the question" |
 | **Metrics and report** | Aggregates per grader and per slice, compared with a baseline | Pass rate 87% (±4), down 6 points on "billing" emails |
 
-This sits on top of the earlier material in this app: `rag-evaluation` and `agent-evaluation` cover *what* to measure for RAG systems and agents, and `llmops` covers the production practice around them. This topic is about engineering the evaluation itself so you can trust it.
+This builds on the LLMs, RAG & Agents topic, whose interview questions cover *what* to measure for RAG systems and agents, and the production practice around them (often called **LLMOps**). This topic is about engineering the evaluation itself, so you can trust it.
 
 ### Kinds of graders
 
 | Grader | Good for | Weak at | Cost |
 |---|---|---|---|
-| **Code-based** (exact match, regex, schema, unit tests on generated code, numeric tolerance) | Format, structure, required fields, forbidden content, anything verifiable | Meaning, tone, quality of reasoning | Almost free, deterministic |
+| **Code-based** (exact match, **regex** pattern matching, schema validation, unit tests on generated code, numeric tolerance) | Format, structure, required fields, forbidden content, anything verifiable | Meaning, tone, quality of reasoning | Almost free, **deterministic** (same result every time) |
 | **Reference-based model grading** (does the output contain the facts in the reference?) | Factual correctness when you have good references | Open-ended tasks with many valid answers | One model call per case |
 | **LLM-as-judge with a rubric** | Judgement: relevance, faithfulness to sources, policy compliance, tone | Subtle domain correctness. It also has biases | One model call per case, plus calibration work |
 | **Pairwise judge** (which of A or B is better?) | Comparing two versions, especially for style and helpfulness | Absolute quality ("is either good enough?") | One call per pair, run in both orders |
@@ -44,7 +64,7 @@ This sits on top of the earlier material in this app: `rag-evaluation` and `agen
 ### Offline and online evaluation
 
 - **Offline** evaluation runs a fixed dataset against a candidate version before release: in CI on every change, and in deeper suites before model or prompt releases. It's repeatable and comparable, but only covers what's in the dataset.
-- **Online** evaluation measures real traffic: user signals (accepts, edits, retries, escalations), graders run on sampled production traces, A/B tests and human review queues. It finds what the dataset misses, but it's noisy and arrives after users are affected.
+- **Online** evaluation measures real traffic: user signals (accepts, edits, retries, escalations), graders run on sampled production traces, **A/B tests** (showing two versions to different users and comparing results) and human review queues. It finds what the dataset misses, but it's noisy and arrives after users are affected.
 
 Mature teams use both, and connect them: production failures become new offline cases.
 
@@ -54,8 +74,8 @@ Before choosing metrics, **read outputs**. Take 100–200 real traces, note what
 
 ### Treat scores as measurements with error
 
-- **Sampling error:** a pass rate *p* on *n* independent cases has a standard error of about √(p(1−p)/n). At p = 0.85 and n = 200 that's 2.5 points, so the 95% interval is about ±5 points.
-- **Run-to-run variation:** at non-zero temperature, or with agents, the same case can pass and fail on different runs. Run each case several times, or at temperature 0 where the product allows, and report the variation.
+- **Sampling error:** a pass rate *p* on *n* independent cases has a **standard error** (the typical size of the random error) of about √(p(1−p)/n). At p = 0.85 and n = 200 that's 2.5 points, so the 95% interval is about ±5 points.
+- **Run-to-run variation:** at a non-zero **temperature** (the setting that makes the model's word choices less predictable), or with agents, the same case can pass on one run and fail on the next. Run each case several times, or at temperature 0 where the product allows, and report the variation.
 - **Grader error:** a judge with 90% agreement with humans adds its own noise and bias.
 - **Paired comparison:** comparing two versions on the **same cases** removes most of the case-to-case variation. Look at the cases that flipped, not just the two averages.
 
@@ -74,7 +94,7 @@ An insurer's claims team uses an LLM to draft replies to customer emails. A huma
 2. Judge, binary pass/fail with a short rubric: "answers every question the customer asked, using only facts in the claim record".
 3. Calibration: two claims handlers labelled 120 drafts. The judge agreed with them on 91% of passes and 86% of failures, which the team accepted, with a monthly re-check.
 
-**The gate**, in TypeScript: compare candidate and baseline on the same cases, and fail if the candidate is worse by more than 2 points with reasonable confidence.
+**The gate**, in TypeScript: compare the candidate and the **baseline** (the current version) on the same cases, and fail if the candidate is worse by more than 2 points with reasonable confidence. It uses a **bootstrap**: resampling the cases thousands of times to estimate how much the difference could vary by chance.
 
 ```ts
 type CaseResult = { id: string; baseline: 0 | 1; candidate: 0 | 1 }; // 1 = passed all graders
@@ -103,6 +123,8 @@ export function regressionGate(results: CaseResult[], margin = 0.02, samples = 5
 - The cheaper model cut cost per draft by 60%, which is why a "no worse than 2 points" margin, rather than "must improve", was the right test.
 
 ## How It Works
+
+The evaluation loop: production traces feed error analysis, failures become dataset cases and graders, every change is gated on the eval suite, and new production failures go back into the dataset.
 
 ### The evaluation loop, from a prompt change to production and back
 
@@ -322,7 +344,7 @@ Start from **what the product must achieve and how it fails**, not from a list o
 5. **Connect to outcome metrics** measured online: edit distance on drafts, resolution rate, escalation rate, complaints.
 
 **Avoid as primary metrics:**
-- Text-overlap scores (BLEU, ROUGE) for open-ended generation: they reward wording, not correctness.
+- Text-overlap scores (**BLEU** and **ROUGE**, which count shared words with a reference answer) for open-ended generation: they reward wording, not correctness.
 - A single overall "quality" score from a judge: it hides what failed.
 - Generic library metrics nobody has checked against real failures.
 
@@ -784,9 +806,9 @@ Experts defining quality, written guidelines, measured agreement and adjudicatio
 
 | Component | What it provides |
 |---|---|
-| **Tracing** | Every LLM call and agent step logged with inputs, outputs, context, tool calls, versions, latency and cost, through a shared SDK or the LLM gateway (see `llm-gateway`) |
+| **Tracing** | Every LLM call and agent step logged with inputs, outputs, context, tool calls, versions, latency and cost, through a shared SDK or the **LLM gateway** (a central service all model calls pass through, covered in LLMs, RAG & Agents) |
 | **Dataset store** | Versioned datasets with case ids, slices, expected properties and provenance (production, expert-written, synthetic). Tools to add a production trace as a case in one click. Access controls for personal data |
-| **Grader library** | Shared code checks (schema, citations, PII, banned content), judge templates with calibration tooling, and team-specific graders in the same framework |
+| **Grader library** | Shared code checks (schema, citations, **PII** (personal data), banned content), judge templates with calibration tooling, and team-specific graders in the same framework |
 | **Runner** | Runs a version against a dataset with caching, parallelism, repeated runs and rate-limit handling. Callable from CI |
 | **Comparison and reporting** | Paired comparisons with confidence intervals, per-slice results, flipped cases, cost and latency. Pull request comments and release reports |
 | **Online evaluation** | Sampled grading of production traces, drift dashboards, alerts |

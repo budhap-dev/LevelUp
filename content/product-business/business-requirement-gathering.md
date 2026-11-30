@@ -6,19 +6,38 @@ tags: [requirements, analysis]
 level: Senior
 estimatedMinutes: 45
 related: [stakeholder-management, adrs-nfrs]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
 - Start from **the problem and the outcome**, not the requested solution. "We need a dashboard" usually hides a decision someone can't make today.
-- Use several **elicitation techniques**: interviews, observation, workshops, process mapping, data analysis, prototypes. People can't always describe what they do — watching them work reveals the real process and its workarounds.
-- Write requirements as **testable examples**: user stories with acceptance criteria, Given/When/Then scenarios, example maps. Ambiguity is cheapest to resolve before code exists.
-- Capture **non-functional requirements and constraints** explicitly (volumes, availability, security, compliance, integrations) — they drive the architecture.
-- Requirements are discovered continuously: slice them with **story mapping** into thin, valuable releases, and validate with real users as early as possible.
+- Use several **elicitation techniques** (ways of drawing out requirements): interviews, observation, workshops, process mapping, data analysis, prototypes. People can't always describe what they do, so watching them work reveals the real process and its workarounds.
+- Write requirements as **testable examples**: **user stories** with **acceptance criteria** (the conditions that must be true for the story to count as done), Given/When/Then scenarios, and example maps. Ambiguity is cheapest to resolve before code exists.
+- Capture **non-functional requirements** (how well the system must work: volumes, availability, security, compliance, integrations) and constraints explicitly. They drive the architecture.
+- Requirements are discovered continuously. Use **story mapping** to cut them into thin, valuable releases, and test them with real users as early as possible.
 
 ## Core Concepts
+
+### Why this matters
+
+A finance team asks for "an export to Excel button". The team builds it in a week. A month later, the finance team is still spending three days at month-end matching payments by hand, because what they actually needed was automatic reconciliation, not an export. The feature was delivered exactly as asked and solved nothing. Requirement gathering is the skill of finding the real problem, agreeing what "done" means in testable terms, and doing it in small enough slices to learn quickly.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Stakeholder | Anyone affected by, or able to influence, the work: users, managers, operations, compliance. |
+| Elicitation | Drawing requirements out of people and evidence, through interviews, observation and workshops. |
+| User story | A short description of a need from a user's point of view: "As a…, I want…, so that…". |
+| Acceptance criteria | The specific, testable conditions a story must meet to be accepted. |
+| Given/When/Then | A format for examples: the starting situation, the action, and the expected result. |
+| Functional / non-functional requirement | **Functional**: what the system does. **Non-functional (NFR)**: how well it does it (speed, availability, security). |
+| BDD | Behaviour-driven development: writing examples in business language that also become automated tests. |
+| Story map | A layout of the user's journey left to right, with stories stacked under each step by priority. |
+| MVP | Minimum viable product: the smallest version that delivers value and lets you learn. |
+| Spike | A short, time-boxed investigation to answer a technical question before committing. |
 
 ### Problem first: needs vs solutions
 
@@ -32,13 +51,13 @@ Stakeholders usually arrive with a solution ("add an export to Excel button"). D
 | Technique | Best for | Watch out for |
 |---|---|---|
 | Stakeholder interviews | Goals, pain points, context, politics | People describe the official process, not the real one |
-| Observation / job shadowing | Real workflows, workarounds, tacit knowledge | Time-consuming; observer effect |
-| Workshops (event storming, story mapping) | Shared understanding across roles, resolving conflicts | Dominant voices; needs a skilled facilitator |
-| Process mapping (as-is / to-be, BPMN, swimlanes) | Handoffs, delays, rework loops, system touchpoints | Mapping the ideal instead of the actual |
+| Observation / job shadowing | Real workflows, workarounds, **tacit knowledge** (what people know but don't think to say) | Time-consuming; the **observer effect** (people behave differently when watched) |
+| Workshops (**event storming**, a sticky-note mapping of business events; story mapping) | Shared understanding across roles, resolving conflicts | Dominant voices; needs a skilled facilitator |
+| Process mapping (as-is and to-be, **BPMN** process diagrams, **swimlanes** showing who does each step) | Handoffs, delays, rework loops, system touchpoints | Mapping the ideal instead of the actual |
 | Document and data analysis | Volumes, edge cases, current rules, reports in use | Out-of-date documentation |
 | Surveys | Breadth across many users | Shallow; leading questions |
 | Prototypes and mock-ups | Validating UI and flows cheaply | Mistaken for finished product |
-| Example mapping / specification by example | Precise rules and edge cases | Needs the "three amigos" (business, dev, test) |
+| Example mapping / specification by example | Precise rules and edge cases | Needs the "three amigos": someone from the business, a developer and a tester |
 
 ### User stories and acceptance criteria
 
@@ -60,7 +79,7 @@ Good stories follow **INVEST**: Independent, Negotiable, Valuable, Estimable, Sm
 
 ### Example mapping
 
-A 25-minute "three amigos" session per story using coloured cards: **story** (yellow), **rules** (blue), **examples** per rule (green), **questions** (red). Many red cards mean the story isn't ready; many blue cards mean it should be split. The examples become automated acceptance tests (BDD).
+A 25-minute "three amigos" session per story using coloured cards: **story** (yellow), **rules** (blue), **examples** per rule (green), **questions** (red). Many red cards mean the story isn't ready; many blue cards mean it should be split. The examples become automated acceptance tests (BDD, behaviour-driven development).
 
 ### Non-functional requirements and constraints
 
@@ -68,20 +87,20 @@ Business stakeholders rarely volunteer them, so ask explicitly:
 - **Volumes and growth:** users, transactions per day and at peak, data size, retention.
 - **Timing:** response times, batch windows, cut-off times, time zones.
 - **Availability and recovery:** business hours vs 24/7, the cost of an hour of downtime, acceptable data loss.
-- **Security and compliance:** data classification, regulations (GDPR, PCI DSS, sector rules), audit needs.
-- **Integrations:** systems to read from and write to, formats, ownership, SLAs.
+- **Security and compliance:** data classification, regulations (**GDPR**, the EU data protection law; **PCI DSS**, the card-payment security standard; sector rules), audit needs.
+- **Integrations:** systems to read from and write to, formats, ownership, **SLAs** (agreed service levels).
 - **Usability and accessibility:** devices, accessibility standards, languages.
 - **Constraints:** budget, deadlines, mandated technologies, contracts.
 
 ### Story mapping and slicing
 
-Jeff Patton's **story map** lays out the user journey (backbone of activities) horizontally and stories vertically by priority. Draw horizontal release lines to find the **thinnest end-to-end slice** that delivers value (the walking skeleton / MVP), rather than building one component completely before the next.
+Jeff Patton's **story map** lays out the user journey horizontally (the **backbone** of main activities) and the stories for each activity vertically, by priority. Draw horizontal release lines to find the **thinnest end-to-end slice** that delivers value (a **walking skeleton** or MVP: every step of the journey working in its simplest form), rather than building one component completely before starting the next.
 
 ### Worked example: splitting "manage my subscription"
 
 The backlog has one large story: *"As a subscriber, I can manage my subscription (pause, change plan, cancel) on web and mobile."* The team estimates it at 6–8 weeks, too big to learn anything soon. Support data shows **40% of cancellations mention a temporary reason**, such as a holiday or a tight month, so pausing is the most valuable part.
 
-Using Mike Cohn's **SPIDR** splitting techniques (Spikes, Paths, Interfaces, Data, Rules):
+Using Mike Cohn's **SPIDR** splitting techniques (Spikes, Paths, Interfaces, Data, Rules). (A **spike** is a short, time-boxed investigation; **pro-rating** means charging for part of a billing period.)
 
 | Technique | How it splits this story |
 |---|---|
@@ -96,6 +115,8 @@ Using Mike Cohn's **SPIDR** splitting techniques (Spikes, Paths, Interfaces, Dat
 **Result:** the original story became 9 smaller ones. The first shipped in two weeks, and in its first month 18% of people who opened the cancel page paused instead. That evidence moved annual-plan pausing up the backlog and pushed "change plan" down.
 
 ## How It Works
+
+How requirements flow from a vague request to work a team can build: understand the problem, explore it with stakeholders, map and slice it, refine stories with examples and NFRs, then build and learn from real users.
 
 ```mermaid
 flowchart LR
@@ -140,7 +161,7 @@ sequenceDiagram
 
 | Approach | Use when | Avoid when | Trade-off |
 |---|---|---|---|
-| Big up-front requirements specification | Fixed-scope contracts, regulated validation, vendor RFPs | Product development with uncertainty | Predictability on paper vs late discovery of wrong requirements |
+| Big up-front requirements specification | Fixed-scope contracts, regulated validation, vendor **RFPs** (requests for proposal, formal invitations for suppliers to bid) | Product development with uncertainty | Predictability on paper vs late discovery of wrong requirements |
 | Continuous discovery + user stories | Most product work | Hard external commitments with no flexibility | Adaptability vs less up-front certainty |
 | Prototypes before build | UI-heavy or novel workflows | Back-end rule changes with clear specs | Cheap validation vs risk of "the prototype is the product" |
 | BDD / specification by example | Complex business rules, regulated calculations | Simple CRUD | Precise shared understanding and living docs vs facilitation time |
@@ -373,7 +394,7 @@ The traceability chain, automation through tool linking, change control and risk
 
 **Follow-ups:**
 - How would you introduce this into a team that currently uses Word documents?
-- What standards have you worked with (for example IEC 62304, DO-178C)?
+- What standards have you worked with (for example IEC 62304 for medical device software, or DO-178C for aviation software)?
 
 **Red flags:**
 - Manual matrices updated after the fact.
@@ -386,7 +407,7 @@ The traceability chain, automation through tool linking, change control and risk
 **Model answer:**
 Ask in business language and scenarios, then translate:
 - **Availability:** "What happens to the business if this is down for an hour on a Monday morning? Or at month-end? Who would notice first?" This tells you the business hours, peak periods and cost of downtime.
-- **Data loss:** "If we lost the last 15 minutes of orders, what would that cost? What about a day?" That gives you the RPO.
+- **Data loss:** "If we lost the last 15 minutes of orders, what would that cost? What about a day?" That gives you the **RPO** (recovery point objective: the maximum acceptable data loss, measured in time).
 - **Performance:** "How long do people wait today? At what point do customers give up?" Use data from analytics where possible.
 - **Volumes:** "How many orders on your busiest day? What growth do you expect in 3 years?"
 - **Security and compliance:** "What data is sensitive? Which regulations apply? Who must not see what?" Involve the compliance and security teams.
@@ -416,7 +437,7 @@ Start with **decisions, not data**:
 - **Define each metric precisely:** formula, filters, time zone, currency, inclusion and exclusion rules ("active customer" = a purchase in the last 90 days?). Agree a single definition across departments, because different teams often calculate "revenue" differently.
 - **Granularity and freshness:** daily or real-time? By region, product or customer? Real-time is often requested and rarely needed. Ask what would change if the data were an hour or a day old.
 - **Data sources and quality:** where each field comes from, the owners, known quality issues, and history required.
-- **Access and security:** who sees what (row-level security by region, PII masking).
+- **Access and security:** who sees what (**row-level security** by region, so each user sees only their region's rows; masking of **PII**, personal information).
 - **Validate with a prototype** using real data early: reactions to a draft chart are much more precise than abstract requirements.
 - **Check usage after launch:** retire unused reports.
 
@@ -551,7 +572,7 @@ Scenario-based requirements, weighted criteria set in advance, non-functional an
 **Model answer:**
 1. **Capability map:** model what the business does (Order management, Pricing, Claims assessment, Customer onboarding), independent of organisation and systems. Rate each capability on strategic importance and current maturity.
 2. **Link requirements to capabilities:** each initiative's requirements map to the capabilities they change. This reveals which capabilities are under pressure and where to invest.
-3. **Classify the capabilities:** differentiating (core domain: build and invest), supporting, and commodity (buy or SaaS), in line with DDD subdomains.
+3. **Classify the capabilities:** differentiating (core domain: build and invest), supporting, and commodity (buy, or use a SaaS product), in line with the subdomain types from Domain-Driven Design.
 4. **Derive the architecture:**
    - Capabilities become candidate bounded contexts and services.
    - The quality attributes (from NFRs) drive the patterns: availability, scale, consistency, security.
