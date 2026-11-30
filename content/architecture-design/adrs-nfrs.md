@@ -6,29 +6,50 @@ tags: [adr, nfr, documentation]
 level: Architect
 estimatedMinutes: 45
 related: [architecture-patterns, diagrams-c4-uml-sequence, technical-strategy]
-lastReviewed: 2026-11-25
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- An **Architecture Decision Record (ADR)** is a short, immutable note of one significant decision: context, decision, consequences. Its value is the *why*, preserved for people who join after the meeting.
-- **Non-functional requirements (NFRs)**, or quality attributes, such as availability, latency, security, scalability, operability and cost, drive architecture far more than features do. Two systems with identical features but different NFRs have different architectures.
-- Vague NFRs ("fast", "secure", "scalable") are useless. Write them as **measurable quality-attribute scenarios**: stimulus, environment, response, measure.
-- NFRs trade off against each other and against cost. Architecture is choosing which to optimise. Record those trade-offs in ADRs.
-- Keep both close to the code and alive: ADRs in the repo, reviewed like code; NFRs verified continuously with **fitness functions** (tests, SLOs, budgets in CI).
+- An **Architecture Decision Record (ADR)** is a short note recording one significant technical decision: the situation (context), what was decided, and the consequences. Once accepted it's never edited (it's **immutable**). Its value is the *why*, preserved for people who join after the meeting.
+- **Non-functional requirements (NFRs)**, also called **quality attributes**, describe *how well* a system must work rather than *what* it does: availability, speed, security, ability to grow, ease of operation, cost. They drive architecture far more than features do. Two systems with identical features but different NFRs need different architectures.
+- Vague NFRs ("fast", "secure", "scalable") are useless. Write them as **measurable quality-attribute scenarios**: what happens, under what conditions, what the system must do, and how you'll measure it.
+- NFRs trade off against each other and against cost. Architecture is choosing which to favour. Record those trade-offs in ADRs.
+- Keep both close to the code and alive: ADRs in the repository, reviewed like code, and NFRs checked continuously with **fitness functions** (automated checks such as tests, performance budgets in CI, and reliability targets in production).
 
 ## Core Concepts
+
+### Why this matters
+
+Eighteen months into a project, a new architect asks: "Why are we paying £45,000 a month for a multi-region database?" Nobody who made that decision is still there, and the reason (a customer requirement that has since gone away) was never written down. So nobody dares change it.
+
+ADRs fix the first half of that problem: they record *why* decisions were made. NFRs fix the second half: they make explicit *what the system must achieve*, so you can tell whether a decision still serves a real need.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| ADR | Architecture decision record: a short document recording one decision, its context, the options considered and the consequences. |
+| Functional requirement | What the system does: "customers can track a parcel". |
+| NFR / quality attribute | How well it does it: "tracking pages load in under 500 ms for 95% of requests". |
+| Supersede | Replace an old decision with a new one, while keeping the old record and linking the two. |
+| Quality-attribute scenario | A precise, testable way to write an NFR, stating the conditions and the measure. |
+| Fitness function | An automated check that an architectural property still holds, such as a test that fails if latency regresses. |
+| p95 / p99 | Latency percentiles: 95% (or 99%) of requests are faster than this. |
+| SLO / SLA | A service level **objective** is an internal reliability target. A service level **agreement** is a contract with customers, usually with penalties. |
+| RPO / RTO | **Recovery point objective**: how much data you can afford to lose, measured in time. **Recovery time objective**: how long you can afford to be down. |
+| CI | Continuous integration: the automated build and test pipeline that runs on every change. |
 
 ### What makes a decision "architecturally significant"
 
 A decision deserves an ADR when it is **costly to reverse**, **affects multiple teams or components**, or **constrains future choices**. Examples are the primary datastore, sync vs async integration, multi-tenancy model, authentication approach, build-vs-buy of a core capability, and cloud region strategy. Choosing a date-formatting library doesn't qualify.
 
-A useful test is Bezos's one-way and two-way doors. One-way (hard to reverse) decisions need ADRs and broader review. Two-way door decisions should be made quickly, with a lightweight note at most.
+A useful test is Jeff Bezos's idea of **one-way and two-way doors**. A one-way door is a decision that's hard to reverse once you walk through it. These need ADRs and broader review. A two-way door can easily be walked back, so decide quickly, with a lightweight note at most.
 
 ### ADR anatomy
 
-Michael Nygard's 2011 format is still the core. Most templates (MADR, Y-statements) add explicit options and decision drivers:
+Michael Nygard's 2011 format is still the core. Most templates (**MADR**, a Markdown ADR template, and **Y-statements**, a one-sentence format) add explicit options and **decision drivers** (the requirements that mattered most). An example:
 
 ```markdown
 # ADR-0017: Use PostgreSQL with row-level tenancy for the billing service
@@ -61,8 +82,10 @@ set by the connection middleware. Largest tenants can be moved to a dedicated cl
 Revisit if: any tenant exceeds 20% of rows, or a regulator requires physical separation.
 ```
 
+(In the example, **RLS** is PostgreSQL's row-level security, which filters every query so each tenant only sees its own rows. A **noisy neighbour** is a tenant whose heavy use slows everyone else on shared infrastructure.)
+
 Key properties:
-- **Immutable once accepted.** To change a decision, write a new ADR that *supersedes* the old one and link the two. The history of reasoning is the point.
+- **Immutable once accepted.** To change a decision, write a new ADR that *supersedes* the old one, and link the two. The history of reasoning is the point.
 - **Short:** 1–2 pages. Detail goes in linked design documents.
 - **Options and consequences, including negative ones.** An ADR with no downsides is advertising, not a decision record.
 - **Revisit triggers** make it explicit when the context has changed enough to reconsider.
@@ -71,11 +94,11 @@ Key properties:
 
 - Store them in the repository they affect (`docs/adr/0017-billing-tenancy.md`), or in a central architecture repository for cross-cutting decisions. Number them sequentially.
 - Propose an ADR as a pull request. Review comments become the discussion record, and merging means "Accepted". Tools: `adr-tools`, Log4brains, or plain Markdown and an index.
-- Link ADRs from the code (`// See ADR-0017`), from C4 diagrams and from runbooks.
+- Link ADRs from the code (`// See ADR-0017`), from **C4** architecture diagrams (see Diagrams: C4, UML & Sequence) and from **runbooks** (operational instructions).
 
 ### Non-functional requirements as quality attributes
 
-Common categories (ISO/IEC 25010 is the formal model; its 2023 revision renamed some characteristics, for example usability to interaction capability and portability to flexibility, and added safety):
+Common categories are below. The formal model is the international standard **ISO/IEC 25010**. Its 2023 revision renamed some characteristics (for example usability became "interaction capability" and portability became "flexibility") and added safety.
 
 | Attribute | Example measurable requirement |
 |---|---|
@@ -83,16 +106,16 @@ Common categories (ISO/IEC 25010 is the formal model; its 2023 revision renamed 
 | Latency / performance | p95 search API < 300 ms at 1,500 req/s |
 | Scalability | Handles 5× Black Friday peak with < 10% latency degradation; scale-out within 5 min |
 | Durability / recovery | RPO 5 min, RTO 1 h for the orders database; quarterly restore test |
-| Security | All PII encrypted at rest and in transit; access to production data via just-in-time approval, logged |
+| Security | All **PII** (personally identifiable information) encrypted at rest and in transit; access to production data via **just-in-time** approval (granted temporarily, on request), logged |
 | Privacy / compliance | EU customer data stays in EU regions; erasure requests completed in 30 days |
-| Operability | Any service deployable in < 15 min; mean time to detect < 5 min for SEV1 |
+| Operability | Any service deployable in < 15 min; mean time to detect < 5 min for a SEV1 (the most severe incident level) |
 | Maintainability | New engineer ships to production in week 1; build < 10 min |
 | Cost | Infra cost per 1,000 orders < £0.40 |
-| Accessibility | WCAG 2.2 AA for all customer-facing pages |
+| Accessibility | **WCAG** 2.2 AA (the web accessibility standard, at its commonly required level) for all customer-facing pages |
 
 ### Worked example: availability arithmetic
 
-Availability targets only mean something once you account for **dependencies**. Components in series multiply their availabilities; redundant replicas in parallel multiply their *unavailabilities*:
+Availability targets only mean something once you account for **dependencies**. When a request needs every component in a chain (**in series**), their availabilities multiply. When any one of several redundant copies can serve it (**in parallel**), their *unavailabilities* multiply:
 
 ```ts
 const serial = (...a: number[]) => a.reduce((x, y) => x * y, 1);
@@ -106,12 +129,12 @@ serial(0.9999, parallel(0.999, 2), 0.9995, parallel(0.999, 2)); // ≈ 0.9994
 
 Three lessons:
 - **The weakest serial dependency caps you.** Here the payments provider (99.95%) dominates once the rest is redundant. You can't promise 99.99% on top of a 99.95% dependency without a fallback, such as a second provider or queue-and-retry.
-- **Redundancy only helps for independent failures.** Two replicas behind one shared config, one region or one deploy pipeline fail together. Correlated failure is why real numbers are worse than the formula.
+- **Redundancy only helps for independent failures.** Two replicas that share one config, one region or one deploy pipeline fail together. This **correlated failure** is why real numbers are worse than the formula.
 - **Per-month budgets make it concrete:** 99.9% is about 43 minutes, 99.95% about 22 minutes and 99.99% about 4.3 minutes.
 
 ### Quality-attribute scenarios
 
-The SEI's format from *Software Architecture in Practice* makes requirements testable. It has six parts: **source, stimulus, artefact, environment, response, response measure**.
+The **SEI** (Carnegie Mellon's Software Engineering Institute) format, from the book *Software Architecture in Practice*, makes requirements testable. It has six parts: **source** (who or what triggers it), **stimulus** (what happens), **artefact** (which part of the system), **environment** (under what conditions), **response** (what the system does) and **response measure** (how you'll know it succeeded).
 
 > *Source:* 10,000 concurrent users · *Stimulus:* submit search queries · *Artefact:* search service · *Environment:* normal operation, one availability zone down · *Response:* results returned · *Measure:* p95 < 400 ms, error rate < 0.1%.
 
@@ -119,11 +142,13 @@ Scenarios expose the hidden parts of an NFR: under *what conditions* (one zone d
 
 ### Fitness functions
 
-Borrowed from *Building Evolutionary Architectures* (Ford, Parsons, Kua): automated checks that an architectural characteristic still holds.
+**The problem:** NFRs written at the start of a project decay silently. Someone adds a slow query, or a shortcut import between layers, and nobody notices until customers do.
 
-- **Performance budgets** in CI: load test p95 regression > 10% fails the build. Frontend bundle size and Core Web Vitals budgets.
-- **Dependency rules:** `dependency-cruiser` or ArchUnit tests ("domain must not import infrastructure").
-- **Security:** dependency and container scanning gates, policy-as-code (OPA) for infrastructure.
+**Fitness functions**, a term from the book *Building Evolutionary Architectures* (Ford, Parsons and Kua), are automated checks that an architectural characteristic still holds:
+
+- **Performance budgets** in CI: a load test whose p95 regresses by more than 10% fails the build. Budgets for the size of the frontend's JavaScript bundle and for **Core Web Vitals** (Google's page-speed metrics).
+- **Dependency rules:** `dependency-cruiser` or ArchUnit tests ("domain code must not import infrastructure code").
+- **Security:** dependency and container scanning that blocks a release, and **policy as code** (rules checked automatically, for example with OPA, the Open Policy Agent) for infrastructure.
 - **Production:** SLOs with error-budget alerts are fitness functions that run continuously.
 
 ```ts
@@ -142,6 +167,8 @@ module.exports = {
 
 ## How It Works
 
+How the pieces connect, from business goals to decisions to automated checks. When a check fails or the context changes, a new ADR supersedes the old one.
+
 ```mermaid
 flowchart LR
   A["Business goals and constraints"] --> B["Quality-attribute scenarios (measurable NFRs)"]
@@ -156,12 +183,14 @@ flowchart LR
 
 A lightweight cadence that works in practice:
 
-1. At project start, run a short **quality-attribute workshop** with product, engineering, security and operations. Brainstorm scenarios, then rank them by business importance and technical difficulty (an ATAM-style utility tree). The top 5–8 scenarios shape the architecture.
+1. At project start, run a short **quality-attribute workshop** with product, engineering, security and operations. Brainstorm scenarios, then rank them by business importance and technical difficulty. This ranking is called a **utility tree**, from **ATAM** (the Architecture Tradeoff Analysis Method, the SEI's method for evaluating architectures). The top 5–8 scenarios shape the architecture.
 2. Record each significant design choice as an ADR that references the scenarios it serves.
 3. Turn scenarios into automated checks where possible, and into SLOs in production.
 4. Revisit at milestones, or when a revisit trigger fires.
 
 ### An ADR's life, step by step
+
+From proposal to replacement: an ADR is proposed as a pull request, reviewed, accepted by merging, turned into a check, and eventually superseded when things change.
 
 ```mermaid
 sequenceDiagram
@@ -193,13 +222,13 @@ sequenceDiagram
 | ADR per significant decision (in repo) | Decisions are hard to reverse or affect several teams | Trivial, easily reversed choices | 30–60 min per decision |
 | Lightweight decision log (one line each) | Fast-moving early product, many small decisions | Regulated systems needing an audit trail | Minimal; loses the reasoning |
 | Big up-front architecture document | Contractual or regulatory deliverables | Most product development; it goes stale | High; rarely read |
-| Formal ATAM evaluation | High-risk, high-cost systems; multiple stakeholders with conflicting needs | Small systems, tight deadlines | Days of workshops |
+| Formal ATAM evaluation (a structured, multi-day architecture review) | High-risk, high-cost systems; multiple stakeholders with conflicting needs | Small systems, tight deadlines | Days of workshops |
 | Quality-attribute scenarios | Any system where NFRs drive design | Never really. Even a few are valuable | A workshop and ongoing upkeep |
 | Fitness functions in CI | Characteristics that drift silently (performance, dependencies, security) | Characteristics only measurable in production; use SLOs there | Build time and maintenance |
 
 NFR trade-offs to make explicit:
-- **Consistency vs availability vs latency** (see CAP and PACELC).
-- **Security vs usability** (MFA friction, session length).
+- **Consistency vs availability vs latency** (see CAP and PACELC in System Design).
+- **Security vs usability** (the friction of **MFA**, multi-factor authentication, and how long sessions last).
 - **Performance vs cost** (over-provisioning, caching layers).
 - **Time-to-market vs maintainability** (taking on debt deliberately, recorded in an ADR).
 - **Flexibility vs simplicity** (configurability and plug-in systems add complexity).
@@ -217,7 +246,7 @@ NFR trade-offs to make explicit:
 
 ## Real-world Scenario
 
-**Context:** A logistics company was building a shipment-tracking platform. Early decisions (Cosmos DB, an event-driven design, a multi-region setup) were made in meetings. Eighteen months later, a new architect asked why tracking cost £45k a month and why multi-region was active-active. Nobody who made the decisions remained, and the original reasons (an enterprise customer requirement that had since lapsed) were lost.
+**Context:** A logistics company was building a shipment-tracking platform. Early decisions (Azure Cosmos DB, an event-driven design, a multi-region setup) were made in meetings. Eighteen months later, a new architect asked why tracking cost £45k a month, and why the multi-region setup was **active-active** (every region serving live traffic at once). Nobody who made the decisions remained, and the original reasons (an enterprise customer requirement that had since lapsed) were lost.
 
 **Decision:**
 - Ran a 2-day quality-attribute workshop that produced 14 scenarios. The top three were p95 tracking-page latency under 500 ms, 99.9% ingestion availability and a cost per tracked parcel.
@@ -225,7 +254,7 @@ NFR trade-offs to make explicit:
 - From then on, required an ADR for any decision that met the significance test, reviewed as a pull request.
 
 **Outcome:**
-- The workshop showed that active-active multi-region was no longer needed. RPO and RTO targets could be met with active-passive. A new ADR superseded the old one and cut cost by 38%.
+- The workshop showed that active-active multi-region was no longer needed. The RPO and RTO targets could be met with **active-passive** (one region serving, the other on standby). A new ADR superseded the old one and cut cost by 38%.
 - Load-test fitness functions caught two latency regressions in CI over the next six months.
 - New joiners cited the ADR log as the most useful onboarding document.
 
@@ -389,8 +418,8 @@ A fitness function is an **automated, objective check** that an architectural ch
 
 Examples:
 - **Structure:** dependency rules (ArchUnit, dependency-cruiser), such as "domain doesn't import infrastructure" or "no service reads another service's database schema"; cyclic dependency checks.
-- **Performance:** a CI load test (k6) failing on a p95 regression above 10%; a frontend bundle-size budget; Lighthouse or Core Web Vitals thresholds.
-- **Security and compliance:** dependency vulnerability gates, container image scanning, OPA or Conftest policies on Terraform ("no public storage buckets", "encryption at rest enabled").
+- **Performance:** a CI load test (with a tool such as k6) failing on a p95 regression above 10%; a frontend bundle-size budget; Lighthouse or Core Web Vitals thresholds.
+- **Security and compliance:** dependency vulnerability gates, container image scanning, and OPA or Conftest policies on **Terraform** (infrastructure-as-code) files, such as "no public storage buckets" and "encryption at rest enabled".
 - **Resilience:** scheduled chaos experiments with pass criteria.
 - **Operability:** every service exports the standard health endpoint and the RED metrics (checked by a platform scorecard).
 - **In production:** SLO error-budget burn alerts are continuous fitness functions.
@@ -466,7 +495,7 @@ Goals: decisions are made **close to the work**, quickly, with cross-cutting con
 
 - **Decision tiers:**
   - *Team-level* (inside a service boundary): the team decides and writes ADRs in its repository. No approval needed.
-  - *Cross-team or platform* (API standards, shared infrastructure, new datastore technology): an RFC is reviewed asynchronously by affected teams and an architecture group, with a time-box (for example two weeks).
+  - *Cross-team or platform* (API standards, shared infrastructure, new datastore technology): an **RFC** (request for comments, a written proposal) is reviewed asynchronously by affected teams and an architecture group, with a time-box (for example two weeks).
   - *Strategic* (cloud provider, core platform build versus buy, major vendor contracts): decided by engineering leadership, backed by an RFC and an ADR.
 - **The architecture group** is a rotating forum of principal and staff engineers from product teams, not an ivory tower. Its role is advice and consistency, ruling on what a team "must" do only for cross-cutting standards. It publishes the decisions.
 - **Guardrails over approvals:**
@@ -474,7 +503,7 @@ Goals: decisions are made **close to the work**, quickly, with cross-cutting con
   - Paved roads that make compliance easy.
   - Fitness functions that automate checks.
   - Teams are free inside the guardrails.
-- **Records:** all ADRs indexed in a searchable catalogue (Backstage, or a docs site that aggregates repository ADRs), linked to the systems they affect.
+- **Records:** all ADRs indexed in a searchable catalogue (**Backstage**, Spotify's open-source developer portal, or a docs site that gathers ADRs from every repository), linked to the systems they affect.
 - **Feedback:** quarterly review of decision lead time, reversed decisions and team satisfaction with the process.
 
 **What the interviewer is looking for:**
@@ -494,13 +523,13 @@ Tiered decision rights, asynchronous RFCs with time-boxes, guardrails rather tha
 
 **Model answer:**
 1. **Gather context:** business goals, users and their geography, expected growth, regulatory environment, budget, team skills, existing systems and contracts.
-2. **Run a quality-attribute workshop** (inspired by the SEI's QAW and ATAM utility tree) with product, engineering, security, operations, support and, if possible, a customer-facing person.
+2. **Run a quality-attribute workshop** (inspired by the SEI's Quality Attribute Workshop and the ATAM utility tree) with product, engineering, security, operations, support and, if possible, a customer-facing person.
    - Brainstorm **scenarios** per attribute: "During a regional outage, customers can still view their orders within 5 minutes."
    - Make each one measurable.
    - Rate each scenario on **business importance** (high, medium, low) and **technical difficulty or risk** (high, medium, low).
 3. **Focus on the high-high scenarios.** These drive the architecture and deserve spikes, prototypes and ADRs early. High importance with low difficulty becomes standard practice. Low importance with high difficulty gets challenged ("Do we really need this?").
 4. **Validate with numbers:** back-of-envelope capacity and cost estimates, and quick load tests of risky components.
-5. **Write the results down:** an NFR catalogue (in arc42 section 10 or similar) linked to ADRs and to SLOs.
+5. **Write the results down:** an NFR catalogue (in section 10 of **arc42**, a popular architecture documentation template, or similar) linked to ADRs and to SLOs.
 6. **Revisit them** at each major milestone as real usage data replaces assumptions.
 
 **What the interviewer is looking for:**
@@ -708,7 +737,7 @@ Unit economics, attribution, cost in design decisions and continuous checks.
 First, the definitions: **RPO** (recovery point objective) is the maximum acceptable data loss, measured in time. **RTO** (recovery time objective) is the maximum time to restore service.
 
 - **RPO 5 min** rules out nightly backups alone. You need continuous protection: point-in-time recovery from write-ahead log or transaction log shipping (managed databases typically offer about 5 minutes or better), or asynchronous replication to another region whose lag is monitored and alerted well inside 5 minutes.
-- **RTO 1 h** rules out "restore a multi-terabyte backup into a new region from scratch" unless it has been tested to finish in time. That points to a **warm standby or pilot light**: a replica database already running in the recovery region, infrastructure defined as code, and application capacity that can scale up quickly.
+- **RTO 1 h** rules out "restore a multi-terabyte backup into a new region from scratch" unless it has been tested to finish in time. That points to a **warm standby or pilot light** (a minimal or scaled-down copy kept ready in another region): a replica database already running in the recovery region, infrastructure defined as code, and application capacity that can scale up quickly.
 - **Active-active** would beat both targets but costs much more and brings conflict-resolution complexity. It isn't justified by these numbers.
 
 Then make it real:

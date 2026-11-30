@@ -6,19 +6,43 @@ tags: [incidents, on-call, postmortems, sre]
 level: Senior
 estimatedMinutes: 75
 related: [observability-sre, resilience-patterns, dora-metrics, stakeholder-management]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- An incident process exists to **restore service fast and learn cheaply**. Define severity by **customer and business impact**, not by cause. Make declaring an incident cheap: anyone can declare, and downgrading is free.
+- An **incident** is an unplanned problem that hurts (or threatens) a service people depend on. An incident process exists to **restore service fast and learn cheaply**. Define **severity** (how serious it is) by **customer and business impact**, not by cause. Make declaring an incident cheap: anyone can declare one, and downgrading it later is free.
 - **Mitigate first, diagnose later.** Roll back, turn off the flag, fail over, shed load. The root cause can wait until customers are no longer hurting.
 - Separate **roles**: an incident commander who coordinates and decides, an operations lead who works the problem, a communications lead who keeps stakeholders informed, and a scribe. The commander doesn't debug.
-- **On-call has to be sustainable**: enough people in the rotation, few pages per shift, compensated time, and the authority to fix noisy alerts. Burnt-out responders make incidents longer.
-- **Post-incident reviews** look for *contributing factors* in the system rather than a single root cause or a culprit. Track a few high-value actions to completion, and measure learning, not just MTTR.
+- **On-call** (engineers taking turns to be reachable for urgent alerts, called **pages**) has to be sustainable: enough people in the rotation, few pages per shift, paid or compensated time, and the authority to fix noisy alerts. Burnt-out responders make incidents longer.
+- **Post-incident reviews** look for *contributing factors* in the system rather than a single root cause or a culprit. Track a few high-value actions to completion, and measure learning, not just **MTTR** (mean time to restore).
 
 ## Core Concepts
+
+### Why this matters
+
+At 13:52 a quarter of checkouts start failing. What happens next decides whether it's a 25-minute blip or a three-hour outage. Does anyone notice before customers complain? Who's in charge? Does someone roll back the release straight away, or does everyone debug for an hour? Are customers and executives kept informed, or do they start phoning engineers? And afterwards, does the organisation learn something, or just blame someone?
+
+Incident management is the set of practices that makes those answers good by default, rather than depending on who happens to be awake.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Incident | An unplanned event that harms, or threatens to harm, a service customers or the business rely on. |
+| Severity (SEV1–SEV4) | A label for how serious an incident is. SEV1 is the most severe. |
+| On-call, page | Being the person who must respond to urgent alerts. A **page** is such an alert, sent to a phone. |
+| Rotation | The schedule of who is on call when. |
+| Incident commander (IC) | The person who coordinates the response and makes decisions, without doing the hands-on fixing. |
+| Mitigate / resolve | **Mitigate**: stop the harm to customers, even temporarily. **Resolve**: confirm the service is healthy again. |
+| Rollback | Undoing a recent release or configuration change. |
+| Feature flag, kill switch | A setting that turns a feature on or off without deploying code. A **kill switch** is one used to turn something off in an emergency. |
+| Status page | A public web page telling customers about current incidents. |
+| SLO | Service level objective: a reliability target, such as "99.9% of checkouts succeed". Alerts fire when it's at risk. |
+| Runbook | Step-by-step instructions for handling a particular alert or situation. |
+| Post-incident review | A meeting and write-up after an incident to understand it and decide improvements. Also called a **postmortem**. |
+| MTTR | Mean time to restore: the average time from an incident starting to service being back. |
 
 ### What counts as an incident
 
@@ -58,8 +82,8 @@ export function classify(i: Impact): Severity {
 
 ### The lifecycle
 
-1. **Detect.** Ideally through SLO burn-rate alerts or synthetic checks, not from customers or social media.
-2. **Triage and declare.** Acknowledge, assess impact, assign severity, open the incident channel. With tooling (incident.io, PagerDuty, FireHydrant, Rootly) this is one command.
+1. **Detect.** Ideally through **SLO burn-rate alerts** (alerts that fire when the reliability target is being used up too fast) or **synthetic checks** (automated scripts that regularly try key journeys, such as logging in), not from customers or social media.
+2. **Triage and declare.** **Acknowledge** the page, assess impact, assign severity, and open the incident channel. With incident tooling (incident.io, PagerDuty, FireHydrant, Rootly), this is one command.
 3. **Mobilise.** Page the incident commander and owning teams for the severity.
 4. **Mitigate.** Stop the customer impact using the fastest safe lever.
 5. **Resolve.** Confirm recovery with the same signals that detected the problem, and watch for recurrence.
@@ -67,7 +91,7 @@ export function classify(i: Impact): Severity {
 
 ### Roles
 
-Derived from the Incident Command System used by emergency services:
+These roles come from the **Incident Command System**, which emergency services such as fire brigades use to coordinate large responses:
 
 | Role | Responsibility | Not responsible for |
 |---|---|---|
@@ -75,7 +99,7 @@ Derived from the Incident Command System used by emergency services:
 | **Operations / tech lead** | Coordinates the hands-on investigation and mitigation, and the responders doing it | External comms |
 | **Communications lead** | Status page, internal updates, customer support briefings, exec updates on a fixed cadence | Technical decisions |
 | **Scribe** | Timeline of observations, decisions and actions with timestamps (tools can automate much of this) | — |
-| **Subject-matter experts** | Investigate specific systems when asked | Running the incident |
+| **Subject-matter experts (SMEs)** | Investigate specific systems when asked | Running the incident |
 
 For a SEV3, one person may hold every role. For a SEV1, separating them is what keeps the response from becoming 30 people talking at once.
 
@@ -85,8 +109,8 @@ Have these ready *before* incidents happen, and make them fast and well rehearse
 
 - **Roll back** the last deploy or config change. Most incidents follow a change.
 - **Disable a feature flag**, or turn on a kill switch for a non-essential feature.
-- **Fail over** to another region, zone or replica.
-- **Shed load or rate-limit**: block abusive traffic, turn off batch jobs, lower prefetching.
+- **Fail over** (switch traffic) to another region, zone or replica.
+- **Shed load or rate-limit**: block abusive traffic, turn off batch jobs, reduce prefetching (loading data before it's asked for).
 - **Scale up or out** if it really is a capacity problem.
 - **Degrade gracefully**: serve cached or static content, put a read-only mode in place.
 
@@ -116,7 +140,7 @@ The rule: if a lever is cheap and reversible, pull it early, even before you're 
 - **Every page must be actionable and urgent.** Anything else is a ticket or a dashboard.
 - **Handover notes** at the end of every shift, plus a weekly review of pages: which were noisy, which were missing.
 - **Compensation and recovery**: pay or time off for out-of-hours work, and permission to start late after a night page.
-- **Onboarding**: shadow shifts, reverse shadowing, and practised runbooks before going primary.
+- **Onboarding**: **shadow shifts** (following an experienced on-call engineer), **reverse shadowing** (taking the lead while they watch), and practised runbooks before becoming the **primary** on-call.
 
 ```yaml
 # Example escalation policy (tool-agnostic)
@@ -136,7 +160,7 @@ escalation:
 ### Post-incident review
 
 - **Blameless**: assume people made reasonable decisions with the information and pressure they had. Ask *how* it made sense at the time, not *who* made a mistake.
-- **Contributing factors, not a root cause**: complex failures need several conditions at once (the Swiss cheese model). "Root cause: human error" ends the learning exactly where it should start.
+- **Contributing factors, not a root cause**: complex failures need several conditions at once. In the **Swiss cheese model**, each safeguard is a slice of cheese with holes, and an accident happens only when the holes in every slice line up. "Root cause: human error" ends the learning exactly where it should start.
 - **Timeline first**, then analysis: what did responders know, when, and what did they try?
 - **A small number of strong actions**: changes that remove a class of problem (automation, guardrails, design changes) beat "be more careful" or "add more review".
 - **Share widely**: write-ups, a monthly incident review forum, and a searchable archive.
@@ -147,21 +171,23 @@ escalation:
 - **Response**: time to acknowledge and time to mitigate, per severity.
 - **Impact**: customer-minutes affected, or SLO budget consumed. That is more meaningful than incident count.
 - **Learning**: action completion rate for high-priority actions, and repeat incidents with the same contributing factors.
-- **MTTR caution**: incident durations are heavily skewed, so a mean over a few incidents is noisy and easy to game. The VOID report's analysis of thousands of public incidents makes this case. Use distributions and look at individual incidents.
+- **MTTR caution**: incident durations are heavily skewed, so a mean over a few incidents is noisy and easy to game. The VOID report (an analysis of thousands of public incident reports) makes this case. Use distributions, and look at individual incidents.
 
 ### Security and regulatory incidents
 
-Security incidents follow the same principles, plus evidence preservation, a smaller need-to-know group, legal and privacy involvement, and possibly law enforcement. NIST SP 800-61 (revised as Rev. 3 in 2025) is the standard reference. Regulatory clocks start early:
+Security incidents follow the same principles, plus preserving evidence, a smaller need-to-know group, involving legal and privacy teams, and possibly law enforcement. NIST SP 800-61 (revised as Rev. 3 in 2025), from the US National Institute of Standards and Technology, is the standard reference. Laws also set deadlines for reporting, and the clocks start early:
 
 - **GDPR**: notify the supervisory authority of a personal data breach within **72 hours** of becoming aware, unless it's unlikely to result in risk to individuals.
-- **EU DORA (Digital Operational Resilience Act)**, applying to financial entities from 17 January 2025: major ICT-related incidents need an initial notification to the regulator within hours of classification (4 hours, and no later than 24 hours after detection), then intermediate and final reports.
-- **NIS2** and sector rules (health, telecoms) add their own deadlines.
+- **EU DORA (Digital Operational Resilience Act)**, applying to financial entities from 17 January 2025: major **ICT**-related incidents (information and communication technology) need an initial notification to the regulator within hours of classification (4 hours, and no later than 24 hours after detection), then intermediate and final reports. Don't confuse it with the DORA engineering metrics.
+- **NIS2** (the EU's directive on the security of networks and information systems) and sector rules (health, telecoms) add their own deadlines.
 
 Build these into the severity matrix and checklists so the clock is noticed during the incident, not discovered afterwards.
 
 ## How It Works
 
 ### Incident lifecycle
+
+The lifecycle from Core Concepts as a flow. Mitigation repeats until customer impact has gone, and the review's actions feed back into better detection.
 
 ```mermaid
 flowchart LR
@@ -179,6 +205,8 @@ flowchart LR
 ```
 
 ### A SEV1 in practice
+
+A typical severe incident, minute by minute. The incident commander coordinates and decides, the ops lead investigates, and the comms lead keeps the status page and executives informed. The key decision is to roll back before the cause is proven.
 
 ```mermaid
 sequenceDiagram
@@ -258,7 +286,7 @@ Three tracked actions with owners and dates come out of it, rather than a dozen.
 | Formal IC process (roles, cadence) | SEV1/SEV2, multi-team incidents | A single-team SEV3, where it's overhead | Training, a pool of trained ICs |
 | Dedicated IC rotation | Large orgs with frequent multi-team incidents | Small orgs, where the on-call engineer leads and escalates | Senior people's time |
 | Team-owned on-call ("you build it, you run it") | Teams that own their services end to end | Teams without the access or authority to fix their own alerts | Out-of-hours load on product teams |
-| Central NOC or SRE first responders | Many services with similar failure modes, strict response SLAs | Teams that then lose the feedback from their own pages | Hand-off delays, less ownership |
+| Central **NOC** (network operations centre) or SRE first responders | Many services with similar failure modes, strict response **SLAs** (contractual response times) | Teams that then lose the feedback from their own pages | Hand-off delays, less ownership |
 | Follow-the-sun rotation | Teams in 2–3 time zones | A single site, where it can't be done | Coordination, handover quality |
 | Incident tooling (incident.io, PagerDuty, FireHydrant, Rootly) | More than a few incidents a month | Very small teams, where Slack plus a checklist is enough | Licences, configuration |
 | Full written review for every incident | SEV1/SEV2, novel failures, near misses with high potential | Repeats of a known, already-tracked issue | Review time |
@@ -628,7 +656,7 @@ Calm structure, "what changed?", parallel hypotheses with owners and deadlines, 
 **Multiple internal teams:**
 - One incident commander and one channel. Each team sends a representative who reports to the ops lead. No team runs a separate incident for the same impact.
 - Split work by hypothesis or system, with a clear owner for each.
-- For very large incidents, use sub-leads per workstream (database, network, customer comms) under the IC, which is how ICS scales.
+- For very large incidents, use sub-leads per workstream (database, network, customer comms) under the IC, which is how the Incident Command System scales.
 
 **Vendors and SaaS dependencies:**
 - Have vendor escalation paths ready before you need them: support plan level, technical account manager, escalation contacts, contract SLAs.
@@ -666,7 +694,7 @@ Common obligations:
 
 Building it in:
 1. **Map obligations** per jurisdiction and customer segment with legal and compliance, and keep the list current.
-2. **Add triggers to the severity matrix and IC checklist**: "Could personal data be affected?" "Is this a major ICT incident under DORA criteria?" The answer pages the DPO or compliance on call.
+2. **Add triggers to the severity matrix and IC checklist**: "Could personal data be affected?" "Is this a major ICT incident under DORA criteria?" A yes pages the **DPO** (data protection officer) or the compliance on-call.
 3. **Start the clock at awareness**, and record the time in the timeline.
 4. **Prepare templates** for regulator and customer notifications, pre-approved by legal.
 5. **Rehearse** in tabletop exercises with legal and compliance present.
@@ -718,7 +746,7 @@ Psychological safety led from the top, quality of analysis over quantity, mechan
 **Level:** Foundation
 
 **Model answer:**
-These terms come from IT service management (ITIL), and they separate three activities that need different urgency.
+These terms come from IT service management, specifically **ITIL** (a widely used framework of IT operations practices). They separate three activities that need different urgency.
 
 - **Incident**: an unplanned interruption or degradation of a service. The goal is to **restore service** as fast as possible, even with a workaround. A rollback that ends the impact closes the incident, whether or not anyone understands the bug.
 - **Problem**: the underlying cause of one or more incidents, known or not yet known. **Problem management** investigates and removes it at a sensible pace, often after the incident. A problem with a workaround but no fix yet is a **known error**.
@@ -912,7 +940,7 @@ Forecasting with the business, load testing at a margin, pre-scaling, freezes an
 - **Incident vs problem vs change** — restore service, remove the underlying cause, manage planned modifications. Close the incident when impact ends and keep the problem open.
 - **Strong actions** — automate or remove the failure mode, and alert on the whole class. "Be more careful" isn't a tracked action.
 - **Detection gaps** — an SLO that excludes a client (such as mobile) leaves customers to detect its failures.
-- **Responder training** — shadowing, tabletops, wheel of misfortune, game days. Practise roles and mitigation levers, not only debugging.
+- **Responder training** — shadowing, **tabletops** (talking through a scenario), wheel of misfortune (replaying a past incident as if live), and game days (real, controlled failure exercises). Practise roles and mitigation levers, not only debugging.
 - **Executive in the channel** — acknowledge, give a cadence and a separate channel, protect responders, never promise a fix time.
 - **AI in incidents** — summaries and context are low-risk. People approve actions and external comms. Treat log content as untrusted input.
 - **Peak readiness** — forecast the peak minute, load-test at 1.5–2 times, pre-scale, freeze risky changes, and agree the degradation order.
