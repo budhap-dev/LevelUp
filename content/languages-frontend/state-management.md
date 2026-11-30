@@ -6,19 +6,39 @@ tags: [frontend, architecture]
 level: Senior
 estimatedMinutes: 45
 related: [reactjs, caching]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
 - Most "state management" problems come from treating different kinds of state the same way. Distinguish **server state** (remote data cached on the client), **client/UI state** (open menus, form drafts), **URL state** (filters, pagination, selected tab) and **derived state** (computed from others).
-- **Server state** belongs in a data-fetching library or framework loaders (caching, revalidation, deduplication). **UI state** should be **colocated** as close as possible to where it's used. **URL state** makes views shareable and back-button friendly.
-- Use global stores (Redux Toolkit, Zustand, Jotai, signals) only for genuinely shared client state; subscribe with **selectors** to avoid unnecessary re-renders.
-- **Derive, don't duplicate:** store the minimal source of truth and compute the rest.
-- For complex flows (wizards, checkout, media players), **explicit state machines** prevent impossible states; for offline and collaboration, use sync engines or CRDTs.
+- **Server state** belongs in a data-fetching library or framework **loaders** (which fetch a page's data before it renders), giving you caching, **revalidation** (refetching when data may be stale) and **deduplication** (one request shared by many components). **UI state** should be **colocated** as close as possible to where it's used. **URL state** makes views shareable and back-button friendly.
+- Use **global stores** (Redux Toolkit, Zustand, Jotai, signals) only for genuinely shared client state; subscribe with **selectors** (functions that pick out just the piece a component needs) to avoid unnecessary re-renders.
+- **Derive, don't duplicate:** store the minimal **source of truth** and compute the rest.
+- For complex flows (wizards, checkout, media players), **explicit state machines** (a fixed set of states and allowed transitions) prevent impossible states; for offline and collaboration, use sync engines or **CRDTs** (conflict-free replicated data types, which merge edits automatically).
 
 ## Core Concepts
+
+### Why this matters
+
+A user edits an order, and the list on the previous screen still shows the old value. A spinner never stops because two components each track their own "loading" flag. Typing in a search box lags because every keystroke re-renders the whole app. These are state management bugs, and most come from one mistake: putting every kind of state (server data, UI toggles, URL filters, form drafts) into one global store and managing it by hand. Once you separate the kinds of state and give each its proper home, most of the complexity disappears.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| State | Data that can change over time and affects what the UI shows. |
+| Server state | A client-side cached copy of data owned by the backend, which can go stale. |
+| Client / UI state | Data that exists only in the browser, such as whether a menu is open. |
+| URL state | State kept in the address (query string or path), so it survives reloads and can be shared. |
+| Derived state | Values calculated from other state, such as a basket total. |
+| Colocation | Keeping state in the lowest component that needs it. |
+| Store | A shared container for client state outside the component tree. |
+| Selector | A function that reads one slice of a store, so components re-render only when that slice changes. |
+| Invalidation | Marking cached server data as stale so it's refetched. |
+| Optimistic update | Showing the expected result immediately, then rolling back if the server rejects it. |
+| Prop drilling | Passing data through many layers of components that don't use it. |
 
 ### Kinds of state
 
@@ -28,19 +48,19 @@ status: complete
 | UI/local state | Modal open, hover, input draft, accordion | Component state (`useState`/`useReducer`), colocated |
 | Shared client state | Shopping basket before checkout, theme, auth session info, multi-step wizard | Context (low-frequency) or a store with selectors |
 | URL state | Search query, filters, sort, page, selected tab | Query string / route params |
-| Form state | Field values, validation, dirty/touched | Form library or uncontrolled inputs + schema validation |
+| Form state | Field values, validation, **dirty/touched** (whether a field has been changed / visited) | Form library or **uncontrolled inputs** (the browser holds the value) plus schema validation |
 | Persistent client state | Preferences, drafts | `localStorage`/IndexedDB, synced if needed |
 | Derived state | Totals, filtered lists, permissions | Computed during render or in selectors |
 
 ### Colocation and lifting state
 
-Start with state in the component that uses it. When siblings need it, **lift it** to their nearest common parent. If props must travel through many layers (prop drilling), consider component composition (passing children), context for low-frequency values, or a store for frequently changing shared data — not a global store by default.
+Start with state in the component that uses it. When siblings need it, **lift it** to their nearest common parent. If props must travel through many layers (**prop drilling**), consider component composition (passing components in as `children`), context for low-frequency values, or a store for frequently changing shared data — not a global store by default.
 
 ### Server state is a cache
 
 Remote data can change without the client knowing. Libraries manage:
 - **Caching by key** and deduplicating concurrent requests.
-- **Staleness and revalidation** (on focus, interval, mutation).
+- **Staleness and revalidation** (refetching when the window regains focus, on an interval, or after a **mutation**, a change sent to the server).
 - **Loading and error states**, retries, pagination and infinite queries.
 - **Mutations** with invalidation, optimistic updates and rollback.
 
@@ -60,12 +80,12 @@ const cancel = useMutation({
 
 ### Global client stores and selectors
 
-- **Redux Toolkit:** predictable reducers, devtools, middleware, RTK Query for server state; more structure, good for large teams needing conventions.
+- **Redux Toolkit:** predictable **reducers** (pure functions computing the next state from the current state and an action), devtools, middleware, RTK Query for server state; more structure, good for large teams needing conventions.
 - **Zustand:** minimal API, hooks with selectors, little boilerplate.
-- **Jotai/Recoil-style atoms:** fine-grained state units composed bottom-up.
-- **Signals** (Preact signals, Solid, Angular, MobX-style observables): fine-grained reactivity updating only dependents.
+- **Jotai/Recoil-style atoms:** small, independent pieces of state, combined bottom-up.
+- **Signals** (Preact signals, Solid, Angular, MobX-style observables): **fine-grained reactivity**, where a change updates only the exact parts of the UI that read that value.
 
-Whichever you choose, components should **subscribe to the smallest slice** they need (selectors), and derived data should be computed in memoised selectors.
+Whichever you choose, components should **subscribe to the smallest slice** they need (selectors), and derived data should be computed in **memoised** selectors (which cache their result until their inputs change).
 
 ```ts
 import { create } from 'zustand';
@@ -103,7 +123,7 @@ Whether 120 re-renders matter depends on their cost. Usually they're cheap, and 
 
 ### State machines for complex UI
 
-Explicit states and transitions (XState or a reducer with a discriminated union) make impossible states unrepresentable: a payment form can't be both `submitting` and `succeeded`; retries and cancellations are defined transitions.
+Explicit states and transitions (with the XState library, or a reducer over a **discriminated union**, a TypeScript union of types told apart by one field such as `step`) make impossible states unrepresentable: a payment form can't be both `submitting` and `succeeded`; retries and cancellations are defined transitions.
 
 ```ts
 type CheckoutState =
@@ -115,6 +135,8 @@ type CheckoutState =
 ```
 
 ## How It Works
+
+The flowchart is a decision guide for where each piece of state should live. The sequence shows an optimistic update, with a rollback when the server rejects it.
 
 ```mermaid
 flowchart TD
@@ -168,7 +190,7 @@ sequenceDiagram
 | TanStack Query / SWR | Any server data | Purely local data | Caching and sync for free vs another concept |
 | URL state | Filters, pagination, tabs | Sensitive data, large blobs | Shareability vs URL length and encoding |
 | XState / state machines | Complex flows, many edge cases | Simple toggles | Correctness vs learning curve |
-| CRDT/sync engines | Offline-first, real-time collaboration | Simple online CRUD | Powerful sync vs complexity |
+| CRDT/sync engines | Offline-first, real-time collaboration | Simple online **CRUD** (create, read, update, delete) | Powerful sync vs complexity |
 
 ## Common Pitfalls & Anti-patterns
 
@@ -214,7 +236,7 @@ A clear taxonomy and the insight that each type needs different handling.
 
 **Follow-ups:**
 - Where would you put the current page number of a table?
-- Is a JWT "state"? Where does it belong?
+- Is a **JWT** (JSON Web Token, a signed login token) "state"? Where does it belong?
 
 **Red flags:**
 - "Put it all in Redux."
@@ -327,7 +349,7 @@ They treat remote data as a **cache** with lifecycle management:
 - **Loading/error states, retries with backoff, cancellation** via `AbortSignal`.
 - **Pagination and infinite queries.**
 - **Mutations** with invalidation of affected queries, optimistic updates and rollback.
-- **Prefetching** and SSR hydration integration.
+- **Prefetching** and integration with **SSR** (server-side rendering) and hydration.
 - **Devtools** to inspect cache state.
 
 Without them, teams hand-roll these in effects and global stores, producing race conditions, stale data and duplicated requests. Similar tools: SWR, RTK Query, Apollo/Relay (GraphQL), and framework loaders/Server Components for server-side fetching.
@@ -449,7 +471,7 @@ Appropriate use cases, benefits and lightweight vs library options.
 
 **Model answer:**
 Write it down (ADR) and give each category a home:
-- **Server state:** one data-fetching library (or framework loaders/RSC); query key conventions per domain; mutation and invalidation patterns; prefetching on navigation; cache persistence for offline if needed.
+- **Server state:** one data-fetching library (or framework loaders and **RSC**, React Server Components); query key conventions per domain; mutation and invalidation patterns; prefetching on navigation; cache persistence for offline if needed.
 - **URL state:** filters, sort, pagination, selected entities; typed and validated search params.
 - **Local UI state:** colocated by default.
 - **Shared client state:** a single store library, organised by domain slices, with selectors; no server data in it.
@@ -475,7 +497,7 @@ Category-based architecture, conventions, guardrails and documentation.
 **Level:** Architect
 
 **Model answer:**
-- **Local-first storage:** IndexedDB (via libraries) or SQLite (WASM) as the client's primary store; the UI reads locally for instant responses.
+- **Local-first storage:** IndexedDB (via libraries) or SQLite (compiled to **WASM**, WebAssembly, to run in the browser) as the client's primary store; the UI reads locally for instant responses.
 - **Outbox of changes:** queue user actions as operations with ids, timestamps and idempotency keys; sync when online (Background Sync where supported, or on reconnect).
 - **Conflict handling:** decide per data type — last-writer-wins with version vectors for simple fields, server-authoritative merges with conflict UI, or **CRDTs** (Yjs, Automerge) for collaborative structures that merge automatically.
 - **Incremental sync:** fetch changes since a cursor/version; tombstones for deletes.
@@ -511,7 +533,7 @@ Local-first reads, operation outbox, conflict strategies including CRDTs, increm
 - **Client integration:** apply remote changes to the same state store as local changes; batch updates to avoid render storms.
 
 **What the interviewer is looking for:**
-Transport choice, consistency strategy per data type (CRDT/OT/server-authoritative), reconnection, auth and scaling.
+Transport choice, consistency strategy per data type (CRDT, **OT** (operational transformation, the technique behind Google Docs), or server-authoritative), reconnection, auth and scaling.
 
 **Follow-ups:**
 - How would you build collaborative text editing?
@@ -646,7 +668,7 @@ Example: renaming a project changes the project detail, the project list, the se
 **Options, from simplest:**
 1. **Invalidate by key prefix**: design query keys hierarchically (`['projects']`, `['projects', id]`, `['projects', 'list', filters]`) and invalidate `['projects']` after the mutation. Every matching query refetches when next used. Simple and correct, at the cost of extra requests.
 2. **Update the cache directly from the response**: the mutation returns the updated project, so write it into the detail query with `setQueryData`, and patch it into lists where it appears. That means fewer requests, but you must find every place it appears and update it correctly.
-3. **Normalised caches** (Apollo, Relay, some RTK Query setups) store each entity once by id. Updating the entity updates every query referencing it automatically. That's powerful, but it adds conceptual weight and is less natural for REST.
+3. **Normalised caches** (Apollo, Relay, some RTK Query setups) store each **entity** (a record such as one user or one order) once by id. Updating the entity updates every query referencing it automatically. That's powerful, but it adds conceptual weight and is less natural for REST.
 4. **Server-driven invalidation**: the server publishes change events (WebSocket or server-sent events) with entity ids, and the client invalidates the matching keys. That's needed when **other users or systems** change the data.
 
 **Guidelines:**

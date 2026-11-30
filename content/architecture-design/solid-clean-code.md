@@ -6,37 +6,56 @@ tags: [solid, code-quality]
 level: Senior
 estimatedMinutes: 45
 related: [design-patterns, testing-strategy]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
 - Clean code is code that is **easy to read, understand and change safely** — optimise for the next reader, who is usually you in six months.
-- **SOLID** — Single responsibility, Open–closed, Liskov substitution, Interface segregation, Dependency inversion — are heuristics for managing change and coupling in object-oriented (and modular) code.
+- **SOLID** — Single responsibility, Open–closed, Liskov substitution, Interface segregation, Dependency inversion, each explained below — are rules of thumb for managing change and **coupling** (how much one piece of code depends on another) in object-oriented and modular code.
 - Most value comes from basics: **good names, small focused functions, clear module boundaries, explicit error handling, tests**, and removing duplication of *knowledge* (not just of text).
-- Principles conflict and can be over-applied: too many tiny classes and abstractions hurt readability as much as god classes. Use **judgement and refactor towards structure when change demands it**.
-- At scale, enforce the mechanical parts automatically (formatters, linters, type checks, architecture tests) and spend human review on design and intent.
+- Principles conflict and can be over-applied: too many tiny classes and abstractions hurt readability as much as **god classes** (huge classes that do everything). Use **judgement and refactor towards structure when change demands it**.
+- At scale, enforce the mechanical parts automatically (formatters, linters, type checks, **architecture tests** that fail when code breaks agreed dependency rules) and spend human review on design and intent.
 
 ## Core Concepts
+
+### Why this matters
+
+Code is read far more often than it's written. A function called `proc(o, f)` that updates the database and sends an email in the middle of an `if` costs every future reader time, and every future change risk. Most long-lived codebases slow down not because the problems get harder, but because the code gets harder to change safely. Clean-code practices and the SOLID principles are the accumulated experience of keeping code changeable. They're also easy to overdo, so this topic covers when each one earns its keep.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| SOLID | Five design principles: single responsibility, open–closed, Liskov substitution, interface segregation, dependency inversion. |
+| Coupling / cohesion | How much modules depend on each other / how closely the contents of one module belong together. |
+| Abstraction | An interface or concept that hides details behind a simpler view. |
+| Interface | A contract listing what something can do, without saying how. |
+| Refactoring | Changing code's structure without changing its behaviour. |
+| Code smell | A surface sign that the design may have a problem, such as a very long function. |
+| Characterisation test | A test that records what existing code actually does, so you can refactor safely. |
+| DRY | "Don't repeat yourself": each piece of knowledge should live in one place. |
+| Port / adapter | An interface the core code defines for what it needs / an implementation of it for a specific technology. |
+| Composition root | The place where an application's objects are created and wired together at start-up. |
 
 ### SOLID in practical terms
 
 | Principle | Meaning | Smell when violated | Typical fix |
 |---|---|---|---|
-| **S**ingle responsibility | A module should have one reason to change (one actor/stakeholder) | A class changed by both finance rules and email formatting | Split by reason to change |
+| **S**ingle responsibility | A module should have one reason to change (it answers to one **actor**, a group of people who request changes) | A class changed by both finance rules and email formatting | Split by reason to change |
 | **O**pen–closed | Extend behaviour without modifying existing code | Every new variant edits the same `switch` | Strategy/polymorphism/registry |
 | **L**iskov substitution | Subtypes must be usable wherever the base type is expected | Overrides throwing "not supported", type checks on subclasses | Fix the hierarchy or use composition |
 | **I**nterface segregation | Clients shouldn't depend on methods they don't use | Fat interfaces; fakes implementing 20 unused methods | Smaller, role-based interfaces |
-| **D**ependency inversion | High-level policy depends on abstractions, not details | Domain code importing the database driver | Ports owned by the domain; adapters implement them |
+| **D**ependency inversion | High-level policy (the business rules) depends on abstractions, not on details (databases, frameworks) | Domain code importing the database driver | **Ports** (interfaces) owned by the domain; **adapters** implement them |
 
 ### Clean code basics
 
 - **Names reveal intent:** `elapsedDays` not `d`; `isEligibleForRefund()` not `check()`; use domain language.
-- **Functions do one thing** at one level of abstraction; prefer few parameters (introduce a parameter object when they grow); avoid boolean flag parameters that switch behaviour.
+- **Functions do one thing** at one level of abstraction (not mixing high-level steps with low-level details); prefer few parameters (introduce a **parameter object** that groups them when they grow); avoid boolean flag parameters that switch behaviour.
 - **Command–query separation:** functions either change state or return information, not both (where practical).
-- **Small, cohesive modules** with clear public interfaces; hide details.
-- **Explicit error handling:** don't swallow errors; use typed results or exceptions consistently; fail fast on programmer errors.
+- **Small, cohesive modules** (whose contents belong together) with clear public interfaces; hide details.
+- **Explicit error handling:** don't swallow errors; use typed results or exceptions consistently; **fail fast** (stop immediately) on programmer errors.
 - **Comments explain *why*, not *what*** — the code says what; comments capture intent, constraints, trade-offs and links to decisions.
 - **Formatting is automated** (Prettier, gofmt) — never debated.
 - **Tests** document behaviour and enable refactoring.
@@ -75,7 +94,7 @@ export function price(items: any[], code: string, member: boolean) {
 }
 ```
 
-**Step 1: pin the current behaviour.** Characterisation tests record what the code does today, including the edge cases nobody remembers deciding:
+**Step 1: pin the current behaviour.** **Characterisation tests** record what the code does today, including the edge cases nobody remembers deciding:
 
 ```ts
 it.each([
@@ -92,7 +111,7 @@ it.each([
 1. **Rename and type** the inputs (`LineItem`, `promoCode`, `isMember`), so the compiler helps from now on.
 2. **Extract** `subtotal` and `roundToPence`, so the main function reads at one level of abstraction.
 3. **Replace the `if` chain with a lookup of promotions.** Marketing adds a code every month, so this is real, recurring variation, which is where the open–closed principle pays off. A `Map` avoids an accidental match on inherited object keys such as `"constructor"`.
-4. **Name the magic number** (`MEMBER_RATE`).
+4. **Name the magic number** (an unexplained literal value, here `0.95`, becomes `MEMBER_RATE`).
 
 ```ts
 type LineItem = { unitPrice: number; quantity: number };
@@ -114,7 +133,7 @@ export function price(items: LineItem[], promoCode: string, isMember: boolean) {
 }
 ```
 
-**Step 6 is different, and gets its own pull request.** Prices are floating-point numbers, so `0.1 + 0.2` problems can creep into totals. Switching to integer minor units (or a `Money` value object) *changes behaviour* in rare rounding cases. Refactoring and behaviour changes don't belong in the same commit, because then the tests can't tell you which one broke something.
+**Step 6 is different, and gets its own pull request.** Prices are floating-point numbers, so `0.1 + 0.2` problems can creep into totals. Switching to integer **minor units** (pence) or a `Money` **value object** (a small immutable type that bundles amount and currency) *changes behaviour* in rare rounding cases. Refactoring and behaviour changes don't belong in the same commit, because then the tests can't tell you which one broke something.
 
 Note what was left alone: `isMember` is still a boolean. It's data about the customer, not a flag that switches the function into a different mode, so splitting the function wouldn't help.
 
@@ -122,7 +141,7 @@ Note what was left alone: `isMember` is still a boolean. It's data about the cus
 
 - **High cohesion:** things that change together live together.
 - **Low coupling:** modules depend on few, stable interfaces of others.
-- **Connascence** (a finer-grained vocabulary) describes kinds of coupling — name, type, meaning, position, timing — and favours weaker forms across module boundaries.
+- **Connascence** (a finer-grained vocabulary: two pieces of code are connascent if changing one forces a change in the other) describes kinds of coupling — name, type, meaning, position, timing — and favours weaker forms across module boundaries.
 
 ### Duplication: DRY, properly understood
 
@@ -130,9 +149,11 @@ DRY ("Don't Repeat Yourself") is about **knowledge**: each business rule should 
 
 ### Code smells (signals to refactor)
 
-Long function, large class, long parameter list, primitive obsession (strings for emails, money as numbers), feature envy (method using another object's data more than its own), shotgun surgery (one change touches many files), divergent change (one module changes for many reasons), speculative generality, dead code, deep nesting, magic numbers.
+Long function, large class, long parameter list, **primitive obsession** (strings for emails, money as plain numbers), **feature envy** (a method using another object's data more than its own), **shotgun surgery** (one change touches many files), **divergent change** (one module changes for many reasons), **speculative generality** (flexibility added for needs that never came), dead code, deep nesting, magic numbers.
 
 ## How It Works
+
+The flowchart shows how refactoring fits into everyday feature work: if the code is hard to change, make it easy first in small, tested steps, then make the change. The sequence shows dependency inversion at run time: the use case calls interfaces, and the composition root supplies the real adapters.
 
 ```mermaid
 flowchart LR
@@ -186,7 +207,7 @@ The arrows of *source-code* dependency point the other way from the calls. `Post
 | Practice | Use when | Avoid / be careful when | Trade-off |
 |---|---|---|---|
 | Extracting small functions | Long functions mixing levels of abstraction | Extraction scatters logic across dozens of trivial functions | Readability vs fragmentation |
-| Introducing interfaces (DIP) | Boundaries to infrastructure, multiple implementations, testing seams | Single implementation inside one module with no foreseeable variation | Flexibility vs indirection |
+| Introducing interfaces (**DIP**, the dependency inversion principle) | Boundaries to infrastructure, multiple implementations, testing seams | Single implementation inside one module with no foreseeable variation | Flexibility vs indirection |
 | Removing duplication | Same knowledge/rule duplicated | Coincidental similarity | Single source of truth vs coupling |
 | Comments | Why, constraints, non-obvious trade-offs | Restating what code does | Context vs staleness |
 | Exceptions vs result types | Exceptions for unexpected failures; results for expected outcomes | Mixing styles inconsistently | Clarity vs ceremony |
@@ -261,7 +282,7 @@ Definition, concrete example, mechanisms and pragmatism about where to apply it.
 **Level:** Foundation
 
 **Model answer:**
-LSP (Barbara Liskov): **objects of a subtype must be usable anywhere the base type is expected without breaking correctness**. Subtypes must honour the base type's contract: accept at least the same inputs (no stronger preconditions), guarantee at least the same results (no weaker postconditions), keep invariants, and not throw new unexpected exceptions.
+LSP (the Liskov substitution principle, from the computer scientist Barbara Liskov): **objects of a subtype must be usable anywhere the base type is expected without breaking correctness**. Subtypes must honour the base type's contract: accept at least the same inputs (no stronger **preconditions**, what must be true before a call), guarantee at least the same results (no weaker **postconditions**, what's guaranteed afterwards), keep invariants, and not throw new unexpected exceptions.
 
 Classic violation: `Square extends Rectangle` — setting width on a square also changes height, breaking code that assumes independent width and height. Practical smells: overrides that throw `NotSupported`, callers checking `instanceof` to special-case subclasses, empty method implementations.
 
@@ -366,7 +387,7 @@ Guidelines:
 - Wait for the **rule of three** before abstracting incidental similarity.
 - When an abstraction starts accumulating parameters and conditionals for different callers, **inline it back** and re-split ("duplication is far cheaper than the wrong abstraction" — Sandi Metz).
 - Consolidate truly shared knowledge (tax rates, validation rules, API contracts) in one place, often with types or schemas generated from a single source.
-- In tests, some duplication improves readability (DAMP: descriptive and meaningful phrases).
+- In tests, some duplication improves readability (**DAMP**: descriptive and meaningful phrases, so each test reads on its own).
 
 **What the interviewer is looking for:**
 Knowledge vs textual duplication, the wrong-abstraction trap, rule of three, and test readability nuance.
