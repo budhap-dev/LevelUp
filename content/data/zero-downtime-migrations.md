@@ -6,26 +6,42 @@ tags: [migrations, schema, postgres, cdc]
 level: Senior
 estimatedMinutes: 75
 related: [databases-sql-nosql, data-modelling, ci-cd-pipelines, architecture-patterns]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- During a rolling or blue/green deploy, **old and new code run against the same database at the same time**. Every schema change must therefore work with both versions. Breaking changes are split into several backward-compatible steps: **expand → migrate → contract** (also called parallel change).
-- The danger in DDL is usually **locks, not duration**. A statement that needs a brief exclusive lock can queue behind a long transaction and block every query behind it. Always set a **`lock_timeout`**, and use the online variants: `CREATE INDEX CONCURRENTLY`, `NOT VALID` constraints followed by `VALIDATE`, and MySQL's `ALGORITHM=INSTANT`.
-- **Backfills** run as small, idempotent, resumable batches, throttled by replication lag. Never as one giant `UPDATE`.
-- Moving data **between stores or services** uses change data capture (or an outbox) instead of application dual writes, then shadow reads and automated comparison before an incremental, reversible cutover.
-- Run migrations as a **separate, single step in the pipeline**, not on application startup. Contract steps ship only after every running version has stopped using the old shape.
+- A **migration** changes a database's structure (its **schema**) or moves its data. During a deploy that replaces servers gradually (a **rolling** deploy) or switches between two copies (**blue/green**), **old and new code run against the same database at the same time**. Every schema change must therefore work with both versions. Breaking changes are split into several backward-compatible steps: **expand → migrate → contract** (also called **parallel change**).
+- The danger in **DDL** (data definition language: `CREATE`, `ALTER` and `DROP` statements) is usually **locks, not duration**. A statement that needs a brief exclusive lock can queue behind a long transaction and block every query behind it. Always set a **`lock_timeout`**, and use the online variants: `CREATE INDEX CONCURRENTLY`, `NOT VALID` constraints followed by `VALIDATE`, and MySQL's `ALGORITHM=INSTANT`.
+- **Backfills** (filling a new column or table with existing data) run as small batches that are **idempotent** (safe to rerun) and **resumable**, slowed down whenever **replicas** (read-only copies of the database) fall behind. Never run one as a single giant `UPDATE`.
+- Moving data **between databases or services** uses **change data capture** (CDC: streaming every change from the database's log) or an **outbox**, rather than having the application write to both. Then compare results with **shadow reads** before an incremental, reversible **cutover** (switching to the new system).
+- Run migrations as a **separate, single step in the deployment pipeline**, not when the application starts up. Contract steps ship only after every running version has stopped using the old structure.
 
 ## Core Concepts
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Migration | A change to a database's schema or data, applied as part of a release. |
+| Schema | The database's structure: tables, columns, types, indexes and constraints. |
+| DDL / DML | **DDL** changes structure (`CREATE`, `ALTER`, `DROP`). **DML** changes data (`INSERT`, `UPDATE`, `DELETE`). |
+| Lock | A database's way of making operations wait for each other. Some schema changes need an **exclusive** lock that blocks everything else on the table. |
+| Rolling / blue-green / canary deploy | Ways of releasing gradually, so old and new versions run side by side for a while. |
+| Expand and contract | Making a breaking change in safe steps: add the new structure, move to it, then remove the old one. |
+| Backfill | Filling new structures with existing data, in batches. |
+| Replication lag | How far behind a replica is from the primary database. |
+| CDC | Change data capture: reading a database's log of changes to copy them elsewhere continuously. |
+| WAL / binlog | PostgreSQL's **write-ahead log** and MySQL's **binary log**: the database's record of every change. |
+| Cutover | The moment traffic or writes switch from the old system to the new one. |
 
 ### Why "just run the migration" breaks production
 
 A deploy is not instantaneous:
 
 1. **Rolling deploys** replace instances one by one. For minutes, version N and N+1 both serve traffic.
-2. **Blue/green and canary** releases keep the old version alive on purpose, so you can roll back.
+2. **Blue/green** (two complete environments, switched over) and **canary** releases (a small share of traffic goes to the new version first) keep the old version alive on purpose, so you can roll back.
 3. **Rollbacks** put version N back in front of a schema that N+1 changed.
 4. **Async consumers, batch jobs and other services** may read the table on their own release schedule.
 
@@ -38,7 +54,7 @@ Break every incompatible change into compatible steps, each shipped and verified
 | Phase | Schema | Code |
 |---|---|---|
 | **Expand** | Add the new structure (column, table, index). It is nullable or has a default, and the old structure stays untouched | Old code ignores it |
-| **Migrate (write)** | — | New code writes **both** old and new, or a trigger keeps them in sync |
+| **Migrate (write)** | — | New code writes **both** old and new, or a database **trigger** (code the database runs automatically on each change) keeps them in sync |
 | **Backfill** | Copy historical data into the new structure in batches | — |
 | **Migrate (read)** | — | Switch reads to the new structure, behind a flag so you can switch back |
 | **Contract** | Drop the old structure, add final constraints | Stop writing the old structure first, then drop it in a later release |
@@ -46,6 +62,8 @@ Break every incompatible change into compatible steps, each shipped and verified
 Each step is a separate deploy, and you can stop or roll back at any of them. The cost is calendar time, and that is the trade you're making for zero downtime.
 
 ### Lock behaviour you must know (PostgreSQL)
+
+"Safe online" means it can run while the application is serving traffic without blocking it. **`ACCESS EXCLUSIVE`** is PostgreSQL's strongest lock: it blocks even reads. A **volatile** default is one that gives a different value for each row, such as the current time. A **`NOT VALID`** constraint is enforced for new rows immediately, while the existing rows are checked later with **`VALIDATE`**.
 
 | Change | Safe online? | Notes |
 |---|---|---|
@@ -61,7 +79,7 @@ Each step is a separate deploy, and you can stop or roll back at any of them. Th
 
 ### The lock queue
 
-Even an instant `ALTER TABLE` needs an `ACCESS EXCLUSIVE` lock for a moment. If a long-running transaction (a report, an idle-in-transaction connection) holds any lock on the table, the `ALTER` waits, and **every new query on that table queues behind the waiting `ALTER`**. A metadata-only change can take the site down for as long as the long transaction runs.
+Even an instant `ALTER TABLE` needs an `ACCESS EXCLUSIVE` lock for a moment. If a long-running transaction (a report, or an **idle-in-transaction** connection that opened a transaction and never finished it) holds any lock on the table, the `ALTER` waits, and **every new query on that table queues behind the waiting `ALTER`**, because PostgreSQL grants lock requests in order. A metadata-only change can take the site down for as long as the long transaction runs.
 
 ```sql
 -- Fail fast instead of blocking everyone, then retry with backoff.
@@ -70,7 +88,7 @@ SET statement_timeout = '15min';   -- only for statements expected to run long, 
 ALTER TABLE orders ADD COLUMN currency_code text;
 ```
 
-Wrap DDL in a retry loop with jitter, and alert on long-running and idle-in-transaction sessions (`pg_stat_activity`).
+`lock_timeout` makes the statement give up if it can't get its lock in time; `statement_timeout` limits how long it may run. Wrap DDL in a retry loop with **jitter** (a random delay, so retries don't all line up), and alert on long-running and idle-in-transaction sessions (visible in the `pg_stat_activity` view).
 
 ### Worked example: the lock queue in numbers
 
@@ -120,12 +138,14 @@ ALTER TABLE orders ALTER COLUMN currency_code SET NOT NULL;   -- uses the valida
 ALTER TABLE orders DROP CONSTRAINT orders_currency_not_null;
 ```
 
-**MySQL** has its own rules. InnoDB online DDL supports `ALGORITHM=INSTANT` for adding columns (at the end since 8.0.12, at any position since 8.0.29) and `ALGORITHM=INPLACE, LOCK=NONE` for many index changes. Tools such as **gh-ost** and **pt-online-schema-change** copy the table in the background and swap it in. Always state the algorithm and lock explicitly, so MySQL fails instead of silently falling back to a blocking copy.
+**MySQL** has its own rules. Its **InnoDB** storage engine supports online DDL: `ALGORITHM=INSTANT` for adding columns (at the end since 8.0.12, at any position since 8.0.29) and `ALGORITHM=INPLACE, LOCK=NONE` for many index changes. Tools such as **gh-ost** and **pt-online-schema-change** build a changed copy of the table in the background, keep it in sync, and swap it in. Always state the algorithm and lock explicitly, so MySQL fails instead of silently falling back to a blocking copy.
 
 ### Backfills
 
 ```ts
 // Batched, idempotent, resumable backfill that throttles on replica lag.
+// Each batch takes the next 5,000 ids still missing currency_code, fills them from the stores table,
+// saves its position, and waits whenever replicas fall more than 5 seconds behind.
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const BATCH = 5_000;
@@ -161,29 +181,31 @@ export async function backfillCurrency(db: Db, startAfterId = 0n) {
 ```
 
 Principles:
-- **Walk the primary key** in ranges. Don't use `OFFSET`, which gets slower with every batch.
-- **Small transactions** (thousands of rows, well under a second each), so locks are short, WAL is spread out and vacuum keeps up.
-- **Idempotent and resumable**, with a checkpoint table. Expect to stop and restart.
-- **Throttle** on replication lag, CPU or p99 latency. Run during quieter hours if you can.
+- **Walk the primary key** in ranges ("ids after 50,000"). Don't use `OFFSET` ("skip 50,000 rows"), which has to read and discard all the skipped rows, so it gets slower with every batch.
+- **Small transactions** (thousands of rows, well under a second each), so locks are short, the WAL is written gradually, and **vacuum** (PostgreSQL's background cleanup of old row versions) keeps up.
+- **Idempotent and resumable**, with a **checkpoint** table recording progress. Expect to stop and restart.
+- **Throttle** (slow down) on replication lag, CPU or p99 latency. Run during quieter hours if you can.
 - **Verify** afterwards: count the remaining `NULL`s, and compare sampled rows.
 
 ### Moving data between stores or services
 
 Extracting a table into a new service's database, or switching storage engines, follows the same expand/contract idea at a larger scale:
 
-1. **Replicate** old → new continuously with change data capture (CDC). Debezium reads the PostgreSQL WAL or MySQL binlog, and managed options include AWS DMS and Azure's Database Migration Service. Or publish domain events through a transactional outbox. Do the initial bulk copy as a snapshot coordinated with the CDC position.
-2. **Shadow reads**: serve from the old store, read from the new one in parallel, compare, and log mismatches. Fix them until the mismatch rate is zero for a sustained period.
+1. **Replicate** old → new continuously with change data capture (CDC). Debezium reads the PostgreSQL WAL or MySQL binlog, and managed options include AWS DMS (Database Migration Service) and Azure's Database Migration Service. Or publish **domain events** (business-level events such as `OrderPlaced`) through a **transactional outbox** (events saved in the same transaction as the data, then published). Do the initial bulk copy as a **snapshot** coordinated with the CDC position, so no change is missed or applied twice.
+2. **Shadow reads**: keep serving from the old store, but also read from the new one in parallel, compare the results, and log mismatches. Fix them until the mismatch rate is zero for a sustained period.
 3. **Switch reads** gradually behind a flag, by tenant or percentage.
 4. **Switch writes.** Make the new store the source of truth, and reverse the replication direction (new → old) so rollback stays possible.
 5. **Decommission** the old path once nothing reads it, confirmed by access logs and query statistics.
 
 ### Tooling and process
 
-- **Migration tools** version and order changes: Flyway, Liquibase, Atlas, Prisma Migrate, Sqitch, EF Core migrations.
-- **Linters** catch dangerous DDL in review: `squawk` for PostgreSQL, Rails' `strong_migrations`, and Atlas's analysers.
-- **Pipeline placement**: run the expand migration as its own job *before* the application deploy, guarded by a lock so only one runner executes. Run contract migrations in a later release, after the code that used the old shape is gone everywhere.
+- **Migration tools** number, order and record which changes have been applied: Flyway, Liquibase, Atlas, Prisma Migrate, Sqitch, EF Core migrations.
+- **Linters** (automated checkers) catch dangerous DDL during code review: `squawk` for PostgreSQL, Rails' `strong_migrations`, and Atlas's analysers.
+- **Pipeline placement**: run the expand migration as its own job *before* the application deploy, guarded by a lock so only one runner executes it. Run contract migrations in a later release, after the code that used the old structure is gone everywhere.
 
 ## How It Works
+
+A column rename done safely, as four separate releases. The sequence shows a table being extracted from a monolith's database into a new service's database with CDC and shadow reads.
 
 ### Renaming a column with expand and contract
 
@@ -259,7 +281,7 @@ sequenceDiagram
 - **Contracting too early** — dropping a column while a batch job, report or another service still reads it.
 - **Application dual writes without reconciliation** — when one write fails, the stores diverge silently.
 - **Down migrations as a rollback plan** — `DROP COLUMN` in a down script destroys data written since. Roll forward, or keep schemas compatible so a code rollback is enough.
-- **ORM-generated migrations unreviewed** — the ORM may emit a table rewrite or a blocking index build for an innocent-looking model change.
+- **ORM-generated migrations unreviewed** — the **ORM** (the library that maps code objects to tables) may generate a full table rewrite or a blocking index build for an innocent-looking model change.
 
 ## Real-world Scenario
 
@@ -587,7 +609,7 @@ Access-path consolidation first, CDC over dual writes, comparison before cutover
 - **Ordering:** two concurrent requests can write A in one order and B in the other, so B ends up with the older value.
 - **Retries** after an ambiguous failure produce duplicates unless B is idempotent.
 
-Wrapping both in a distributed transaction (XA, two-phase commit) is rarely available across modern stores, couples their availability and doesn't scale well.
+Wrapping both in a distributed transaction (**XA**, the standard interface for **two-phase commit**, where a coordinator gets every system to prepare and then commit together) is rarely available across modern stores, couples their availability and doesn't scale well.
 
 Alternatives:
 - **Change data capture:** write only to A, and let a CDC connector stream A's commit log to B in commit order. One source of truth, and ordering preserved per key.
@@ -674,7 +696,7 @@ The same expand/contract principle, applied to contracts:
 - **Additive changes only** within a version: new optional fields, new enum values (only if consumers are documented to tolerate unknown values), new endpoints. Consumers must ignore unknown fields (the tolerant reader pattern).
 - **Never** rename, remove, change the type or meaning of a field, or make an optional field required, in place.
 - **Breaking changes** get a new version: a new event type (`OrderPlaced.v2`) or topic, or a new API version. Publish both in parallel during the migration window.
-- **Schema registry with compatibility rules** (Confluent Schema Registry, Azure Schema Registry), set to `BACKWARD` or `FULL` so incompatible producer changes are rejected at build or publish time.
+- **A schema registry with compatibility rules** (Confluent Schema Registry, Azure Schema Registry: services that store message formats and check changes), set to `BACKWARD` or `FULL` compatibility, so incompatible producer changes are rejected at build or publish time.
 - **Consumer-driven contract tests** (Pact) for consumers you know about, run in the producer's pipeline.
 - **Deprecation process**: announce, measure usage per consumer (who still reads v1?), set a sunset date, use `Deprecation` and `Sunset` HTTP headers for APIs, and remove only when usage reaches zero or the date passes with notice.
 - **Semantic changes** (a field's meaning changes, such as amounts now including tax) are breaking even if the schema is identical. Treat them as a new field or version.
@@ -789,7 +811,7 @@ Expand and contract applied to a table split, atomic dual writes inside one data
 |---|---|---|
 | **Dump and restore** | Hours for large databases | Simple. Fine only for small databases |
 | **`pg_upgrade --link`** | Usually minutes, mostly independent of size | Rewrites system catalogues and reuses data files. Needs a stop of the old cluster, and statistics must be rebuilt afterwards |
-| **Logical replication to a new cluster** | Seconds (a switchover) | The new version subscribes to the old one, catches up, and traffic is switched. Managed equivalents include RDS Blue/Green Deployments |
+| **Logical replication to a new cluster** (streaming row changes, rather than disk blocks, to a separate database) | Seconds (a switchover) | The new version subscribes to the old one, catches up, and traffic is switched. Managed equivalents include RDS Blue/Green Deployments |
 
 **A logical replication upgrade:**
 1. **Prepare**: check extension compatibility on the new version, find tables without primary keys (logical replication needs a replica identity), and plan for what isn't replicated: **sequences**, **DDL** and large objects.

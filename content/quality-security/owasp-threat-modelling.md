@@ -6,36 +6,61 @@ tags: [security, owasp, stride]
 level: Senior
 estimatedMinutes: 75
 related: [authentication-authorisation, devsecops]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- The **OWASP Top 10** is an awareness list of the most critical web application risk categories; **broken access control** tops it. Use it for education, and OWASP **ASVS** for testable requirements.
-- Most vulnerabilities fall into recurring classes with known defences: parameterised queries (injection), output encoding + CSP (XSS), object-level authorisation checks (IDOR), allow-listed outbound requests (SSRF), safe defaults and patching (misconfiguration, vulnerable components).
-- **Threat modelling** is structured thinking about what can go wrong, done early in design: *What are we working on? What can go wrong? What are we going to do about it? Did we do a good job?* (Shostack's four questions).
-- **STRIDE** per element/data flow on a diagram with **trust boundaries** is a practical way to find threats; prioritise by risk and record mitigations as backlog items and tests.
-- Security is a design property: least privilege, defence in depth, secure defaults, fail closed — plus automation (SAST, dependency scanning, secret scanning) and fast patching.
+- **OWASP** (the Open Worldwide Application Security Project, a non-profit) publishes the **OWASP Top 10**: an awareness list of the most critical risk categories for web applications. **Broken access control** (users reaching data or actions they shouldn't) tops it. Use the list for education, and OWASP **ASVS** (the Application Security Verification Standard) for testable requirements.
+- Most vulnerabilities fall into recurring classes with known defences:
+  - **injection** → parameterised queries;
+  - **XSS** (cross-site scripting: attacker script running in users' browsers) → output encoding plus a **CSP** (Content Security Policy);
+  - **IDOR** (reaching other people's records by changing an id) → object-level authorisation checks;
+  - **SSRF** (tricking your server into calling internal systems) → allow-lists for outbound requests;
+  - misconfiguration and vulnerable components → safe defaults and patching.
+- **Threat modelling** is structured thinking about what could go wrong, done early in design. Adam Shostack's four questions frame it: *What are we working on? What can go wrong? What are we going to do about it? Did we do a good job?*
+- **STRIDE** (six categories of threat) applied to each part and each data flow of a diagram with **trust boundaries** (the lines where data passes between areas of different trust) is a practical way to find threats. Prioritise them by risk, and record the fixes as backlog items and tests.
+- Security is a design property: **least privilege** (only the access that's needed), **defence in depth** (several independent layers), secure defaults and **failing closed** (denying when in doubt), plus automation (**SAST**, static code scanning; dependency scanning; secret scanning) and fast patching.
 
 ## Core Concepts
+
+### Why this matters
+
+Most breaches don't involve clever, novel attacks. They exploit the same few mistakes again and again: a missing ownership check, user input pasted into a SQL query, a URL-fetching feature that can reach internal systems, a default password left in place. Knowing these classes and their standard defences prevents most of them. Threat modelling then catches the design-level mistakes specific to your system, early, when they're cheap to fix.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Vulnerability | A weakness an attacker can exploit. |
+| Threat / attacker | Something that could go wrong, and someone who might deliberately cause it. |
+| Attack surface | All the points where an attacker could interact with the system. |
+| Trust boundary | A line between parts of a system with different levels of trust, such as the internet and your API. |
+| Injection | Untrusted input being interpreted as code or commands (SQL, shell, templates). |
+| XSS | Cross-site scripting: an attacker's script running in other users' browsers on your site. |
+| CSRF | Cross-site request forgery: another site making the victim's browser send requests to yours. |
+| SSRF | Server-side request forgery: making your server send requests to places the attacker chooses. |
+| IDOR / BOLA | Insecure direct object reference, also called broken object-level authorisation: accessing someone else's data by changing an id. |
+| STRIDE | Six threat categories: Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege. |
+| Data-flow diagram (DFD) | A diagram of the system's parts, data stores and the data flowing between them, used for threat modelling. |
 
 ### OWASP Top 10 (2025 edition)
 
 | # | Category | Typical example | Core defence |
 |---|---|---|---|
-| A01 | Broken Access Control (now includes SSRF) | `/api/invoices/123` returns another customer's invoice (IDOR); a fetch-URL feature reaches the cloud metadata endpoint | Server-side, deny-by-default, object-level checks; egress allow-lists |
-| A02 | Security Misconfiguration | Debug endpoints in prod, default creds, public bucket | Hardened defaults, IaC + policy checks |
-| A03 | Software Supply Chain Failures | Log4Shell in a transitive dependency; a compromised package or build step | SCA, SBOMs, pinned and verified dependencies, protected pipelines |
-| A04 | Cryptographic Failures | Passwords hashed with SHA-1; PII sent over HTTP | TLS everywhere, Argon2id/bcrypt, managed keys |
+| A01 | Broken Access Control (now includes SSRF) | `/api/invoices/123` returns another customer's invoice (IDOR); a fetch-URL feature reaches the **cloud metadata endpoint** (an internal address that hands out the server's credentials) | Server-side, deny-by-default, object-level checks; **egress** (outbound traffic) allow-lists |
+| A02 | Security Misconfiguration | Debug endpoints in production, default credentials, a public storage bucket | Hardened defaults, infrastructure as code with policy checks |
+| A03 | Software Supply Chain Failures | **Log4Shell** (a severe 2021 flaw in the Log4j logging library) in a **transitive dependency** (a dependency of a dependency); a compromised package or build step | **SCA** (scanning dependencies for known vulnerabilities), **SBOMs** (lists of every component), pinned and verified dependencies, protected pipelines |
+| A04 | Cryptographic Failures | Passwords hashed with SHA-1; **PII** (personal data) sent over plain HTTP | TLS everywhere, Argon2id or bcrypt for passwords, managed keys |
 | A05 | Injection (incl. XSS) | `"SELECT ... WHERE id = " + id` | Parameterised queries, encoding, validation |
-| A06 | Insecure Design | No rate limit on OTP verification | Threat modelling, secure design patterns |
-| A07 | Authentication Failures | Credential stuffing, weak session handling | MFA, rate limits, secure sessions |
-| A08 | Software or Data Integrity Failures | Unsigned updates, insecure deserialisation | Signing, integrity checks, safe deserialisation |
+| A06 | Insecure Design | No rate limit on checking **OTPs** (one-time passcodes), so they can be guessed | Threat modelling, secure design patterns |
+| A07 | Authentication Failures | **Credential stuffing** (trying usernames and passwords leaked from other sites), weak session handling | MFA, rate limits, secure sessions |
+| A08 | Software or Data Integrity Failures | Unsigned updates, insecure **deserialisation** (turning untrusted data back into objects, which can run code) | Signing, integrity checks, safe deserialisation |
 | A09 | Security Logging & Alerting Failures | Breach undetected for months | Audit logs, alerting, incident response |
 | A10 | Mishandling of Exceptional Conditions | An error path fails open and skips an authorisation check | Fail closed, centralised error handling, tests for error paths |
 
-Compared with the 2021 edition, SSRF was folded into Broken Access Control, Vulnerable & Outdated Components widened into Software Supply Chain Failures, and Mishandling of Exceptional Conditions is new. Related lists: **OWASP API Security Top 10** (2023) and **OWASP Top 10 for LLM Applications**.
+Compared with the 2021 edition, SSRF was folded into Broken Access Control, Vulnerable & Outdated Components widened into Software Supply Chain Failures, and Mishandling of Exceptional Conditions is new. Related lists: the **OWASP API Security Top 10** (2023) and the **OWASP Top 10 for LLM Applications** (for products built on large language models).
 
 ### Key vulnerability classes and defences
 
@@ -48,43 +73,51 @@ await db.query(`SELECT * FROM users WHERE email = '${email}'`);
 await db.query('SELECT * FROM users WHERE email = $1', [email]);
 ```
 
-Also applies to OS commands (avoid shells; pass argument arrays), LDAP, NoSQL operators (`{"$gt": ""}` in MongoDB queries), template engines.
+A **parameterised query** sends the SQL and the values separately, so the database never treats a value as code. The same idea applies to operating-system commands (don't build a shell command string; pass the arguments as an array), **LDAP** directory queries, NoSQL query operators (an input of `{"$gt": ""}` in a MongoDB query matches everything) and template engines.
 
 **Cross-site scripting (XSS)** — attacker script runs in victims' browsers:
-- Context-aware **output encoding** (frameworks like React escape by default; `dangerouslySetInnerHTML`/`v-html` bypass it).
-- Sanitise rich HTML with a maintained sanitiser (DOMPurify, sanitize-html).
-- **Content Security Policy** (nonce-based `script-src`, no `unsafe-inline`) as defence in depth; `HttpOnly` cookies limit token theft.
+- **Output encoding** suited to where the text goes (HTML, an attribute, a URL), so user text is displayed as text, not run as code. Frameworks such as React do this by default; `dangerouslySetInnerHTML` and Vue's `v-html` bypass it.
+- When users may submit rich HTML, clean it with a maintained **sanitiser** (DOMPurify, sanitize-html) that strips dangerous parts.
+- A **Content Security Policy** (an HTTP header listing which scripts the browser may run, ideally by **nonce**, a random value per page, and without `unsafe-inline`) as defence in depth. `HttpOnly` cookies stop scripts reading session cookies.
 
-**CSRF** — a malicious site makes the victim's browser send authenticated requests: `SameSite` cookies (Lax/Strict), anti-CSRF tokens for state-changing requests, check `Origin`.
+**CSRF** — a malicious site makes the victim's browser send requests to your site, which carry the victim's cookies. Defences: `SameSite` cookies (`Lax` or `Strict`), **anti-CSRF tokens** (a secret value in each form that another site can't know) for requests that change things, and checking the `Origin` header.
 
-**SSRF** — server fetches attacker-controlled URLs, reaching internal services or cloud metadata (`169.254.169.254`): allow-list destinations, resolve and validate IPs (block private/link-local ranges, re-check after redirects/DNS rebinding), separate egress network, IMDSv2 on AWS.
+**SSRF** — your server fetches a URL the attacker supplied, reaching internal services or the cloud metadata service (`169.254.169.254`). Defences: allow-list destinations; resolve the name and validate the IP address (block private and **link-local** ranges, and re-check after redirects and **DNS rebinding**, where a name resolves to a safe address at check time and an internal one at fetch time); a separate network for outbound traffic; and **IMDSv2** on AWS (a metadata service version that requires a session token).
 
-**Broken object-level authorisation** — check ownership/tenancy on every object access; derive tenant/user from the authenticated context, never from the request body.
+**Broken object-level authorisation** — check ownership and tenant on every access to an object. Take the tenant and user from the authenticated session or token, never from the request body.
 
 ### Threat modelling
 
 **Shostack's four questions:**
-1. **What are we working on?** — a data-flow diagram: external entities, processes, data stores, data flows, and **trust boundaries** (internet ↔ edge, service ↔ database, tenant ↔ tenant, your account ↔ vendor).
-2. **What can go wrong?** — STRIDE per element and per boundary-crossing flow; attack trees for high-value goals; abuse cases.
-3. **What are we going to do about it?** — mitigate, eliminate (remove the feature/data), transfer (insurance, vendor), or accept (documented).
+1. **What are we working on?** — a **data-flow diagram**: external entities (users, partner systems), processes (services), data stores, the data flows between them, and **trust boundaries** (internet ↔ edge, service ↔ database, tenant ↔ tenant, your account ↔ vendor).
+2. **What can go wrong?** — STRIDE for each element and each flow that crosses a boundary; **attack trees** (diagrams breaking an attacker's goal into the ways to achieve it) for high-value goals; and **abuse cases** (user stories written from an attacker's point of view).
+3. **What are we going to do about it?** — **mitigate** (reduce the risk), **eliminate** (remove the feature or the data), **transfer** (insurance, or a vendor takes it on) or **accept** (and document the decision).
 4. **Did we do a good job?** — review coverage, verify mitigations with tests, revisit when the design changes.
 
 **STRIDE:**
 
 | Threat | Property violated | Example | Typical mitigation |
 |---|---|---|---|
-| Spoofing | Authentication | Forged JWT, stolen session | Strong auth, token validation, mTLS |
-| Tampering | Integrity | Modifying price in a request; altering messages on a queue | Server-side validation, signing, authorisation |
-| Repudiation | Non-repudiation | "I never approved that refund" | Tamper-evident audit logs |
+| Spoofing (pretending to be someone else) | Authentication | Forged JWT, stolen session | Strong authentication, token validation, mTLS |
+| Tampering (changing data) | Integrity | Modifying the price in a request; altering messages on a queue | Server-side validation, signing, authorisation |
+| Repudiation (denying having done something) | Non-repudiation | "I never approved that refund" | **Tamper-evident** audit logs (logs where any change can be detected) |
 | Information disclosure | Confidentiality | Verbose errors, IDOR, unencrypted backups | Least privilege, encryption, error hygiene |
 | Denial of service | Availability | Expensive GraphQL queries, unbounded uploads | Rate limits, quotas, timeouts, size limits |
-| Elevation of privilege | Authorisation | User calls admin endpoint; container escape | Deny-by-default authz, least privilege, sandboxing |
+| Elevation of privilege (gaining more power than allowed) | Authorisation | A user calls an admin endpoint; a **container escape** (code breaking out of its container onto the host) | Deny-by-default authorisation, least privilege, sandboxing |
 
-Other methods: **LINDDUN** (privacy threats), **PASTA** (risk-centric, attacker-focused), **attack trees**, and lightweight "threat modelling as code" in design reviews.
+Other methods: **LINDDUN** (for privacy threats), **PASTA** (risk-centred and attacker-focused), attack trees, and lightweight "threat modelling as code" in design reviews.
 
 ### Security design principles
 
-Least privilege · defence in depth · secure by default · fail closed · minimise attack surface · separation of duties · don't trust input (validate at boundaries) · keep security simple and centralised (auth libraries, policy engines) · assume breach (detect and contain).
+- **Least privilege:** every person and component gets only the access it needs.
+- **Defence in depth:** several independent layers, so one failure isn't a breach.
+- **Secure by default:** the out-of-the-box setting is the safe one.
+- **Fail closed:** when a check errors, deny rather than allow.
+- **Minimise the attack surface:** fewer endpoints, features and open ports to attack.
+- **Separation of duties:** no single person can complete a sensitive action alone.
+- **Don't trust input:** validate everything at trust boundaries.
+- **Keep security simple and centralised:** shared authentication libraries and policy engines rather than custom checks everywhere.
+- **Assume breach:** plan to detect and contain attackers who get in.
 
 ### Worked example: STRIDE on a password reset flow
 
@@ -103,7 +136,7 @@ The flow: a user enters their email, the service emails a reset link with a toke
 
 ## How It Works
 
-Threat modelling a feature: data-flow diagram with trust boundaries, then STRIDE on each crossing.
+A threat model of a file-upload feature: the diagram shows the parts, data flows and trust boundaries, with STRIDE questions on the flows that cross them. The sequence shows how an SSRF attempt is stopped at several layers.
 
 ```mermaid
 flowchart LR
@@ -169,9 +202,9 @@ sequenceDiagram
 |---|---|---|---|
 | Lightweight threat model in design review (30–60 min) | Every significant feature or architecture change | Trivial UI tweaks | Small time cost; catches design flaws early |
 | Full threat modelling workshop | New systems, high-risk data (payments, health), new trust boundaries | Low-risk internal tools | Hours of senior time; high value for critical systems |
-| OWASP ASVS as requirements | Defining a security baseline per risk level | — | Needs tailoring; L1/L2/L3 depth |
+| OWASP ASVS as requirements | Defining a security baseline per risk level | — | Needs tailoring; levels L1, L2 and L3 give increasing depth |
 | SAST | Every repo in CI | — | False positives; tune rules |
-| DAST / pen testing | Before major launches, regularly for internet-facing apps | As the only control | Late feedback; finds runtime issues SAST misses |
+| **DAST** (dynamic testing: probing the running app) / pen testing | Before major launches, regularly for internet-facing apps | As the only control | Late feedback; finds runtime issues SAST misses |
 | Bug bounty | Mature security programme with triage capacity | Before basics are in place | Ongoing cost; real-world coverage |
 
 ## Common Pitfalls & Anti-patterns
@@ -234,7 +267,7 @@ SQL injection happens when untrusted input is concatenated into a SQL statement 
 Prevention:
 - **Parameterised queries / prepared statements** for all values — the database treats parameters as data, never as SQL. ORMs and query builders do this by default (beware raw-query escape hatches).
 - For dynamic identifiers (column names, sort order), use **allow-lists** — parameters can't bind identifiers.
-- **Least-privilege DB accounts** so even a successful injection is limited (no DDL, no access to other schemas).
+- **Least-privilege database accounts**, so even a successful injection is limited (no permission to change the schema, no access to other schemas).
 - Input validation as defence in depth (type, length, format) — not a substitute.
 - SAST rules and code review to catch string-built queries.
 
@@ -431,8 +464,8 @@ A broad threat list and layered controls covering storage, validation, scanning,
 **Level:** Senior
 
 **Model answer:**
-Severity alone (CVSS base score) produces too many "critical" findings. Prioritise by **risk in context**:
-- **Exploitability in the wild:** known exploited vulnerabilities (CISA KEV catalogue), exploit availability, and probability scores like **EPSS**.
+Severity alone (the **CVSS** base score, the standard 0–10 severity rating) produces too many "critical" findings. Prioritise by **risk in context**:
+- **Exploitability in the wild:** vulnerabilities known to be exploited (the US agency CISA's **KEV**, Known Exploited Vulnerabilities, catalogue), whether exploit code is available, and probability scores like **EPSS** (the Exploit Prediction Scoring System).
 - **Reachability:** is the vulnerable function actually called? Is the component internet-facing? Reachability analysis in modern SCA tools reduces noise dramatically.
 - **Asset criticality and exposure:** production vs dev, internet-facing vs internal, sensitive data, compensating controls (WAF rules, network isolation).
 - **Fix cost:** a patch-version bump is cheap — automate it (Renovate/Dependabot with auto-merge for passing tests).
@@ -520,7 +553,7 @@ Threats: malicious or compromised dependencies (typosquatting, maintainer accoun
 Controls:
 - **Dependencies:** lockfiles and pinned versions, a curated internal registry/proxy, automated updates with tests (Renovate/Dependabot), SCA with reachability, policies against brand-new or unmaintained packages, install scripts restricted where possible.
 - **Source integrity:** branch protection, required reviews, signed commits for sensitive repos, CODEOWNERS for critical paths.
-- **Build integrity:** ephemeral, isolated build runners; minimal CI permissions; workload identity federation instead of long-lived secrets; pinned CI actions by commit SHA; aim for **SLSA** build levels with **provenance** attestations.
+- **Build integrity:** temporary, isolated build machines; minimal CI permissions; workload identity federation instead of long-lived secrets; CI actions pinned by commit SHA; aim for **SLSA** build levels (a framework for supply-chain security) with **provenance** attestations.
 - **Artefact integrity:** sign images and packages (Sigstore/cosign), verify signatures and provenance at deploy time (admission policies), immutable registries.
 - **Transparency:** generate **SBOMs** (SPDX/CycloneDX) for every artefact; use them to answer "where are we running library X?" in minutes.
 - **Runtime:** minimal base images, read-only filesystems, least-privilege workloads; monitor for unexpected behaviour.
@@ -573,7 +606,7 @@ Applying threat modelling to new components, indirect injection awareness, autho
 **First hours — assess and contain:**
 1. Declare a security incident; assign an incident commander, comms lead, and workstreams.
 2. **Find exposure:** query SBOMs and SCA inventories, container image scans, runtime detection — which services, versions, internet-facing or not, including vendor products and transitive dependencies.
-3. **Mitigate immediately where patching isn't instant:** WAF rules for known exploit patterns, configuration flags that disable the vulnerable feature, egress restrictions (Log4Shell exploitation needed outbound LDAP/JNDI), taking non-essential exposed services offline.
+3. **Mitigate immediately where patching isn't instant:** **WAF** (web application firewall) rules for known exploit patterns, configuration flags that disable the vulnerable feature, egress restrictions (exploiting Log4Shell needed outbound LDAP/JNDI connections), taking non-essential exposed services offline.
 4. **Detect exploitation:** search logs for indicators of compromise, enable additional monitoring; assume breach for exposed systems until shown otherwise.
 
 **Next days — remediate:**
@@ -753,7 +786,7 @@ A **red-team exercise** simulates a realistic attacker pursuing a goal, such as 
 
 **Plan it:**
 - **Goals and scope** agreed with leadership: target assets, permitted techniques, systems that are off limits, and safety rules such as no real data exfiltration and no disruption.
-- **Threat-led:** base the scenarios on realistic threat intelligence about who targets your sector and how. Regulated financial entities may be required to do this; the EU's DORA requires threat-led penetration testing for significant firms, following the TIBER-EU framework.
+- **Threat-led:** base the scenarios on realistic **threat intelligence** (information about who attacks your sector and how). Regulated financial entities may be required to do this; the EU's DORA (Digital Operational Resilience Act) requires threat-led penetration testing for significant firms, following the TIBER-EU framework.
 - **A small "white team"** knows about the exercise and can stop it. The defenders (the blue team) usually don't know, so their real response is tested.
 - **Legal approval and written authorisation** for the testers.
 
