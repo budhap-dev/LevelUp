@@ -6,41 +6,61 @@ tags: [integration, eip, ipaas, esb, saas, legacy, reconciliation]
 level: Senior
 estimatedMinutes: 75
 related: [api-styles, messaging-event-streaming, architecture-patterns, data-engineering-basics, domain-driven-design, enterprise-architecture]
-lastReviewed: 2026-11-29
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- **There are four basic integration styles**: file transfer, a shared database, remote procedure calls and messaging. Each trades coupling, timeliness and reliability differently, and most estates need all four somewhere.
-- **The topology matters as much as the style.** Point-to-point is fine for a few connections and unmanageable at a few hundred. Hubs (ESBs) and iPaaS centralise mediation but can become bottlenecks of their own.
-- **Protect your model from theirs.** An anti-corruption layer translates between an external system's model and your domain, so a SaaS product's or a mainframe's quirks don't leak everywhere.
+- **Integration** means getting separate systems (your services, bought software, partners, old mainframes) to share data and work together. **There are four basic integration styles**: file transfer, a shared database, **remote procedure calls** (one system calling another directly and waiting) and messaging. Each trades off **coupling** (how dependent the systems become), timeliness and reliability differently, and most organisations need all four somewhere.
+- **The topology** (the overall shape of the connections) **matters as much as the style.** Connecting each pair of systems directly (**point-to-point**) is fine for a few connections and unmanageable at a few hundred. Central hubs (an **ESB**, enterprise service bus) and **iPaaS** (integration platforms as a service) centralise the work but can become bottlenecks of their own.
+- **Protect your model from theirs.** An **anti-corruption layer** translates between an external system's way of describing things and your own, so a SaaS product's or a mainframe's quirks don't leak everywhere.
 - **Integrations fail quietly.** Design for retries, duplicates, out-of-order data and partial failure, then **reconcile**: compare the systems regularly and repair differences, because something will eventually be missed.
 - **SaaS integration is mostly about limits**: rate limits, bulk APIs, webhook reliability and data ownership. Plan the call budget before writing code.
 
 ## Core Concepts
 
+### Why this matters
+
+A company's order system must stay in step with its CRM, its ERP, a warehouse partner and a 30-year-old mainframe. Each speaks a different language, has different limits and fails in different ways. Integrations are where data quietly goes missing: a webhook is dropped, a file arrives half-written, an API limit is hit at 3 a.m. This topic covers the standard styles and patterns for connecting systems, and the habits that make integrations dependable: translation layers, retries and duplicates handled by design, and regular reconciliation.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Integration | Connecting separate systems so they exchange data or trigger each other's actions. |
+| System of record | The system that holds the authoritative version of some data, such as the CRM for customers. |
+| CRM / ERP | **Customer relationship management** software (customers, sales); **enterprise resource planning** software (finance, stock, orders). |
+| Coupling | How much one system depends on another being available, or on its internal design. |
+| Broker | Software that holds messages between systems, such as Kafka or RabbitMQ. |
+| ESB / iPaaS | An **enterprise service bus** is a central hub that routes and transforms messages. **iPaaS** is a cloud service offering the same, with ready-made connectors. |
+| Webhook | An HTTP call a system makes to yours when something happens. |
+| CDC | Change data capture: reading a database's change log to stream every change elsewhere. |
+| Idempotent | Safe to process twice: repeating it changes nothing. |
+| Reconciliation | Regularly comparing two systems' data and fixing differences. |
+| Anti-corruption layer | A translation layer that keeps another system's model out of yours. |
+
 ### The four integration styles
 
-From *Enterprise Integration Patterns* (Hohpe and Woolf):
+From the book *Enterprise Integration Patterns* (Hohpe and Woolf, 2003):
 
 | Style | How it works | Strengths | Costs |
 |---|---|---|---|
 | **File transfer** | One system writes a file, another reads it later | Simple, works with anything, good for bulk | Latency (often a day), partial files, silent failures |
 | **Shared database** | Systems read and write the same tables | Immediate consistency, no extra infrastructure | Tight coupling: nobody can change the schema |
-| **Remote procedure call** (REST, gRPC, SOAP) | One system calls another and waits | Simple model, immediate answer | Temporal coupling: both must be up; failures cascade |
+| **Remote procedure call** (REST, gRPC, SOAP) | One system calls another and waits | Simple model, immediate answer | **Temporal coupling**: both must be up at the same moment, and failures **cascade** (spread to callers) |
 | **Messaging** | Systems exchange messages through a broker | Decoupled in time, buffers load, retries | More moving parts, eventual consistency, duplicates |
 
 ### Topologies
 
 - **Point-to-point**: each pair of systems connects directly. With *n* systems that can reach *n(n−1)/2* connections, each with its own format, error handling and monitoring.
-- **Hub-and-spoke / ESB**: an enterprise service bus mediates everything: routing, transformation, protocol bridging and orchestration. It reduces the number of connections, but a central team often becomes the bottleneck, and business logic accumulates in the bus.
+- **Hub-and-spoke / ESB**: an enterprise service bus sits in the middle of everything and handles routing, transformation between formats, **protocol bridging** (for example turning a file into an API call) and orchestration. It reduces the number of connections, but a central team often becomes the bottleneck, and business logic accumulates in the bus.
 - **iPaaS** (integration platform as a service, such as MuleSoft, Boomi, Workato or Azure Logic Apps): a managed platform with connectors for common SaaS products, visual mapping and monitoring. Fast for SaaS-to-SaaS work, with licence cost and some lock-in.
-- **Event backbone**: systems publish business events to a broker such as Kafka, and others subscribe. "Smart endpoints, dumb pipes": logic stays in the services.
+- **Event backbone**: systems publish business events to a broker such as Kafka, and others **subscribe** (register to receive them). The principle is "smart endpoints, dumb pipes": the logic stays in the services, and the broker only delivers.
 
 ### API-led connectivity
 
-A layering popularised by MuleSoft:
+A layering popularised by the integration vendor MuleSoft:
 - **System APIs** expose a system of record (ERP, CRM, a mainframe) in a stable, cleaned-up form, hiding its quirks.
 - **Process APIs** combine system APIs into business operations, such as *create order* or *onboard customer*.
 - **Experience APIs** shape data for a particular channel, such as the mobile app or a partner portal.
@@ -48,6 +68,8 @@ A layering popularised by MuleSoft:
 It helps reuse and change isolation when many consumers need the same systems. It costs latency and extra components when applied mechanically to every integration.
 
 ### Common Enterprise Integration Patterns
+
+These are some of the named patterns from the book, now used across integration tools:
 
 | Pattern | What it does |
 |---|---|
@@ -62,18 +84,18 @@ It helps reuse and change isolation when many consumers need the same systems. I
 
 ### Canonical data models and their trap
 
-A **canonical data model** is a shared, enterprise-wide format (for example one `Customer` schema) that every integration translates into and out of. It reduces the number of mappings from *n²* towards *2n*.
+A **canonical data model** is a shared, company-wide format (for example one `Customer` schema) that every integration translates into and out of. With *n* systems, it reduces the number of translations needed from about *n²* (every pair) towards *2n* (each system to and from the shared format).
 
-**The trap:** a single enterprise-wide model of a concept like *customer* tries to satisfy every context, grows huge and optional, changes slowly, and couples every team to one committee. Domain-driven design's view is that each **bounded context** has its own model. A practical middle ground is a **small canonical model for the identifiers and the few fields that truly cross boundaries** (customer id, legal name, country), with each context free to model the rest.
+**The trap:** a single company-wide model of a concept like *customer* tries to satisfy every department, grows huge and full of optional fields, changes slowly, and ties every team to one committee. Domain-driven design's view is that each **bounded context** (each area of the business with its own vocabulary) has its own model. A practical middle ground is a **small canonical model for the identifiers and the few fields that truly cross boundaries** (customer id, legal name, country), with each context free to model the rest.
 
 ### Moving data between operational systems
 
 | Approach | Latency | Good for | Watch out for |
 |---|---|---|---|
 | Scheduled file or batch extract | Hours to a day | Bulk reference data, end-of-day financials, partners who only do files | Partial files, no record of what was skipped |
-| **ETL / ELT** jobs | Minutes to hours | Feeding a warehouse or a reporting copy | Running against live systems, transformation logic hidden in jobs |
+| **ETL / ELT** jobs (extract, transform, load: copying data and reshaping it before or after loading) | Minutes to hours | Feeding a data warehouse or a reporting copy | Running against live systems, transformation logic hidden in jobs |
 | **Change data capture (CDC)** | Seconds | Keeping read copies in sync, migrating off a legacy database without changing it | Exposes the source's internal schema, so wrap it in a translation layer |
-| **Business events** | Seconds | Telling other systems that something happened in business terms | Needs the source to publish them reliably (outbox) |
+| **Business events** | Seconds | Telling other systems that something happened in business terms | Needs the source to publish them reliably (the **outbox** pattern: save the event in the same transaction as the data) |
 | **API call** | Immediate | A consumer needs the current answer now | Couples availability, and rate limits |
 
 ### Anti-corruption layers
@@ -93,13 +115,15 @@ A company must keep **2 million customer records** in its order system in step w
 
 **Option 3: webhooks or the CRM's change events** for near real time, plus option 2 as a safety net. Webhooks are delivered at least once, can arrive out of order, and are sometimes lost, so the poll catches anything missed.
 
-**Initial load and repairs:** use the **bulk API**, which typically counts as a handful of calls per job rather than one per record: 2 million records in perhaps 10–20 batch calls.
+**Initial load and repairs:** use the **bulk API** (an endpoint for large batch jobs), which typically counts as a handful of calls per job rather than one per record: 2 million records in perhaps 10–20 batch calls.
 
-**Reconciliation:** each night, compare a hash of the key fields for every record between the bulk export and the order system, and fix differences. Expected differences: a few dozen a day, usually from out-of-order updates.
+**Reconciliation:** each night, compare a **hash** (a short fingerprint) of the key fields of every record between the bulk export and the order system, and fix any differences. Expected differences: a few dozen a day, usually from updates that arrived out of order.
 
 **The design:** webhooks for speed, a 5-minute change poll for completeness, bulk API for loads and the nightly reconciliation, and an alert if the daily call budget passes 70%.
 
 ## How It Works
+
+The sequence follows one customer change from the CRM to the ERP through an integration layer, with translation, idempotency and error handling. The diagram compares point-to-point connections with a central integration platform.
 
 ### A SaaS change reaching the ERP safely
 
@@ -247,7 +271,7 @@ The scaling problem of point-to-point, the bottleneck and logic-creep risks of E
 An **anti-corruption layer (ACL)** is a translation boundary between your domain and an external or legacy system. It converts in both directions, so your code only ever sees your own model.
 
 **What it translates:**
-- **Names and structures**: `KUNNR` to `customerNumber`, flat address fields to an address object.
+- **Names and structures**: `KUNNR` (SAP's field name for a customer number) to `customerNumber`, and flat address fields to an address object.
 - **Codes and units**: country names to ISO codes, pence to a money type.
 - **State models**: an ERP's 14 order statuses mapped to your 5.
 - **Errors and behaviour**: vendor error codes to meaningful exceptions, retries and timeouts handled in one place.
@@ -487,20 +511,20 @@ Levels of comparison, scheduled bulk comparison, handling in-flight records, cla
 
 **Model answer:**
 **Find the best interface that already exists, in roughly this order of preference:**
-1. **Existing APIs or transactions**: CICS or IMS transactions exposed through a gateway such as z/OS Connect, or an existing web service.
+1. **Existing APIs or transactions**: **CICS** or **IMS** transactions (the mainframe's transaction-processing systems) exposed through a gateway such as z/OS Connect, or an existing web service.
 2. **Message queues**: many mainframe estates already use IBM MQ, which is reliable and transactional.
-3. **Files**: batch extracts and loads, usually fixed-width records described by COBOL copybooks.
-4. **Database access or CDC** on the underlying database (Db2, VSAM through a tool), read-only.
-5. **Screen scraping** (3270 terminal emulation or RPA): a last resort, fragile and slow.
+3. **Files**: batch extracts and loads, usually fixed-width records described by **COBOL copybooks** (record-layout definitions).
+4. **Database access or CDC** on the underlying database (Db2, or VSAM files through a tool), read-only.
+5. **Screen scraping** (driving the old green-screen **3270 terminal** interface by software, or **RPA**, robotic process automation): a last resort, fragile and slow.
 
 **Wrap it in an adapter (anti-corruption layer):**
-- Translate **EBCDIC** to UTF-8, **packed decimal** (COMP-3) and implied decimal places into proper numbers, and fixed-width fields into structured data.
+- Translate **EBCDIC** (the mainframe's character encoding) to UTF-8, **packed decimal** numbers (COMP-3, two digits per byte) and implied decimal places into proper numbers, and fixed-width fields into structured data.
 - Map cryptic codes and status values into your domain's terms.
 - Expose a clean API or business events to the rest of the estate.
 
 **Respect the platform's constraints:**
 - **Batch windows**: overnight batches may lock data or make online transactions unavailable.
-- **Capacity costs**: mainframe processing is often charged by usage (MIPS or MSUs), so a chatty integration has a real bill.
+- **Capacity costs**: mainframe processing is often charged by usage (in **MIPS** or **MSUs**, units of processing capacity), so a chatty integration has a real bill.
 - **Change cycles**: changes to mainframe programs may only ship quarterly, so design so you don't need them.
 
 **Reliability:** files need control totals and checksums, queues need idempotent consumers, and everything needs reconciliation against the system of record.
@@ -552,7 +576,7 @@ A testing pyramid where most tests use simulators and recorded responses, schema
 **Approaches:**
 - **Cross-reference (xref) table**: a mapping of (system, local id) to a global id. Owned by the integration layer or a master data service, and updated whenever an integration creates a record in another system.
 - **Store the external id in each system**: many SaaS products support external id fields and upsert by external id, which makes creates idempotent.
-- **A master data management (MDM) hub** for critical entities, which matches and merges records from several sources into a golden record with its own id.
+- **A master data management (MDM) hub** for critical entities, which matches and merges records from several sources into one **golden record** (the agreed best version) with its own id.
 
 **Rules that avoid trouble:**
 - **Upsert by external id, never blind create**: a retried "create customer" must not make a second customer.
@@ -720,10 +744,10 @@ Field-level ownership, a hub with cross-references and events, echo suppression,
 **Level:** Architect
 
 **Model answer:**
-**1. Segment the partners.** Large partners usually require **EDI** (ANSI X12 in North America, EDIFACT internationally) over **AS2** or a value-added network (VAN), or their own APIs. Mid-sized partners may use APIs or SFTP files. Small partners may only manage email, a portal, or a spreadsheet upload.
+**1. Segment the partners.** Large partners usually require **EDI** (electronic data interchange: standard business document formats, ANSI X12 in North America and EDIFACT internationally) over **AS2** (a secure transport protocol for EDI) or a **value-added network** (VAN, a third-party EDI service), or their own APIs. Mid-sized partners may use APIs or **SFTP** (secure file transfer) files. Small partners may only manage email, a portal, or a spreadsheet upload.
 
 **2. Separate the layers:**
-- **Transport**: AS2 (signed and encrypted, with signed receipts called MDNs), SFTP, HTTPS APIs, or a VAN.
+- **Transport**: AS2 (signed and encrypted, with signed receipts called **MDNs**, message disposition notifications), SFTP, HTTPS APIs, or a VAN.
 - **Format**: EDI documents (orders, despatch advice, invoices), partner-specific CSV or XML, or JSON.
 - **Business documents**: your internal canonical *purchase order*, *advance shipping notice* and *invoice*, which every partner format translates into and out of.
 
@@ -732,7 +756,7 @@ A B2B gateway or EDI platform (often bought or outsourced) handles transport and
 **3. Partner onboarding as a repeatable process:** a partner profile (identifiers, transport, certificates, document versions), mapping from a template, testing with the partner, and go-live. Track onboarding time as a metric.
 
 **4. Reliability and evidence:**
-- Acknowledgements at each level: transport receipt (MDN), functional acknowledgement (997 or CONTRL), and business response (order accepted or rejected).
+- Acknowledgements at each level: transport receipt (MDN), **functional acknowledgement** (the EDI 997 or CONTRL message, confirming the document was readable), and business response (order accepted or rejected).
 - Duplicate detection on partner document numbers.
 - Monitoring of expected documents: "no orders from partner X today" is often the first sign of a problem.
 - Retention of documents for audit and disputes.
