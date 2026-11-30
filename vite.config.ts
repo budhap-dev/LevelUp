@@ -78,6 +78,9 @@ export default defineConfig(({ mode }) => {
       workbox: {
         // Fonts: only the Latin files are precached; other subsets load (and runtime-cache) if a page needs them.
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}', '**/*-latin-wght-normal-*.woff2'],
+        // The search index chunk outgrew Workbox's 2 MiB default as topics gained explanations. Keep it
+        // precached so search works offline; raise this again if a chunk approaches the new limit.
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         manifestTransforms: [scope.manifestTransform],
         navigateFallback: '/index.html',
         // Attachment links open /api/... in a new tab; those must reach the network, not the app shell.
