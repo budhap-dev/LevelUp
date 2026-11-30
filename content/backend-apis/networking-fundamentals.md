@@ -6,75 +6,98 @@ tags: [networking, http, tls, dns]
 level: Senior
 estimatedMinutes: 75
 related: [system-design, web-performance, api-styles, cloud-fundamentals]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Most "the app is slow" and "it works on my machine" problems live in the network path: **DNS → TCP → TLS → HTTP**, plus proxies, load balancers and CDNs in between. Knowing what each layer costs in round trips explains a large share of latency.
-- **Round trips dominate.** A new HTTPS connection over TCP and TLS 1.3 costs about two round trips before the first request byte. On a 150 ms intercontinental path, that's 300 ms before your server does any work. **Connection reuse, CDNs and HTTP/2 or HTTP/3** exist largely to avoid paying it again.
-- **HTTP/2** multiplexes many requests over one TCP connection, but TCP packet loss still stalls all of them. **HTTP/3 runs over QUIC (UDP)**, removing that head-of-line blocking and allowing connection migration between networks.
-- **DNS** is a distributed cache. TTLs decide how fast changes and failovers take effect, and many clients and resolvers don't honour them precisely. Plan failover with that in mind.
+- Most "the app is slow" and "it works on my machine" problems live in the network path: **DNS** (turning a name into an address) → **TCP** (opening a reliable connection) → **TLS** (encrypting it) → **HTTP** (the request itself), plus the proxies, load balancers and CDNs in between. Knowing how many **round trips** (a message there and a reply back) each layer costs explains a large share of latency.
+- **Round trips dominate.** A new HTTPS connection over TCP and TLS 1.3 costs about two round trips before the first byte of the request is sent. On a 150 ms intercontinental path, that's 300 ms before your server does any work. **Connection reuse, CDNs and HTTP/2 or HTTP/3** exist largely to avoid paying that again.
+- **HTTP/2** sends many requests at once over one TCP connection (**multiplexing**), but a single lost TCP packet still stalls all of them (**head-of-line blocking**). **HTTP/3 runs over QUIC**, a newer transport built on **UDP**, which removes that blocking and lets a connection survive a change of network.
+- **DNS** is a distributed cache. **TTLs** (time-to-live values on each record) decide how fast changes and failovers take effect, and many clients and resolvers don't honour them precisely. Plan failover with that in mind.
 - In production, most network incidents are **timeouts, exhausted connection pools, expired certificates, MTU or proxy quirks, and DNS caching**. Learn the tools: `curl -v`, `dig`, `openssl s_client`, `mtr` and `tcpdump`.
 
 ## Core Concepts
+
+### Why this matters
+
+A customer in Singapore says your API takes 1.8 seconds, while it takes 120 ms in London. The database isn't slow, and nor is the code. The time goes on opening a brand-new encrypted connection across the world for every single request: several round trips of 170 ms each before your server even sees the request. Problems like this are invisible unless you understand what happens on the network between "send" and "receive". This topic covers the layers every engineer meets daily, what each costs, and how to debug them.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Round trip (RTT) | Sending a message and getting the reply. Its time is set mostly by physical distance. |
+| Latency | The delay before something happens, such as the first byte of a response arriving. |
+| TCP / UDP | **TCP** gives a reliable, ordered stream of bytes, resending anything lost. **UDP** sends independent packets with no guarantees, which is faster and simpler. |
+| Handshake | The opening exchange that sets up a connection (TCP) or agrees encryption keys (TLS). |
+| TLS | Transport Layer Security: the encryption behind HTTPS. |
+| Certificate / CA | A **certificate** proves a server's identity. A **certificate authority (CA)** is a trusted organisation that issues them. |
+| DNS / resolver / TTL | DNS turns names into IP addresses. A **resolver** looks names up on your behalf. The **TTL** says how long an answer may be cached. |
+| Proxy / load balancer | Servers in the middle that forward traffic, spread it across backends, and often handle TLS. |
+| CDN | Content delivery network: servers worldwide that cache content and end connections close to users. |
+| Connection pool | A set of open connections kept ready for reuse, so each request doesn't pay for a new one. |
+| Packet / MTU | Data travels in **packets**. The **MTU** (maximum transmission unit) is the largest packet a link can carry, usually 1,500 bytes. |
+| NAT | Network address translation: rewriting addresses so many private machines share one public IP. |
 
 ### The layers that matter day to day
 
 | Layer | Protocols | What can go wrong |
 |---|---|---|
 | Application | HTTP/1.1, HTTP/2, HTTP/3, gRPC, WebSocket | Wrong status handling, header size limits, idle timeouts on long-lived connections |
-| Security | TLS 1.2 / 1.3, mTLS | Expired or misconfigured certificates, missing intermediate certificates, SNI issues |
-| Transport | TCP, UDP (QUIC runs over UDP) | Handshake latency, slow start, packet loss, port exhaustion, connection resets |
-| Network | IP (v4/v6), routing, NAT | Asymmetric routes, NAT timeouts, MTU and fragmentation problems, IPv6 misconfiguration |
-| Name resolution | DNS | Stale caches, wrong TTLs, resolver outages, split-horizon confusion |
+| Security | TLS 1.2 / 1.3, mTLS | Expired or misconfigured certificates, missing intermediate certificates, SNI issues (all explained below) |
+| Transport | TCP, UDP (QUIC runs over UDP) | Handshake latency, slow start, packet loss, running out of ports, connection resets |
+| Network | IP (v4/v6), routing, NAT | **Asymmetric routes** (replies taking a different path from requests), NAT timeouts, MTU and **fragmentation** problems, IPv6 misconfiguration |
+| Name resolution | DNS | Stale caches, wrong TTLs, resolver outages, **split-horizon** confusion (the same name giving different answers inside and outside the network) |
 
 ### TCP essentials
 
-- **Three-way handshake** (SYN, SYN-ACK, ACK): one round trip before any data can be sent.
-- **Reliable, ordered byte stream**: lost packets are retransmitted, and later data waits behind the gap (head-of-line blocking).
-- **Congestion control and slow start**: a new connection starts with a small congestion window and grows it, so new connections are slow for large transfers. Reused, warm connections are faster.
-- **Connection states that bite**: `TIME_WAIT` after closing (lots of short-lived outbound connections can exhaust ephemeral ports), and idle connections silently dropped by NATs, firewalls or load balancers after their idle timeout (for example AWS NAT gateways drop idle flows after 350 seconds).
+- **Three-way handshake** (SYN, SYN-ACK, ACK: "can we talk?", "yes, can we?", "yes"): one round trip before any data can be sent.
+- **Reliable, ordered byte stream**: lost packets are resent, and later data waits behind the gap (head-of-line blocking).
+- **Congestion control and slow start**: TCP doesn't know how fast the path is, so a new connection starts with a small **congestion window** (how much unacknowledged data it may send) and grows it as replies arrive. New connections are therefore slow for large transfers, and reused, "warm" connections are faster.
+- **Connection states that bite**: after closing, a connection sits in `TIME_WAIT` for a while, so making lots of short-lived outbound connections can use up the **ephemeral ports** (the temporary local port numbers each outgoing connection needs). And idle connections are silently dropped by NATs, firewalls or load balancers after their idle timeout (for example AWS NAT gateways drop idle flows after 350 seconds).
 
 ### TLS 1.3
 
 - **One round trip** for a full handshake (TLS 1.2 needed two). Combined with TCP, that's about two round trips before the first request.
-- **0-RTT resumption** lets a returning client send data in its first flight, but that early data can be **replayed** by an attacker. Only allow it for idempotent requests.
-- **Forward secrecy** is mandatory (ephemeral key exchange), and legacy ciphers are gone.
-- **Certificates**: the server presents a chain to a trusted root. Missing intermediates are a classic "works in browsers, fails in curl or Java" bug. **SNI** tells the server which hostname's certificate to present.
-- **Lifetimes are shrinking**: the CA/Browser Forum voted in 2025 to cut maximum public certificate validity in steps from 398 days to 47 days by 2029. Automate renewal (ACME, managed certificates) everywhere.
-- **mTLS**: both sides present certificates. Used for service-to-service authentication (often by a service mesh) and B2B integrations.
+- **0-RTT resumption** ("zero round trips") lets a returning client send data in its very first message, but that early data can be **replayed** (resent) by an attacker. Only allow it for idempotent requests, which are safe to repeat.
+- **Forward secrecy** is mandatory: fresh keys are created for every connection, so stealing the server's long-term key later can't decrypt recorded traffic. Old, weak ciphers are gone.
+- **Certificates**: the server presents a **chain** of certificates leading to a trusted **root** certificate the client already has. Servers that omit the **intermediate** certificates in the middle cause a classic "works in browsers, fails in curl or Java" bug, because browsers often fill the gap themselves. **SNI** (Server Name Indication) tells the server which hostname the client wants, so it can present the right certificate.
+- **Lifetimes are shrinking**: the CA/Browser Forum (the body that sets rules for public certificates) voted in 2025 to cut the maximum validity of public certificates in steps from 398 days to 47 days by 2029. Automate renewal everywhere, using **ACME** (the protocol Let's Encrypt uses) or managed certificates.
+- **mTLS** (mutual TLS): both sides present certificates, so each proves its identity. Used for service-to-service authentication (often handled by a **service mesh**) and business-to-business integrations.
 
 ### HTTP versions
 
 | Version | Transport | Key features | Limitations |
 |---|---|---|---|
-| HTTP/1.1 | TCP | Keep-alive connections, text headers | One request at a time per connection, so browsers open about 6 per origin. Head-of-line blocking per connection |
-| HTTP/2 | TCP + TLS | Binary framing, many concurrent streams on one connection, header compression (HPACK) | A single lost TCP packet stalls every stream. Server push is effectively dead (removed from Chrome) |
-| HTTP/3 | QUIC over UDP | Streams are independent at the transport level, 1-RTT (or 0-RTT) setup combining transport and TLS, connection migration when the client's IP changes | UDP may be blocked or throttled on some networks, so clients fall back. Higher CPU cost in some stacks |
+| HTTP/1.1 | TCP | **Keep-alive** (reusing a connection for several requests), text headers | One request at a time per connection, so browsers open about 6 per **origin** (scheme, host and port). Head-of-line blocking per connection |
+| HTTP/2 | TCP + TLS | Binary framing, many concurrent **streams** (requests) on one connection, header compression (HPACK) | A single lost TCP packet stalls every stream. **Server push** (sending resources before they're asked for) is effectively dead, removed from Chrome |
+| HTTP/3 | QUIC over UDP | Streams are independent at the transport level, a single round trip (or zero) to set up both transport and TLS, and **connection migration** when the client's IP address changes | UDP may be blocked or throttled on some networks, so clients fall back. Higher CPU cost in some implementations |
 
-Servers advertise HTTP/3 with the `Alt-Svc` header or the DNS `HTTPS` record, and browsers race or fall back to HTTP/2.
+Servers advertise HTTP/3 with the `Alt-Svc` header or a DNS `HTTPS` record, and browsers try it, falling back to HTTP/2 if it doesn't work.
 
 ### DNS
 
-- **Resolution**: client stub resolver → recursive resolver (ISP, corporate, or public such as 1.1.1.1 and 8.8.8.8) → root → TLD → authoritative servers. Results are cached at every step for the record's **TTL**.
-- **Records**: `A`/`AAAA` (addresses), `CNAME` (alias, which can't sit at the zone apex), `ALIAS`/`ANAME` or provider-specific apex aliases, `MX`, `TXT` (verification, SPF, DKIM), `SRV`, `CAA` (which CAs may issue certificates), and `HTTPS`/`SVCB` (advertise HTTP/3 and other connection details).
+- **Resolution**: the client's built-in **stub resolver** asks a **recursive resolver** (your ISP's, your company's, or a public one such as 1.1.1.1 or 8.8.8.8), which asks the **root** servers, then the servers for the **TLD** (top-level domain, such as `.com`), then the domain's **authoritative** servers, which hold the real answer. Results are cached at every step for the record's **TTL**.
+- **Records**: `A`/`AAAA` (IPv4 and IPv6 addresses), `CNAME` (an alias for another name, which can't be used at the **zone apex**, the bare domain such as `example.com`), `ALIAS`/`ANAME` or provider-specific apex aliases, `MX` (mail servers), `TXT` (free text used for domain verification and the email-security records **SPF** and **DKIM**), `SRV` (service locations), `CAA` (which CAs may issue certificates for the domain), and `HTTPS`/`SVCB` (advertising HTTP/3 and other connection details).
 - **TTL trade-off**: low TTLs (30–60 s) allow fast changes and failover, at the cost of more queries and more dependence on DNS availability. High TTLs are resilient and cheap, but changes are slow. Lower the TTL *before* a planned migration.
 - **Caching beyond your control**: some resolvers enforce minimum TTLs, JVMs historically cached DNS results forever when a security manager was installed (`networkaddress.cache.ttl`), and connection pools keep using old IPs until connections are recycled.
-- **Anycast**: the same IP is announced from many locations, and routing sends users to the nearest. CDNs and public DNS resolvers use it.
+- **Anycast**: the same IP address is announced from many locations, and internet routing sends each user to the nearest one. CDNs and public DNS resolvers use it.
 
 ### Proxies, load balancers and CDNs
 
-- **Reverse proxies and L7 load balancers** terminate TLS and HTTP, so the backend sees the proxy's IP. The client IP comes from `X-Forwarded-For` or the standard `Forwarded` header, which you must only trust from known proxies. Idle timeouts at each hop must be ordered: the client's keep-alive is shorter than the proxy's, and the proxy's shorter than the backend's, or you get intermittent 502s.
-- **CDNs** cache content at the edge, terminate TLS near users (saving round trips) and keep warm connections back to the origin.
+- **Reverse proxies** (servers that accept requests on behalf of backends) **and layer 7 load balancers** (which understand HTTP) **terminate** TLS and HTTP: the client's connection ends at the proxy, which opens its own connection to the backend. So the backend sees the proxy's IP address. The real client IP comes from the `X-Forwarded-For` header or the standard `Forwarded` header, which you must only trust when it comes from your own proxies, because a client can fake it. Idle timeouts at each hop must be ordered: the client's keep-alive is shorter than the proxy's, and the proxy's shorter than the backend's, or you get intermittent 502s.
+- **CDNs** cache content at the **edge** (servers near users), terminate TLS near users (saving round trips over long distances) and keep warm connections back to the **origin** (your own servers).
 
 ### Connection pooling
 
-Opening connections is expensive, so clients keep pools of warm connections. Pool problems are a common production failure:
+Opening connections is expensive (handshakes, slow start), so clients keep **pools** of open, warm connections and reuse them. Pool problems are a common production failure:
 - **Pool too small**: requests queue for a connection, and latency rises without any visible cause on the server.
 - **No timeouts on acquiring a connection**: requests hang forever when the pool is exhausted.
-- **Stale connections**: the server or a middlebox closed an idle connection, and the next request on it fails with a reset. Retry idempotent requests on a fresh connection, and set the client's idle timeout below the server's.
+- **Stale connections**: the server or a **middlebox** (a firewall, NAT or load balancer in between) closed an idle connection, and the next request on it fails with a **reset** (an abrupt close). Retry idempotent requests on a fresh connection, and set the client's idle timeout below the server's.
+
+The code below configures **undici**, the HTTP client behind Node.js's built-in `fetch`, with an explicit pool and timeouts for each stage of a request:
 
 ```ts
 // Node.js (undici, used by global fetch): an explicit pool per upstream.
@@ -92,7 +115,7 @@ setGlobalDispatcher(new Agent({
 
 ### Worked example: timeouts and a pool for a Node.js service behind a load balancer
 
-A Node.js API sits behind an AWS Application Load Balancer (idle timeout 60 s) and calls a pricing service about 600 times a second per instance. Pricing's latency is 25 ms at p50 and 60 ms at p99.
+A Node.js API sits behind an AWS Application Load Balancer (ALB, idle timeout 60 s) and calls a pricing service about 600 times a second per instance. Pricing's latency is 25 ms at p50 (the median) and 60 ms at p99 (99% of calls are faster).
 
 **Inbound: keep connections open longer than the load balancer does.**
 
@@ -108,7 +131,7 @@ server.listen(8080);
 
 With Node's default `keepAliveTimeout` of 5 seconds, Node would close idle connections the ALB still considers open, and the next request on one of them would come back as a 502.
 
-**Outbound: size the pool with Little's Law.** Connections in use ≈ requests per second × time each request holds a connection:
+**Outbound: size the pool with Little's Law** (a general rule: items in progress = arrival rate × time each spends in the system). Connections in use ≈ requests per second × time each request holds a connection:
 - Typical: 600 × 0.025 s = **15**.
 - When pricing is slow (p99 for a sustained period): 600 × 0.060 s = **36**.
 
@@ -141,17 +164,19 @@ The `AbortSignal.timeout(300)` matters most. If pricing slows down and all 40 co
 
 | Option | Direction | Notes |
 |---|---|---|
-| Short polling | Client pulls | Simple, wasteful, adds latency |
-| Long polling | Server responds when data is ready | Works everywhere, awkward at scale |
+| Short polling | Client asks repeatedly ("anything new?") | Simple, wasteful, adds latency |
+| Long polling | Client asks, and the server holds the request open until there's data | Works everywhere, awkward at scale |
 | Server-Sent Events | Server to client over HTTP | Simple, automatic reconnection, works well over HTTP/2 |
-| WebSocket | Bidirectional | Long-lived connections need sticky routing, heartbeats and careful load balancer idle timeouts |
-| WebTransport | Bidirectional over HTTP/3 | Newer, multiple streams and datagrams. Browser support is still uneven |
+| WebSocket | Both directions over one long-lived connection | Needs **sticky routing** (each client always reaching the same server), **heartbeats** (regular small messages to keep the connection alive) and careful load balancer idle timeouts |
+| WebTransport | Both directions over HTTP/3 | Newer, with multiple streams and **datagrams** (unreliable messages). Browser support is still uneven |
 
 ### Latency budget
 
-Approximate round-trip times: same AZ under 1 ms, across AZs in a region about 1–2 ms, across a continent 30–80 ms, and London to Sydney roughly 250–300 ms. The speed of light in fibre (about 200,000 km/s) sets a hard floor. A request needing 4 round trips across the Atlantic can't take less than about 300 ms, whatever the server does.
+Approximate round-trip times: within one **availability zone** (data centre) under 1 ms, across zones in a region about 1–2 ms, across a continent 30–80 ms, and London to Sydney roughly 250–300 ms. The speed of light in **optical fibre** (about 200,000 km/s) sets a hard floor. A request needing 4 round trips across the Atlantic can't take less than about 300 ms, whatever the server does.
 
 ### Debugging toolkit
+
+What each tool is for: `curl -w` breaks a request's time into stages; `dig` queries DNS directly; `openssl s_client` shows the certificate chain a server presents; `mtr` shows latency and **packet loss** at each **hop** (router) along the path; and `tcpdump` captures raw packets for analysis in **Wireshark**.
 
 ```bash
 # Where does the time go? DNS, connect, TLS, first byte, total.
@@ -165,6 +190,8 @@ sudo tcpdump -i any -nn 'host 10.0.3.12 and port 5432' -w pg.pcap   # capture fo
 ```
 
 ## How It Works
+
+What happens when a client opens a new HTTPS connection, step by step, and why HTTP/3 avoids HTTP/2's head-of-line blocking.
 
 ### A first HTTPS request
 
@@ -234,7 +261,7 @@ flowchart LR
 - **Missing intermediate certificates** — browsers work around it, but other clients fail.
 - **Trusting `X-Forwarded-For` blindly** — clients can forge it, so only accept it from known proxies.
 - **gRPC behind an L4 load balancer** — long-lived HTTP/2 connections pin all requests to one backend. Use L7 or client-side load balancing.
-- **Ignoring MTU** — VPNs, tunnels and overlays reduce the packet size. When ICMP is blocked, large packets silently disappear and connections hang after the handshake.
+- **Ignoring MTU** — VPNs, tunnels and overlay networks reduce the usable packet size. Normally a router reports "packet too big" using **ICMP** (the network's control messages). When firewalls block ICMP, large packets silently disappear, and connections hang after the handshake.
 - **0-RTT for non-idempotent requests** — replayable early data can duplicate side effects.
 - **Chatty cross-region calls** — many sequential round trips at 80 ms each add up to seconds.
 
@@ -319,7 +346,7 @@ What the TTL controls:
 Practical rules:
 - **Lower the TTL in advance** of planned changes (a day or more before, so the old long TTL has expired everywhere), then raise it again afterwards.
 - For **DNS-based failover**, use short TTLs (30–60 s), but don't rely on them alone. Some resolvers enforce minimum TTLs, application runtimes may cache, and connection pools keep talking to old IPs until connections are recycled.
-- Negative answers (NXDOMAIN) are cached too, governed by the SOA record's settings.
+- Negative answers (**NXDOMAIN**, "this name doesn't exist") are cached too, for a time set in the zone's **SOA** (start of authority) record.
 
 **What the interviewer is looking for:**
 The caching chain, the TTL trade-off, and the "lower before changing" practice.
@@ -510,7 +537,7 @@ A choice by direction and interactivity, plus the operational costs of long-live
 
 **Then by phase:**
 - **Slow DNS**: resolver problems, missing records in some regions, or a slow authoritative provider. Use `dig` against various resolvers.
-- **Slow connect or TLS**: distance (no nearby edge), packet loss (`mtr`), certificate chain size, or OCSP/CRL checks.
+- **Slow connect or TLS**: distance (no nearby edge), packet loss (`mtr`), certificate chain size, or certificate revocation checks (**OCSP** or **CRL**: asking whether a certificate has been cancelled).
 - **Slow time to first byte with a fast connection**: the server or origin. Correlate with traces and check routing (are these users hitting a distant region?).
 - **Slow download**: bandwidth or loss, large payloads, or missing compression.
 
@@ -536,7 +563,7 @@ Segmentation, phase-by-phase breakdown with concrete tools, and knowledge of com
 
 **Design:**
 1. **Anycast edge** (a CDN or global load balancer such as CloudFront, Front Door, Cloudflare or Fastly). Users connect to the nearest point of presence, where TLS terminates, saving round trips. HTTP/2 and HTTP/3 enabled.
-2. **Edge security**: WAF rules, bot and DDoS protection, rate limiting per API key, and TLS policy (TLS 1.2+, with HSTS for browser-facing hosts).
+2. **Edge security**: **WAF** (web application firewall) rules, bot and **DDoS** protection (against floods of attack traffic), rate limiting per API key, and TLS policy (TLS 1.2 or later, with **HSTS** for browser-facing hosts, which tells browsers to always use HTTPS).
 3. **Edge caching** for cacheable GETs (with correct `Cache-Control` and `Vary`), and request collapsing to protect the origin.
 4. **Origin routing**: the edge routes to the nearest healthy origin region using health checks and latency. Edge-to-origin connections are pooled and kept warm over the provider's backbone.
 5. **Origins**: two regions (for example EU and US), each behind a regional L7 load balancer. Depending on data needs, active-active (for reads, or partitioned writes by tenant home region) or active-passive.
@@ -565,8 +592,8 @@ Anycast and TLS termination near users, health-based origin routing independent 
 **Goals**: encryption in transit, strong service identity (which service is calling?), authorisation between services, and manageable certificates.
 
 **Options:**
-1. **Service mesh with automatic mTLS** (Istio, Linkerd, Cilium, or a cloud mesh): sidecars or node-level proxies (Istio's ambient mode) handle certificates, rotation and mTLS transparently. Workload identities follow SPIFFE (for example `spiffe://prod/ns/payments/sa/payments-api`). Authorisation policies allow or deny calls by identity. Also gives consistent retries, timeouts and telemetry.
-2. **Library-based mTLS** with a certificate authority (Vault PKI, cert-manager, a cloud private CA) and short-lived certificates. Fewer moving parts at runtime, but every language and service must implement it correctly.
+1. **Service mesh with automatic mTLS** (Istio, Linkerd, Cilium, or a cloud mesh): **sidecars** (a proxy beside each service) or node-level proxies (Istio's ambient mode) handle certificates, rotation and mTLS transparently. Workload identities follow **SPIFFE** (a standard for naming service identities, for example `spiffe://prod/ns/payments/sa/payments-api`). Authorisation policies allow or deny calls by identity. Also gives consistent retries, timeouts and telemetry.
+2. **Library-based mTLS** with a certificate authority (Vault PKI, cert-manager, a cloud private CA; **PKI** is public key infrastructure, the system for issuing and managing certificates) and short-lived certificates. Fewer moving parts at runtime, but every language and service must implement it correctly.
 3. **Application-level tokens** (OAuth 2.0 client credentials, or signed tokens propagated with the request) on top of TLS, for business-level authorisation and user context.
 
 **Recommended layering:** mesh mTLS for transport encryption and service identity, default-deny authorisation policies between namespaces, plus application tokens where calls act on behalf of users or need fine-grained permissions.
@@ -600,7 +627,7 @@ mTLS with workload identity, authorisation beyond encryption, operational realis
 - **Hangs after the handshake with large payloads**: MTU problems over a VPN, with ICMP blocked.
 
 **Evidence and collaboration:**
-- Packet captures on your side (`tcpdump`) at the time of failure. Who sent the RST? From which IP (the partner, or a middlebox)?
+- Packet captures on your side (`tcpdump`) at the time of failure. Who sent the **RST** (the TCP reset that abruptly closes a connection)? From which IP: the partner, or a middlebox?
 - Ask the partner for logs at their edge for the same timestamps and source IPs.
 - Escalate through a joint channel with named technical contacts. Share evidence, not blame.
 
@@ -656,7 +683,7 @@ Inventory, automation of both issuance and deployment, monitoring and policy, an
 
 **Topology:**
 - **Hub and spoke per cloud**: a transit hub (AWS Transit Gateway, Azure Virtual WAN or hub VNets) that on-premises connects to once, and that all workload networks attach to. Avoid full meshes of point-to-point links.
-- **Redundancy**: two connections from each data centre, on different devices and providers, to different cloud edge locations, plus VPN as a final backup. Test failover, including BGP route preferences.
+- **Redundancy**: two connections from each data centre, on different devices and providers, to different cloud edge locations, plus VPN as a final backup. Test failover, including the **BGP** route preferences (BGP is the routing protocol networks use to exchange routes).
 - **Routing**: BGP with deliberate route preferences and filtering, so traffic takes the expected path and a misconfiguration can't advertise routes everywhere.
 
 **Foundations that are hard to fix later:**
@@ -801,7 +828,7 @@ The business case, inventory of IPv4 assumptions, edge-first rollout relying on 
 **Model answer:**
 Attacks target different layers, so the defences are layered too:
 
-**Volumetric (L3/L4)**: UDP floods, reflection and amplification attacks (DNS, NTP, memcached) and SYN floods, measured in hundreds of Gbps or Tbps.
+**Volumetric (layers 3 and 4)**: UDP floods, **reflection and amplification** attacks (sending small spoofed requests to DNS, NTP or memcached servers that send large replies to the victim) and **SYN floods** (huge numbers of half-opened TCP connections), measured in hundreds of gigabits or terabits per second.
 - Only absorbable at the provider's edge: **anycast** networks spread the traffic across many locations. Use the cloud provider's protection (AWS Shield, Azure DDoS Protection, Cloud Armor) or a CDN.
 - Hide origins: accept traffic only from the CDN's address ranges or through private origin connectivity, so attackers can't bypass the edge.
 - SYN cookies at the edge handle SYN floods without keeping state.
