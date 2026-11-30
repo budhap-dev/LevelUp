@@ -6,19 +6,37 @@ tags: [c4, uml, documentation]
 level: Senior
 estimatedMinutes: 45
 related: [adrs-nfrs, architecture-patterns]
-lastReviewed: 2026-11-25
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Diagrams exist to **communicate with a specific audience**. Pick the level of abstraction for the reader, not to show everything you know.
-- **C4** (Simon Brown) gives four zoom levels: **Context → Containers → Components → Code**. Most teams need only the first two, kept current.
-- **Sequence diagrams** are the best tool for explaining behaviour over time: request flows, retries, async messaging and failure paths.
-- **UML** is a toolbox, not a religion. Sequence, state machine and (sometimes) class or deployment diagrams remain useful. Few teams need the rest.
-- Prefer **diagrams as code** (Mermaid, PlantUML, Structurizr DSL) stored next to the source, reviewed in pull requests and with a **legend**. A diagram without a key is ambiguous.
+- Diagrams exist to **communicate with a specific audience**. Pick the level of detail (the **level of abstraction**) for the reader, rather than trying to show everything you know.
+- **C4** (a model by Simon Brown) gives four zoom levels, like a map: **Context → Containers → Components → Code**. Most teams only need the first two, kept up to date.
+- **Sequence diagrams** are the best tool for explaining behaviour over time: how a request flows between services, retries, messages sent through queues, and failure paths.
+- **UML** (the Unified Modeling Language, a standard set of diagram types) is a toolbox, not a religion. Sequence, state machine and (sometimes) class or deployment diagrams remain useful. Few teams need the rest.
+- Prefer **diagrams as code**: diagrams written as text (Mermaid, PlantUML, Structurizr DSL), stored next to the source code, reviewed in pull requests, and drawn with a **legend** (a key explaining shapes and colours). A diagram without a key is ambiguous.
 
 ## Core Concepts
+
+### Why this matters
+
+Architecture lives in people's heads until someone draws it. A good diagram lets a new engineer understand a system in ten minutes, lets a product manager see what a change will touch, and lets a review spot a missing failure path. A bad one, with unlabelled arrows, mystery colours and boxes at five different levels of detail, misleads everyone who reads it. This topic covers which diagram answers which question, and how to keep diagrams accurate.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Abstraction level | How much detail a diagram shows: "the whole system as one box" is high, "every class" is low. |
+| C4 model | A way of drawing software architecture at four zoom levels: system context, containers, components and code. |
+| Container (in C4) | Anything separately deployed or run, or a data store: a web app, an API, a database. It does *not* specifically mean a Docker container. |
+| UML | Unified Modeling Language: a standard family of diagram types (class, sequence, state machine and more). |
+| Sequence diagram | A diagram showing messages between participants in time order, top to bottom. |
+| State machine | A model of the states something can be in (Pending, Paid, Shipped) and the allowed moves between them. |
+| ER diagram | Entity-relationship diagram: tables or entities and how they relate. |
+| Diagrams as code | Diagrams defined in text files that a tool renders, so they can be versioned and reviewed like code. |
+| Legend / key | The explanation of what each shape, colour and line style means. |
 
 ### Why diagrams go wrong
 
@@ -38,7 +56,7 @@ C4 defines **abstractions**, then diagrams at different zoom levels:
 |---|---|---|
 | Person | A user role or actor | Customer, Support agent |
 | Software system | Highest level: something that delivers value, owned by one team or org | "Order Platform", "Stripe" |
-| Container | A separately deployable or runnable unit, or a data store (*not* a Docker container specifically) | SPA, API service, PostgreSQL DB, Kafka topic group, mobile app |
+| Container | A separately deployable or runnable unit, or a data store (*not* a Docker container specifically) | **SPA** (single-page web app), API service, PostgreSQL DB, Kafka topic group, mobile app |
 | Component | A grouping of related functionality inside a container, behind an interface | `PaymentController`, `PricingEngine` |
 | Code | Classes, functions | Rarely drawn by hand; generate if needed |
 
@@ -46,11 +64,11 @@ The four core diagrams:
 1. **System context:** your system as one box, its users and the external systems it interacts with. For everyone, including non-technical stakeholders.
 2. **Container:** zoom into your system and show the deployable units, their technology choices and how they communicate. For engineers, architects and operations staff. Usually the most valuable diagram.
 3. **Component:** zoom into one container. Useful for complex containers and onboarding. Optional.
-4. **Code:** UML class or ER diagrams. Mostly generated, rarely worth maintaining by hand.
+4. **Code:** UML class or ER diagrams. Mostly generated by tools, rarely worth maintaining by hand.
 
 Supplementary diagrams:
 - **System landscape:** many systems across the organisation.
-- **Dynamic:** numbered interactions for one scenario, similar to a collaboration diagram.
+- **Dynamic:** numbered interactions for one scenario, similar to UML's collaboration diagram.
 - **Deployment:** containers mapped onto infrastructure such as regions, clusters and managed services.
 
 Rules that make C4 diagrams readable:
@@ -59,6 +77,8 @@ Rules that make C4 diagrams readable:
 - Include a **title and a key or legend**, and state the scope ("Container diagram for Order Platform").
 
 ### C4 in Mermaid (diagram as code)
+
+A container diagram for an online shop, written in **Mermaid** (a text-based diagram language that GitHub and many docs sites render). Every arrow says what it means and which protocol it uses.
 
 ```mermaid
 flowchart TB
@@ -82,7 +102,7 @@ flowchart TB
   worker -->|"Creates shipments, HTTPS"| wms
 ```
 
-Mermaid also has dedicated `C4Context` and `C4Container` syntax (PlantUML-compatible, with limited control over layout). Structurizr DSL lets you define the **model once** and generate several consistent views from it, which matters once you have many diagrams.
+Mermaid also has dedicated `C4Context` and `C4Container` syntax (compatible with PlantUML, another text-based tool, but with limited control over layout). **Structurizr DSL** (a small language made for C4) lets you define the **model once** and generate several consistent views from it, which matters once you have many diagrams.
 
 ### Worked example: one model, many views (Structurizr DSL)
 
@@ -121,10 +141,12 @@ Rename "Order API" once and every view updates. Relationships declared at contai
 ### Sequence diagrams
 
 Sequence diagrams show **interactions over time** between participants. Use them for:
-- Request flows across services, including auth handshakes (OAuth, OIDC).
+- Request flows across services, including authentication handshakes (**OAuth** and **OIDC**, the standard login and authorisation protocols).
 - Async messaging, with distinct arrows for sync calls, async messages and replies.
 - **Failure and retry paths:** `alt`, `opt`, `loop` and `par` blocks make edge cases explicit.
 - Explaining a race condition or an incident timeline.
+
+The example shows an order being paid for, including what happens when the payment provider doesn't answer. An **idempotency key** is a unique id sent with a request, so the receiver can recognise a retry and not repeat the action.
 
 ```mermaid
 sequenceDiagram
@@ -164,13 +186,15 @@ Tips: keep to around 6–8 participants and one scenario per diagram, label mess
 
 ### Other UML diagrams worth knowing
 
-- **State machine diagrams:** lifecycle of an entity (order: `Pending → Paid → Shipped → Delivered`, with `Cancelled` and `Refunded` branches). Excellent for finding missing transitions and for aligning product and engineering. They map directly onto code (XState, a status enum with transition rules).
-- **Class diagrams:** domain models in DDD discussions (aggregates, value objects). Keep them conceptual, not every field.
-- **Entity-relationship diagrams:** data models and cardinalities.
-- **Activity diagrams or flowcharts:** business processes with decisions and parallel branches. BPMN is the specialist standard for business process modelling.
+- **State machine diagrams:** the lifecycle of an entity (an order: `Pending → Paid → Shipped → Delivered`, with `Cancelled` and `Refunded` branches). Excellent for finding missing transitions, and for getting product and engineering to agree. They map directly onto code (the XState library, or a status field with rules for allowed changes).
+- **Class diagrams:** domain models in Domain-Driven Design discussions (aggregates, value objects). Keep them conceptual, not every field.
+- **Entity-relationship diagrams:** data models and **cardinalities** (one-to-one, one-to-many, many-to-many).
+- **Activity diagrams or flowcharts:** business processes with decisions and parallel branches. **BPMN** (Business Process Model and Notation) is the specialist standard for business process modelling.
 - **Deployment diagrams:** largely replaced in practice by C4 deployment diagrams or cloud-specific diagrams.
 
-UML 2.5 defines 14 diagram types (7 structural and 7 behavioural). You don't need most of them day to day, but you should recognise the notation (open versus filled arrowheads, multiplicities) when you see it.
+UML 2.5 defines 14 diagram types: 7 structural (showing what exists) and 7 behavioural (showing what happens). You don't need most of them day to day, but you should recognise the notation when you see it: open versus filled arrowheads mean different things, and **multiplicities** such as `1..*` mean "one or more".
+
+The order lifecycle as a state machine:
 
 ```mermaid
 stateDiagram-v2
@@ -214,7 +238,7 @@ Workflow for diagrams that stay useful:
 |---|---|---|---|
 | Whiteboard / Excalidraw sketch | Exploring options live, workshops | It must be maintained or reviewed | Very low; disposable |
 | Mermaid in Markdown | Docs in Git, renders in GitHub/GitLab and many doc sites | Very large diagrams needing precise layout | Low; limited layout control |
-| PlantUML | Rich UML coverage, C4-PlantUML library | Teams without a rendering pipeline | Low–medium; needs rendering server/plugin |
+| PlantUML | Rich UML coverage, and the C4-PlantUML library | Teams without a rendering pipeline | Low–medium; needs a rendering server or plugin |
 | Structurizr DSL | Many consistent C4 views from one model | A single small diagram | Medium; model upkeep |
 | draw.io / Lucidchart / Visio | Polished diagrams for executives or customers | Diagrams that change often | Drift from reality; manual updates |
 | Generated from code/infra | Dependency graphs, infra topology, ER from schema | Communicating intent and design rationale | Tooling setup; often too detailed |
@@ -276,7 +300,7 @@ The four levels, their audiences and the fact that "container" doesn't mean Dock
 
 **Model answer:**
 Box-and-arrow (structural) diagrams show **what exists and what connects to what**, but not order, timing or conditions. Use a **sequence diagram** when the question is **"what happens, in what order?"**:
-- A request crossing several services, including authentication flows (OAuth authorisation code with PKCE).
+- A request crossing several services, including authentication flows (the OAuth authorisation code flow with **PKCE**, a protection against stolen authorisation codes).
 - Asynchronous messaging, where it matters that the reply comes later, or a message is published and consumed by others.
 - **Alternative and failure paths:** timeouts, retries, compensations, using `alt`, `opt`, `loop` and `par` fragments.
 - Debugging and explaining race conditions or incident timelines.
@@ -355,7 +379,7 @@ Pragmatism: knowing which diagrams give value, especially state machines, and wh
 - **Diagrams as code** (Mermaid, PlantUML, Structurizr DSL) in the repository next to the code they describe, so changes go through pull requests and reviews.
 - **Fewer, more durable diagrams:** context and container diagrams change slowly and stay useful. Avoid hand-maintained component or code diagrams, which drift quickly.
 - **Model once, many views** (Structurizr). Renaming a service updates every view.
-- **Generate where possible:** dependency graphs from the service catalogue or tracing data, infrastructure topology from Terraform state, ER diagrams from database migrations.
+- **Generate where possible:** dependency graphs from the service catalogue or tracing data, infrastructure topology from **Terraform state** (the file where the Terraform infrastructure tool records what it created), and ER diagrams from database migrations.
 - **Ownership and freshness:** an owner and a last-reviewed date on each diagram, a review at architecture changes, and stale diagrams flagged in the docs portal.
 - **Workflow hooks:** pull request templates ask "Does this change the architecture diagrams or ADRs?" Architecture reviews start from the current diagrams.
 - **Automated drift checks:** compare the services in the model with the service catalogue in CI.
@@ -380,7 +404,7 @@ Docs-as-code, minimal durable set, generation, ownership and drift detection.
 For an e-commerce system I'd show:
 - **People:** Customer, Support agent.
 - **Containers inside the system boundary:**
-  - Web shop (React SPA, served from a CDN).
+  - Web shop (React SPA, served from a **CDN**, a content delivery network).
   - Mobile app (React Native).
   - API gateway or BFF (Node.js).
   - Order service and Catalogue service.
@@ -389,7 +413,7 @@ For an e-commerce system I'd show:
   - Fulfilment worker.
 - **External systems:** payment provider, warehouse system, email provider, identity provider.
 - **Relationships, each labelled with intent and protocol:**
-  - "SPA calls BFF [HTTPS/JSON]".
+  - "SPA calls BFF [HTTPS/JSON]" (a **BFF** is a backend for frontend, an API built for one client app).
   - "Order service publishes OrderPlaced [Kafka]".
   - "Worker creates shipment [HTTPS] in Warehouse system".
   - "Order service authorises payment [HTTPS] at Payment provider".
@@ -493,7 +517,7 @@ Diagrams as thinking tools: scenario walkthroughs, failure questions and follow-
 **Level:** Architect
 
 **Model answer:**
-1. **Establish a source of truth for the inventory:** a service catalogue (Backstage or similar) where each service has an owner, a system or domain, dependencies, APIs and events, populated from metadata files in each repository and kept honest by CI.
+1. **Establish a source of truth for the inventory:** a **service catalogue** (Backstage, Spotify's open-source developer portal, or similar) where each service has an owner, a system or domain, dependencies, APIs and events, populated from metadata files in each repository and kept honest by CI.
 2. **Define a shared model:** C4 abstractions mapped onto the catalogue. Software systems or domains group services, and services are containers. Agree conventions (relationship labels, sync versus async, colours).
 3. **Produce the key views:**
    - A **system landscape** of domains and external systems for leadership and onboarding.
@@ -543,7 +567,7 @@ Transition states, not just before and after; consistent notation; flows during 
 **Level:** Architect
 
 **Model answer:**
-A **data-flow diagram (DFD)** for threat modelling shows:
+**Threat modelling** is a structured review of how a system could be attacked. Its usual diagram is a **data-flow diagram (DFD)**, which shows:
 - **External entities:** users, third parties.
 - **Processes:** services, functions.
 - **Data stores.**
@@ -743,7 +767,7 @@ An incident-oriented selection, failure paths, linking from alerts and runbooks,
 
 **Model answer:**
 They answer different questions, and together they form a lightweight but complete set:
-- **arc42** is the **structure**: a template with 12 sections (introduction and goals, constraints, context, solution strategy, building blocks, runtime view, deployment view, cross-cutting concepts, decisions, quality requirements, risks and technical debt, glossary). It tells you *what* to document.
+- **arc42** is the **structure**: a free architecture-documentation template with 12 sections (introduction and goals, constraints, context, solution strategy, building blocks, runtime view, deployment view, cross-cutting concepts, decisions, quality requirements, risks and technical debt, glossary). It tells you *what* to document.
 - **C4** provides the **diagrams** for several of those sections: context (section 3), building blocks (container and component, section 5), deployment (section 7). Sequence diagrams go in the runtime view (section 6).
 - **ADRs** are the **decisions** section (section 9): one record per decision rather than a prose chapter that gets rewritten.
 - **Quality scenarios** (section 10) link to the ADRs that address them and to the SLOs and fitness functions that verify them.
@@ -767,7 +791,7 @@ Knowing what each tool contributes (structure, visuals, decisions), how they map
 **Model answer:**
 Partly, and it's a powerful complement:
 - **Distributed tracing** (OpenTelemetry service graphs) shows which services actually call which, with request rates, latency and error rates per edge. It's always current, and it reveals undocumented dependencies.
-- **Broker metadata** shows the producers and consumers per topic, and **infrastructure state** (Terraform, cloud APIs) shows the deployment topology.
+- **Broker metadata** (from the message broker, such as Kafka) shows the producers and consumers per topic, and **infrastructure state** (Terraform, cloud APIs) shows the deployment topology.
 - **The service catalogue** adds ownership and tier.
 
 Limits:
