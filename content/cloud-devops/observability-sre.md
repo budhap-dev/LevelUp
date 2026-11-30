@@ -6,47 +6,84 @@ tags: [observability, sre, slo, opentelemetry]
 level: Architect
 estimatedMinutes: 90
 related: [docker-kubernetes, dora-metrics, system-design]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- **Monitoring** tells you *whether* known things are broken; **observability** lets you ask *new* questions about why, using high-cardinality telemetry correlated across metrics, logs, traces (and profiles).
-- **SLOs** turn reliability into a product decision. The **error budget** (100% − SLO) is the agreed amount of unreliability you can spend on shipping faster.
-- Page on **symptoms users feel** (SLO burn rate), not causes (CPU at 80%). Multi-window, multi-burn-rate alerts catch fast and slow burns with few false pages.
-- **OpenTelemetry** is the vendor-neutral standard for instrumentation; collect once, send anywhere via the OTel Collector.
-- The expensive mistakes are **unbounded metric cardinality**, logging everything, and alert fatigue.
+- **Monitoring** tells you *whether* the things you expected to break are broken. **Observability** lets you ask *new* questions about *why* something is wrong, including failures nobody predicted. It relies on **telemetry** (the data a running system emits: metrics, logs, traces and profiles) that is detailed and linked together.
+- **SRE** (site reliability engineering, Google's approach to running production systems) treats reliability as a product decision. A **service level objective (SLO)** is a reliability target, such as "99.9% of checkouts succeed". The **error budget** (100% minus the SLO) is the agreed amount of failure you can "spend" on shipping faster.
+- **Page people** (alert them urgently) on **symptoms users feel**, measured as how fast the error budget is being used up (the **burn rate**), not on internal causes such as "CPU at 80%". Combining a long and a short time window catches both sudden and slow problems with few false alarms.
+- **OpenTelemetry** is the vendor-neutral standard for producing telemetry. Instrument your code once, then send the data to any tool through the **OpenTelemetry Collector**.
+- The expensive mistakes are **unbounded metric cardinality** (labels with endless distinct values), logging everything, and **alert fatigue** (so many alerts that people stop paying attention).
 
 ## Core Concepts
 
+### Why this matters
+
+It's 3 a.m. and customers can't check out. With only basic monitoring, you see that CPU is normal, memory is normal and the servers are up, so nothing looks wrong. Support tickets pile up. With good observability, you see that checkout success dropped from 99.9% to 92% at 02:47, that every failing request spends 9 seconds waiting on the payment provider, that the failures are all in one region, and that a configuration change was deployed at 02:45.
+
+This topic covers how to get there: what data to collect, how to connect it, how to decide what "reliable enough" means, and how to alert only when users are actually affected.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Telemetry | Data a running system emits about itself: metrics, logs, traces, profiles. |
+| Metric | A number measured over time, such as requests per second or memory used. |
+| Label (attribute) | A name–value pair attached to a metric or span to describe it: `region="eu"`, `status="500"`. |
+| Cardinality | The number of distinct label combinations a metric has. Each combination is stored as a separate **time series**, so cardinality drives cost. |
+| Log | A timestamped record of one event, ideally **structured** (fields in JSON rather than free text). |
+| Trace / span | A **trace** follows one request through every service it touches. Each step in it is a **span**, with a start time, a duration and attributes. |
+| Instrumentation | Code (or an automatic agent) that produces telemetry from your application. |
+| p50 / p99 | Latency percentiles: 99% of requests are faster than the p99 value. |
+| SLI / SLO / SLA | Service level **indicator** (what you measure), **objective** (your internal target) and **agreement** (a contract with customers, with penalties). |
+| Error budget | How much failure the SLO allows over a period. |
+| Page / on-call | A **page** is an urgent alert that wakes someone up. **On-call** engineers take turns being the person paged. |
+| Runbook | Step-by-step instructions for handling a particular alert or task. |
+| Toil | Manual, repetitive operational work that could be automated. |
+
 ### Signals and how they relate
+
+Each kind of telemetry answers a different question, and each has a different cost:
 
 | Signal | Answers | Strength | Cost driver |
 |---|---|---|---|
-| Metrics | "How much / how often / how fast?" | Cheap aggregates, long retention, alerting | Number of unique label combinations (cardinality) |
+| Metrics | "How much, how often, how fast?" | Cheap aggregates, long retention, alerting | The number of unique label combinations (cardinality) |
 | Logs | "What exactly happened in this event?" | Rich detail | Volume (GB ingested) |
-| Traces | "Where did time go across services?" | Causality across hops | Span volume (sampling) |
-| Profiles | "Which code burns CPU/memory?" | Code-level hotspots | Continuous profiling overhead |
+| Traces | "Where did the time go across services?" | Shows cause and effect across hops | Span volume (reduced by sampling) |
+| Profiles | "Which code burns CPU or memory?" | Code-level hotspots | Continuous profiling overhead |
 
-Correlate them: put `trace_id` in every log line, attach **exemplars** (trace ids) to metric samples, and use the same resource attributes (`service.name`, `deployment.environment`) everywhere.
+The real power comes from **correlating** them, so you can jump from one to another:
+- put the `trace_id` in every log line;
+- attach **exemplars** (ids of example traces) to metric data points, so a spike on a graph links to a real slow request;
+- use the same **resource attributes**, which describe where telemetry came from (`service.name`, `deployment.environment`), on everything.
 
 ### Golden signals, RED and USE
 
-- **Four golden signals** (Google SRE): latency, traffic, errors, saturation.
-- **RED** for request-driven services: Rate, Errors, Duration.
-- **USE** for resources: Utilisation, Saturation, Errors.
+Three well-known checklists for what to measure first:
+
+- **The four golden signals** (from Google's SRE book): **latency** (how long requests take), **traffic** (how many), **errors** (how many fail) and **saturation** (how full the system is).
+- **RED**, for services that handle requests: **R**ate, **E**rrors, **D**uration.
+- **USE**, for resources such as CPU, disks and connection pools: **U**tilisation (how busy), **S**aturation (how much work is waiting), **E**rrors.
 
 ### SLIs, SLOs, SLAs and error budgets
 
-- **SLI:** a measured ratio of good events, e.g. `requests with status < 500 and latency < 300 ms / all requests`.
-- **SLO:** the target for that SLI over a window, e.g. 99.9% over 30 days.
-- **SLA:** a contract with penalties. It should be looser than the SLO.
-- **Error budget:** 0.1% of 30 days ≈ **43.2 minutes** of full unavailability, or the equivalent proportion of bad requests. If the budget is spent, reliability work takes priority over features. That policy needs to be agreed *in advance* with product leadership.
+**The problem:** "the site should be reliable" means nothing until you say *how* reliable, measured *how*. And 100% reliability is impossible: chasing it freezes all change.
+
+- **SLI (service level indicator):** a measured ratio of good events to all valid events. For example: requests that returned a non-error status within 300 ms, divided by all requests.
+- **SLO (service level objective):** the target for that SLI over a time window. For example: 99.9% over 30 days.
+- **SLA (service level agreement):** a contract with customers, with penalties such as refunds if it's missed. It should be looser than the SLO, so you notice problems before you owe money.
+- **Error budget:** the failure the SLO allows. 0.1% of 30 days ≈ **43.2 minutes** of complete unavailability, or the same proportion of failed requests spread out. While budget remains, teams can ship faster and take risks. If the budget is spent, reliability work takes priority over features. That policy needs to be agreed *in advance* with product leadership.
 
 ### Burn-rate alerting
 
-Burn rate = how fast you're consuming the budget relative to an even spend. Burn rate 1 uses exactly the budget over the window. The SRE Workbook recommends multi-window, multi-burn-rate alerts, for example for a 30-day SLO:
+**The problem:** a simple rule like "alert if errors exceed 1%" either pages on brief blips that don't matter, or misses a slow problem that steadily eats the budget.
+
+The **burn rate** is how fast you're using up the error budget, compared with spending it evenly over the window. A burn rate of 1 uses exactly the whole budget by the end of the window. A burn rate of 10 would use it up in a tenth of the time.
+
+Google's *SRE Workbook* recommends **multi-window, multi-burn-rate alerts**. Each alert checks the burn rate over a long window (is this significant?) and a short window (is it still happening?). For example, for a 30-day SLO:
 
 | Severity | Burn rate | Long window | Short window | Budget consumed |
 |---|---|---|---|---|
@@ -54,7 +91,7 @@ Burn rate = how fast you're consuming the budget relative to an even spend. Burn
 | Page | 6 | 6 h | 30 min | 5% in 6 hours |
 | Ticket | 1 | 3 days | 6 h | 10% in 3 days |
 
-The short window makes the alert reset quickly once the problem is fixed.
+A **ticket** is a non-urgent alert handled in working hours. The short window lets the alert clear quickly once the problem is fixed.
 
 ### Worked example: how long until the burn-rate alert fires?
 
@@ -71,6 +108,8 @@ time to fire ≈ threshold ÷ actual burn rate × long window
 | 0.5% | 5 | Ticket (1 over 3 days) | ~14 hours | 10% |
 | 0.2% | 2 | Ticket (1 over 3 days) | ~36 hours | 10% |
 
+(The burn rate is the error rate divided by the 0.1% budget: a 2% error rate burns budget 20 times faster than allowed.)
+
 What the table shows:
 - **Each alert fires when a fixed share of the budget is gone** (2%, 5% or 10%), however bad the incident is. That's the design: page when the budget is at risk, not on every blip.
 - **Big outages page fast, and moderate ones page slowly.** A 2% error rate (one in fifty checkouts failing) takes 43 minutes to page. If that's too slow for a critical journey, add a faster tier (for example a burn rate of 30 over 15 minutes), or set a tighter SLO for that journey. Both mean more pages.
@@ -80,6 +119,8 @@ What the table shows:
 The same arithmetic works for latency SLIs, with "requests slower than the threshold" as the bad events.
 
 ### Instrumenting with OpenTelemetry
+
+**OpenTelemetry (OTel)** is an open-source standard, with libraries for most languages, for producing traces, metrics and logs in one consistent format. **Auto-instrumentation** hooks into common libraries (HTTP servers, database clients) and creates spans with no code changes. You add **manual spans** for the business steps you care about. Data is sent using **OTLP**, the OpenTelemetry protocol, usually to an **OTel Collector**, a separate process that receives, processes and forwards telemetry to whichever backend you use.
 
 ```ts
 // instrumentation.ts — load before the app (node --import ./instrumentation.js app.js)
@@ -118,17 +159,21 @@ export async function chargeCard(orderId: string, amountMinor: number) {
 
 ### Sampling
 
-- **Head sampling** decides at the start of a trace (e.g. keep 10%). It's cheap and simple, but you miss rare errors.
-- **Tail sampling** decides after the trace completes, in the Collector: keep all errors and slow traces, sample the rest. It needs buffering and stateful routing (all spans of a trace to the same collector).
+**The problem:** recording every span of every request is expensive at scale. **Sampling** keeps only some traces.
+
+- **Head sampling** decides at the start of a trace (for example, keep 10%) and passes the decision along. It's cheap and simple, but most rare errors are thrown away.
+- **Tail sampling** decides after the trace has finished, in the Collector: keep all errors and slow traces, and a sample of the rest. It needs the Collector to buffer spans in memory, and every span of a trace must reach the same Collector instance.
 
 ### SRE practices beyond telemetry
 
-- **Toil:** manual, repetitive, automatable work. Google SRE caps it at ~50% of an SRE's time.
-- **Blameless postmortems:** timeline, impact, contributing factors, action items with owners. Focus on the system, not the person.
-- **Incident roles:** incident commander, communications lead, operations/subject experts.
+- **Toil:** manual, repetitive work that could be automated. Google SRE caps it at about 50% of an SRE's time, so the rest goes on engineering that removes it.
+- **Blameless postmortems:** after an incident, a written review with a timeline, the impact, the **contributing factors** (everything that made it possible) and action items with owners. It focuses on the system, not on blaming a person.
+- **Incident roles:** an **incident commander** who coordinates, a communications lead, and operations engineers and subject experts who fix things.
 - **Runbooks** linked from every alert.
 
 ## How It Works
+
+The overall pipeline. Services and Kubernetes hosts send telemetry to an OTel Collector, which batches it, adds context, samples traces and removes sensitive data, then sends each signal to a suitable store. **Prometheus** (metrics), **Tempo** and **Jaeger** (traces) and **Loki** (logs) are popular open-source stores; Azure Monitor, Application Insights and Log Analytics are Azure's equivalents. SLO rules evaluate the metrics and page or raise tickets. The dotted links show how the signals point at each other.
 
 ```mermaid
 flowchart LR
@@ -147,6 +192,8 @@ flowchart LR
 ```
 
 ### Following one order through a queue
+
+A trace only helps if it follows the request across every hop, including through a message queue. That works by passing the **trace context** (the trace id and parent span id) along with the request. Over HTTP, it travels in the standard W3C **`traceparent`** header; through a queue, it travels in the message's headers.
 
 ```mermaid
 sequenceDiagram
@@ -173,42 +220,42 @@ sequenceDiagram
   Note over C: Tail sampling keeps slow trace
 ```
 
-Tail sampling needs every span of a trace to reach the same Collector instance. A first tier uses the load-balancing exporter, keyed by trace id, to route spans to the instances that make the sampling decision.
+Tail sampling needs every span of a trace to reach the same Collector instance. So a first tier of Collectors uses the **load-balancing exporter**, keyed by trace id, to route spans to the instances that make the sampling decision.
 
 ## When to Use / Trade-offs
 
 | Choice | Use when | Avoid when | Cost |
 |---|---|---|---|
-| Auto-instrumentation | Fast baseline across many services | Only option for business-level insight | Noisy spans, some overhead |
+| Auto-instrumentation | Fast baseline across many services | As your only source of business-level insight | Noisy spans, some overhead |
 | Manual spans/attributes | Critical business flows (checkout, payment) | Every function | Engineering time |
 | Head sampling | High volume, cost-sensitive, uniform traffic | You must keep all errors/slow traces | Lose rare events |
 | Tail sampling | You need every error and outlier | Small scale where 100% is affordable | Collector memory, routing complexity |
-| Vendor SaaS (Datadog, New Relic, etc.) | Small platform team, need features fast | Strict data residency, huge volumes | Per-GB/host pricing grows fast |
+| Vendor SaaS (Datadog, New Relic, etc.) | Small platform team, need features fast | Strict **data residency** (laws on where data is stored), huge volumes | Per-GB or per-host pricing grows fast |
 | Self-hosted (Prometheus, Grafana, Loki, Tempo) | Large scale, cost control, in-house skills | No team to operate it | Operational burden |
 
 ## Common Pitfalls & Anti-patterns
 
-- **High-cardinality metric labels** — `user_id`, `request_id` or full URLs as labels explode series count and cost; put them on traces/logs instead.
-- **Alerting on causes** — CPU, memory and queue depth pages that don't map to user impact cause alert fatigue.
+- **High-cardinality metric labels** — using `user_id`, `request_id` or full URLs as metric labels creates millions of separate time series and an enormous bill. Put such values on traces and logs instead.
+- **Alerting on causes** — pages for CPU, memory or queue depth that don't map to user impact cause alert fatigue.
 - **SLOs nobody agreed to** — engineering-only SLOs with no error-budget policy change nothing.
 - **100% availability target** — impossible, freezes change, and ignores dependencies' own SLOs.
 - **Logs as metrics** — counting log lines in queries for dashboards is slow and expensive.
-- **No context propagation** — traces break at queues, async jobs, or third-party gateways.
+- **No context propagation** — the trace id isn't passed along, so traces break at queues, background jobs or third-party gateways.
 - **Dashboards for everything** — hundreds of unowned dashboards; nobody knows which one matters during an incident.
 
 ## Real-world Scenario
 
-**Context:** A fintech with 60 microservices had three monitoring tools, ~400 alerts/week, and median time to restore of 3 hours. Most pages were CPU/memory thresholds; real customer-impacting incidents were often reported by support first.
+**Context:** A **fintech** (financial technology company) with 60 microservices had three monitoring tools, about 400 alerts a week, and a median **time to restore** (from an incident starting to service being back) of 3 hours. Most pages were CPU or memory thresholds. Real incidents affecting customers were often reported by the support team first.
 
 **Decision:**
-1. Standardised on OpenTelemetry SDKs + a Collector gateway, exporting to one backend.
-2. Defined 12 user-journey SLOs (login, payment, statement view) with product owners, plus an error-budget policy signed off by the CPO.
-3. Replaced cause-based pages with multi-burn-rate SLO alerts; cause metrics stayed on dashboards.
-4. Added tail sampling (keep all errors and >1 s traces, 5% of the rest).
+1. Standardised on OpenTelemetry SDKs plus a central Collector **gateway**, exporting to one backend.
+2. Defined 12 SLOs for user journeys (login, payment, viewing a statement) with product owners, plus an error-budget policy signed off by the **CPO** (chief product officer).
+3. Replaced cause-based pages with multi-burn-rate SLO alerts. The cause metrics stayed on dashboards.
+4. Added tail sampling: keep all errors and traces slower than 1 s, and 5% of the rest.
 
 **Outcome:** Pages dropped from ~400 to ~25 a week, time to restore fell to ~40 minutes, and two quarters later the error-budget policy paused feature work for one team, which leadership supported because it had been agreed up front.
 
-**What I'd do differently:** Budget for telemetry cost from day one. Log ingestion costs doubled before we introduced sampling and retention tiers.
+**What I'd do differently:** Budget for telemetry cost from day one. Log ingestion costs doubled before we introduced sampling and **retention tiers** (keeping recent data in fast storage and older data in cheap storage).
 
 ## Interview Questions
 
@@ -217,17 +264,19 @@ Tail sampling needs every span of a trace to reach the same Collector instance. 
 **Level:** Foundation
 
 **Model answer:**
-Monitoring checks predefined conditions: dashboards and alerts for known failure modes. Observability is a property of a system: how well you can understand its internal state from its outputs, including for failures you didn't anticipate. In practice that means rich, correlated, high-cardinality telemetry (traces with attributes, structured logs with trace ids, metrics with exemplars) that lets you slice by any dimension (customer, version, region) to find the "why".
+Monitoring checks predefined conditions: dashboards and alerts for failure modes you already know about. Observability is a property of a system: how well you can understand what's happening inside it from the data it emits, including for failures you didn't anticipate.
+
+In practice, that means rich telemetry that is linked together and has **high cardinality** (many distinct values, such as customer ids): traces with attributes, structured logs with trace ids, and metrics with exemplars. You can then slice by any dimension (customer, version, region) to find the "why".
 
 **What the interviewer is looking for:**
-Known-unknowns vs unknown-unknowns, and how correlation across signals makes debugging fast.
+The difference between **known unknowns** (failures you predicted and can alert on) and **unknown unknowns** (ones you didn't), and how correlation across signals makes debugging fast.
 
 **Follow-ups:**
 - Which signal would you invest in first for a new microservices platform, and why?
 - How do you correlate a log line with a trace?
 
 **Red flags:**
-- "Observability is just the three pillars."
+- "Observability is just the three pillars" (metrics, logs and traces), with no mention of connecting them.
 - Treating it as a tool purchase rather than an engineering practice.
 
 ### Explain SLIs, SLOs and error budgets. How do they change engineering decisions? {#slo-error-budget}
@@ -235,7 +284,11 @@ Known-unknowns vs unknown-unknowns, and how correlation across signals makes deb
 **Level:** Senior
 
 **Model answer:**
-An SLI is a ratio of good to valid events (e.g. successful requests under 300 ms). An SLO sets a target for that ratio over a window (99.9% over 30 days). The error budget is the allowed failure (0.1%, about 43 minutes of downtime equivalent per 30 days). The budget becomes a shared currency: while there is budget, teams ship faster and take risks; when it's exhausted, the agreed policy shifts effort to reliability (freeze risky releases, fix top contributors). It turns reliability arguments into data and makes the trade-off explicit with product.
+- An **SLI** (service level indicator) is a ratio of good events to valid events, for example successful requests that completed in under 300 ms.
+- An **SLO** (service level objective) sets a target for that ratio over a window, for example 99.9% over 30 days.
+- The **error budget** is the failure the SLO allows: 0.1%, equivalent to about 43 minutes of downtime per 30 days.
+
+The budget becomes a shared currency between engineering and product. While budget remains, teams ship faster and take risks. When it's used up, the agreed policy moves effort to reliability: freeze risky releases, and fix whatever is consuming the most budget. It turns arguments about reliability into data, and makes the trade-off with feature work explicit.
 
 **What the interviewer is looking for:**
 The organisational mechanism (the policy agreed with product), not just definitions. Bonus: SLAs looser than SLOs, choosing SLIs close to the user.
@@ -253,10 +306,15 @@ The organisational mechanism (the policy agreed with product), not just definiti
 **Level:** Senior
 
 **Model answer:**
-Static thresholds are either too sensitive (paging on brief blips that barely touch the budget) or too lax (missing slow, sustained degradation). Burn rate measures how quickly you're consuming the error budget, so severity matches business impact. Multi-window alerts (a long window for significance plus a short window to confirm it's ongoing) give high precision, good recall and fast reset. Typical setup: page at 14.4x over 1 h & 5 min (2% of the monthly budget in an hour), page at 6x over 6 h & 30 min, ticket at 1x over 3 days.
+Static thresholds are either too sensitive (paging on brief blips that barely touch the budget) or too lax (missing slow, sustained degradation). **Burn rate** measures how quickly you're consuming the error budget compared with spending it evenly, so the alert's severity matches business impact.
+
+**Multi-window** alerts check a long window (is this significant?) and a short window (is it still happening?). That gives high **precision** (few false alarms), good **recall** (real problems are caught) and a fast reset after the fix. A typical setup:
+- page at a burn rate of 14.4 over both 1 hour and 5 minutes (2% of the monthly budget gone in an hour);
+- page at 6 over 6 hours and 30 minutes;
+- raise a ticket at 1 over 3 days.
 
 **What the interviewer is looking for:**
-Understanding precision/recall/detection-time trade-offs and the workbook approach.
+Understanding the trade-offs between precision, recall and detection time, and the SRE Workbook approach.
 
 **Follow-ups:**
 - How do you handle low-traffic services where one failure is 10% of requests?
@@ -271,19 +329,19 @@ Understanding precision/recall/detection-time trade-offs and the workbook approa
 **Level:** Senior
 
 **Model answer:**
-Most likely a cardinality explosion: a label with unbounded values (user id, request path with ids, pod name in a churny autoscaling setup, error messages) creating millions of time series. Also possible: new auto-instrumentation emitting histograms with many buckets, or duplicated pipelines.
+Most likely a **cardinality explosion**. Every unique combination of label values is stored and billed as a separate time series. A label with unbounded values creates millions of them: a user id, a URL path containing ids, pod names in an autoscaling setup where pods come and go constantly, or raw error messages. Other possibilities: new auto-instrumentation emitting **histograms** (latency distributions stored as many buckets, each its own series), or telemetry being sent twice through duplicated pipelines.
 
 Fix:
-1. Find the top series contributors (cardinality analysis in Prometheus/Mimir or the vendor's usage tooling).
-2. Drop or aggregate labels in the Collector (`attributes`/`transform` processors), and normalise routes (`/orders/{id}`).
-3. Move per-entity detail to traces/logs.
-4. Set guardrails: limits per metric, CI linting of instrumentation, cost dashboards per team.
+1. Find the metrics contributing the most series (cardinality analysis in Prometheus or Mimir, or the vendor's usage tooling).
+2. Drop or aggregate labels in the Collector (the `attributes` and `transform` processors), and normalise routes so `/orders/123` becomes `/orders/{id}`.
+3. Move per-entity detail to traces and logs.
+4. Set guardrails: limits per metric, automated checks of instrumentation changes in CI, and cost dashboards per team.
 
 **What the interviewer is looking for:**
 Knowing what drives cost per signal and fixing it at the pipeline with governance, not just deleting dashboards.
 
 **Follow-ups:**
-- How would you charge back telemetry cost to teams?
+- How would you **charge back** telemetry cost (bill each team for its own usage)?
 - When is high cardinality worth paying for?
 
 **Red flags:**
@@ -298,19 +356,19 @@ Knowing what drives cost per signal and fixing it at the pipeline with governanc
 **Month 0–1: Discover.** Inventory tools, costs, alerts, pages per week and time to restore. Pick 5–10 critical user journeys with product.
 
 **Month 1–3: Standardise.**
-- OpenTelemetry SDKs via a shared library/template with consistent resource attributes.
-- A Collector gateway (redaction of PII, tail sampling, routing).
+- OpenTelemetry SDKs through a shared library or service template, with consistent resource attributes.
+- A Collector gateway for **redaction of PII** (removing personally identifiable information), tail sampling and routing.
 - Pick one backend, or a deliberate split with an exit plan.
 - Trace context propagation through queues.
 
-**Month 2–4: SLOs.** Journey SLIs/SLOs and an error-budget policy signed off by product leadership. Burn-rate paging; cause-based alerts demoted to dashboards/tickets. Every page links to a runbook.
+**Month 2–4: SLOs.** SLIs and SLOs for user journeys, and an error-budget policy signed off by product leadership. Burn-rate paging, with cause-based alerts demoted to dashboards or tickets. Every page links to a runbook.
 
 **Month 4–6: Embed.** On-call training, blameless postmortem process, monthly SLO reviews, telemetry cost budgets per team, and retiring old tools.
 
 **Success metrics:** pages/week, % actionable pages, time to restore, incidents detected by alert vs by customer, telemetry spend.
 
 **What the interviewer is looking for:**
-Sequencing, stakeholder alignment (product owns SLO trade-offs), standards via paved road rather than mandates, and measurable outcomes.
+Sequencing, stakeholder alignment (product owns the SLO trade-offs), standards delivered as a **paved road** (an easy, supported default) rather than mandates, and measurable outcomes.
 
 **Follow-ups:**
 - How do you get teams to adopt the shared instrumentation library?
@@ -326,7 +384,9 @@ Sequencing, stakeholder alignment (product owns SLO trade-offs), standards via p
 **Level:** Architect
 
 **Model answer:**
-Head sampling decides at the root span (e.g. 10%) and propagates the decision. It's cheap and stateless, but rare errors and slow outliers are mostly discarded. Tail sampling buffers complete traces in the Collector and applies policies (keep all errors, all >1 s latency, specific tenants, 5% of the rest). It needs all spans for a trace on the same Collector instance (load-balancing exporter by trace id), memory for buffering, and handling of late spans.
+**Head sampling** decides at the **root span** (the first span of the trace), for example keeping 10%, and passes the decision to every downstream service. It's cheap and needs no shared state, but rare errors and slow outliers are mostly thrown away.
+
+**Tail sampling** buffers complete traces in the Collector and then applies policies: keep all errors, everything slower than 1 s, particular tenants, and 5% of the rest. It needs all spans of a trace to reach the same Collector instance (the load-balancing exporter routes by trace id), memory for buffering, and a way to handle spans that arrive late.
 
 For payments: tail sampling, keeping 100% of errors and slow traces plus a baseline, with PII redaction in the Collector. If volume is extreme, combine light head sampling for low-value traffic (health checks) with tail sampling for the rest.
 
@@ -346,12 +406,14 @@ The operational implications of tail sampling, and tying the decision to busines
 **Level:** Foundation
 
 **Model answer:**
-- **Metrics** are numeric aggregates over time (request rate, p99 latency, queue depth). They are cheap to store and fast to query, which makes them ideal for dashboards and alerts. They can't tell you *which* request was slow, because detail is aggregated away and label cardinality must stay bounded.
-- **Traces** record the path of one request across services as a tree of spans with timings and attributes. They answer "where did the time go for *this* request?" They are usually sampled.
+These are the main kinds of **telemetry**, the data a running system emits about itself.
+
+- **Metrics** are numbers aggregated over time (request rate, p99 latency, queue depth). They are cheap to store and fast to query, which makes them ideal for dashboards and alerts. They can't tell you *which* request was slow, because detail is aggregated away and the number of label combinations must stay bounded.
+- **Traces** record the path of one request across services as a tree of **spans** (timed steps), with timings and attributes. They answer "where did the time go for *this* request?" They are usually sampled.
 - **Logs** are timestamped records of discrete events, ideally structured (JSON). They carry the richest detail, such as error messages and business context, and are the most expensive per byte.
 - **Profiles** (continuous profiling) show where CPU and memory go inside the code. They are increasingly treated as a fourth signal.
 
-The value is in **correlation**. Every log line carries the `trace_id` and `span_id`. Metrics link to example traces through **exemplars**. All three share resource attributes (`service.name`, `deployment.environment`, version). A typical investigation runs from alert (metric), to an exemplar trace showing the slow span, to that span's logs explaining why.
+The value is in **correlation**. Every log line carries the `trace_id` and `span_id`. Metrics link to example traces through **exemplars** (trace ids attached to metric data points). All three share **resource attributes** describing where they came from (`service.name`, `deployment.environment`, version). A typical investigation runs from an alert (a metric), to an exemplar trace showing the slow span, to that span's logs explaining why.
 
 **What the interviewer is looking for:**
 What each signal is good and bad at, cost awareness, and correlation by trace id as the thing that makes them "observability" rather than three silos.
@@ -369,12 +431,12 @@ What each signal is good and bad at, cost awareness, and correlation by trace id
 **Level:** Foundation
 
 **Model answer:**
-OpenTelemetry (OTel) is a CNCF project that provides a vendor-neutral standard for producing and shipping telemetry:
+OpenTelemetry (OTel) is a project of the **CNCF** (Cloud Native Computing Foundation, the open-source foundation behind Kubernetes). It provides a vendor-neutral standard for producing and shipping telemetry:
 - **APIs and SDKs** per language for traces, metrics and logs.
 - **Auto-instrumentation** for common frameworks (HTTP servers, database clients, messaging).
 - **Semantic conventions**, which are standard attribute names such as `http.response.status_code` and `db.system`.
-- **The OTLP wire protocol.**
-- **The Collector:** a pipeline that receives, processes (batch, redact, sample, enrich) and exports telemetry to any backend.
+- **OTLP**, the network protocol telemetry is sent in.
+- **The Collector:** a pipeline that receives telemetry, processes it (batches it, redacts it, samples it, adds context) and exports it to any backend.
 
 Why standardise:
 - **No vendor lock-in:** you instrument once and change backends (Grafana, Datadog, Azure Monitor, Honeycomb) by reconfiguring the Collector rather than re-instrumenting code.
@@ -387,7 +449,7 @@ Status: tracing and metrics are stable in the major languages, and logs are stab
 The components (API, SDK, Collector, OTLP, semantic conventions) and the strategic reason: decoupling instrumentation from the backend.
 
 **Follow-ups:**
-- Agent or gateway Collector deployment: when do you use each?
+- Agent or gateway Collector deployment (one on every machine, or a central shared tier): when do you use each?
 - How do you stop auto-instrumentation creating cost explosions?
 
 **Red flags:**
@@ -401,11 +463,11 @@ The components (API, SDK, Collector, OTLP, semantic conventions) and the strateg
 **Model answer:**
 They are checklists for "what should I measure first?":
 - **RED** (rate, errors, duration) for **request-driven services**: APIs, gRPC services, queue consumers (messages per second, failures, processing time). It describes the experience of the service's callers.
-- **USE** (utilisation, saturation, errors) for **resources**: CPU, memory, disks, connection pools, thread pools, queues. It finds the bottleneck. Saturation, meaning work waiting such as run-queue length or pool wait time, is the signal people most often miss.
+- **USE** (utilisation, saturation, errors) for **resources**: CPU, memory, disks, connection pools, thread pools, queues. It finds the bottleneck. **Saturation** means work waiting its turn, such as the CPU **run-queue** length (processes waiting for a CPU) or the time spent waiting for a pooled connection. It's the signal people most often miss.
 - **The four golden signals** (latency, traffic, errors, saturation) from Google's SRE book combine both views for a user-facing system.
 
 Practical tips:
-- Measure latency as a histogram and look at percentiles. Track the latency of **failed** requests separately, because fast errors make averages look good.
+- Measure latency as a **histogram** (counts of requests in each latency range) and look at percentiles. Track the latency of **failed** requests separately, because fast errors make averages look good.
 - Count errors your users experience, including "200 OK with an error body".
 - Page on symptoms (RED and SLOs). Use USE to diagnose.
 
@@ -425,13 +487,13 @@ Choosing the method by what is being measured, the saturation insight and the sy
 **Level:** Senior
 
 **Model answer:**
-Each request has a **trace id**, and each unit of work a **span id**. When service A calls B, A's instrumentation injects the context into the outgoing carrier. B extracts it and creates a child span with the same trace id.
+Each request has a **trace id**, and each unit of work a **span id**. When service A calls service B, A's instrumentation **injects** the context into the outgoing request (the **carrier**, such as HTTP headers). B **extracts** it and creates a child span with the same trace id.
 
-- **HTTP and gRPC:** the W3C Trace Context headers, `traceparent` (`00-<32-hex trace id>-<16-hex parent span id>-<flags>`) and optionally `tracestate`. **Baggage** carries user-defined key-values (tenant id, for example) across hops. Treat it as visible to everything downstream and never put secrets in it.
-- **Messaging:** inject the same context into **message headers or application properties** when publishing. On consume, extract it and start a span. For messages processed long after they were produced, or in batches, use **span links** rather than parent/child, because a batch has many parents.
-- **In-process async work** (thread pools, promises, timers) relies on context propagation in the runtime: `AsyncLocalStorage` in Node.js, `Context` in Java and Go. Hand-rolled queues and executors often drop it.
+- **HTTP and gRPC:** the W3C Trace Context headers. `traceparent` has the form `00-<32-hex trace id>-<16-hex parent span id>-<flags>`, and `tracestate` is optional. **Baggage** carries your own key-value pairs (a tenant id, for example) across hops. Treat baggage as visible to everything downstream, and never put secrets in it.
+- **Messaging:** inject the same context into the **message headers** (or application properties) when publishing. On consuming, extract it and start a span. For messages processed long after they were produced, or in batches, use **span links** rather than a parent–child relationship, because a batch has many parents.
+- **Asynchronous work inside one process** (thread pools, promises, timers) relies on the runtime carrying the context along: `AsyncLocalStorage` in Node.js, `Context` in Java and Go. Hand-rolled queues and executors often drop it.
 
-Where it breaks: API gateways or proxies that strip headers, third-party SaaS, cron jobs, and legacy services on proprietary formats (B3). The fix is propagator configuration in the Collector or SDK, plus testing that a trace actually crosses each boundary.
+Where it breaks: API gateways or proxies that strip headers, third-party SaaS products, **cron jobs** (scheduled tasks), and older services that use other header formats (such as Zipkin's B3). The fix is configuring the **propagators** (the components that read and write these headers) in the SDK or Collector, plus testing that a trace actually crosses each boundary.
 
 **What the interviewer is looking for:**
 `traceparent` specifics, the inject/extract model, the messaging case including span links, and the usual breakage points.
@@ -449,7 +511,9 @@ Where it breaks: API gateways or proxies that strip headers, third-party SaaS, c
 **Level:** Senior
 
 **Model answer:**
-**Trigger.** Agreed criteria, such as a SEV1 or SEV2, a large error-budget burn, a data-loss near miss, or anything customer-visible.
+A **postmortem** is a written review after an incident. **Blameless** means it looks for what in the system allowed the failure, not for someone to blame.
+
+**Trigger.** Agreed criteria, such as a SEV1 or SEV2 incident (the two most severe levels), a large error-budget burn, a near miss involving data loss, or anything customers saw.
 
 **Process:**
 1. Build a **timeline from evidence**: chat logs, deploy history, telemetry.
@@ -480,10 +544,10 @@ Real blamelessness (focus on systems, psychological safety), contributing factor
 **Level:** Senior
 
 **Model answer:**
-- **Structured, not prose:** JSON with consistent keys, so logs are queryable. `{"level":"warn","msg":"payment declined","order_id":"o-9","psp":"adyen","decline_code":"05","trace_id":"…"}` rather than string interpolation.
+- **Structured, not prose:** JSON with consistent keys, so logs can be queried by field. For example `{"level":"warn","msg":"payment declined","order_id":"o-9","psp":"adyen","decline_code":"05","trace_id":"…"}`, rather than a sentence with values pasted in. (A **PSP** is a payment service provider.)
 - **Correlation:** `trace_id`, `span_id`, request id, plus resource fields such as service, version and environment, ideally injected by the logging library from the current context.
 - **Levels used consistently:** ERROR means someone may need to act, WARN means degraded but handled, INFO covers meaningful business and lifecycle events, DEBUG is off in production unless enabled per request or per tenant.
-- **Log events, not every line of control flow.** One wide "canonical log line" per request, with all the useful fields, often beats 20 narrow lines.
+- **Log events, not every step of the code.** One wide "canonical log line" per request, holding all the useful fields, often beats 20 narrow lines.
 - **Never log** secrets, tokens, full card numbers or unnecessary PII. Redact centrally (in the logger and in the Collector) and test the redaction.
 - **Control cost:** sample noisy INFO, set retention tiers (hot for 7–30 days, archive beyond), and treat log volume per service as a budget with an owner.
 
@@ -507,13 +571,13 @@ Queryability, correlation, a disciplined level policy, PII hygiene and cost cont
 **Level:** Architect
 
 **Model answer:**
-**Start from the user journey, not the services.** The SLI is "a checkout attempt completes successfully within 3 s", measured at the edge (API gateway or real-user monitoring), because that is what customers experience.
+**Start from the user journey, not the services.** The SLI is "a checkout attempt completes successfully within 3 s", measured at the edge (the API gateway, or **real-user monitoring**, which measures in customers' browsers), because that is what customers experience.
 
 **Define the SLIs precisely:**
 - *Availability*: good = completed orders + correctly handled user errors (declined card, invalid address); valid = all checkout attempts excluding bots.
 - *Latency*: the fraction of checkouts under 3 s, plus a looser bound such as 99% under 8 s.
 
-**Set targets from data and business tolerance.** If the payment provider's SLA is 99.95%, a 99.99% journey SLO is impossible without redundancy, because a serial chain multiplies availabilities (`0.999^5 × 0.9995 ≈ 99.45%` if every dependency only just meets 99.9%). That forces either stricter internal SLOs, or design changes: retries with idempotency keys, a second payment provider, accepting orders asynchronously and charging later.
+**Set targets from data and business tolerance.** If the payment provider's SLA is 99.95%, a 99.99% journey SLO is impossible without redundancy. When a request needs every dependency in a chain, their availabilities multiply: `0.999^5 × 0.9995 ≈ 99.45%` if each of the five internal services only just meets 99.9%. That forces either stricter internal SLOs, or design changes: retries with **idempotency keys** (so a retried payment can't charge twice), a second payment provider, or accepting orders asynchronously and charging later.
 
 **Layer the SLOs.** One journey SLO owned jointly by the product area, plus internal per-service SLOs that are tighter than the journey's share, so each team has its own error budget and alerting.
 
@@ -537,7 +601,7 @@ Journey-level SLIs measured near the user, careful good/valid definitions, avail
 **Level:** Architect
 
 **Model answer:**
-**Severity levels** defined by customer impact, with examples. SEV1: checkout down or data loss, all hands, executive communication. SEV2: major degradation. SEV3: minor or internal. Anyone can declare an incident, and declaring one that turns out to be minor is never punished.
+**Severity levels**, defined by customer impact, with examples. SEV1: checkout down or data loss, all hands on deck, executives informed. SEV2: major degradation. SEV3: minor or internal only. Anyone can declare an incident, and declaring one that turns out to be minor is never punished.
 
 **Roles during an incident:**
 - **Incident commander:** coordinates and decides, doesn't debug.
@@ -548,16 +612,16 @@ Journey-level SLIs measured near the user, careful good/valid definitions, avail
 A dedicated channel and a video bridge are created automatically by the incident tool.
 
 **On-call that people can sustain:**
-- Team-owned services with primary and secondary rotations, follow-the-sun across time zones if possible.
+- Each team is on call for its own services, with primary and secondary rotations, and **follow-the-sun** handovers between time zones if possible (so nobody is paged at night).
 - Page only on actionable, SLO-based symptoms.
-- Compensation or time off in lieu; a target of a few pages per shift; review page load monthly and fix noisy alerts.
+- Pay or time off in lieu for on-call, a target of a few pages per shift, and a monthly review of page load that fixes noisy alerts.
 
 **Readiness:**
 - Runbooks linked from alerts.
-- Production access pre-approved (break-glass with audit).
-- Incident training and regular game days, with wheel-of-misfortune exercises for new on-call staff.
+- Production access pre-approved through **break-glass** access (emergency access that's logged and audited).
+- Incident training and regular **game days** (practice incidents), including **wheel-of-misfortune** exercises, where new on-call engineers talk through a past incident as if it were happening.
 
-**Learning:** postmortems for SEV1 and SEV2, a weekly operations review, and tracked actions. Measure time to detect, time to mitigate and recurrence rather than MTTR averages alone.
+**Learning:** postmortems for SEV1 and SEV2, a weekly operations review, and tracked actions. Measure time to detect, time to mitigate and recurrence, rather than relying on **MTTR** (mean time to restore) averages alone.
 
 **Communication:** templated status updates at a fixed cadence (for example every 30 minutes for SEV1), and customer-facing wording agreed with support and legal.
 
@@ -580,7 +644,7 @@ Clear roles (incident commander separate from debugging), impact-based severity,
 **Measure first.** Break cost down by signal (logs, metrics, traces), by service and by team. Typically a handful of services and a few patterns, such as DEBUG logs in production, unbounded labels or 100% trace sampling, cause most of the spend.
 
 **Levers per signal:**
-- **Metrics:** cut cardinality (drop or aggregate `user_id`- or URL-style labels in the Collector), remove unused series (query-usage analysis), lower resolution for long retention.
+- **Metrics:** cut cardinality (drop or aggregate `user_id`- or URL-style labels in the Collector), remove unused series (find them by analysing which are ever queried), and store older data at lower resolution.
 - **Logs:** apply level policies, sample repetitive INFO, drop health-check noise at the Collector, keep 7–14 days hot and archive the rest cheaply in object storage, and convert high-volume "count" logs into metrics.
 - **Traces:** tail sampling that keeps 100% of errors and slow requests and around 1–5% of normal traffic.
 
@@ -590,7 +654,7 @@ Clear roles (incident commander separate from debugging), impact-based severity,
 - Pre-merge linting for new metrics labels.
 
 **Platform choices:**
-- Evaluate tiered or self-hosted backends (for example a Prometheus-compatible store or ClickHouse-based logs) against vendor pricing.
+- Evaluate tiered or self-hosted backends (for example a Prometheus-compatible store, or logs on ClickHouse, a fast analytical database) against vendor pricing.
 - Include the engineering cost of running it yourself; it's rarely free.
 - Because instrumentation is OpenTelemetry, switching or splitting backends is a configuration change.
 
@@ -620,7 +684,7 @@ A service dashboard's job is to answer, within a minute during an incident: **ar
 
 **Next: the service's health (RED and saturation).**
 - Errors broken down by type or status code, and latency by endpoint for the few endpoints that matter.
-- **Saturation**: CPU and memory against limits, connection pools, queue depth, thread or event-loop lag.
+- **Saturation**: CPU and memory against limits, connection pools, queue depth, and thread or **event-loop lag** (how long Node.js tasks wait for their turn).
 
 **Then: dependencies and changes.**
 - Latency and errors of calls to each dependency (database, caches, downstream services, third parties).
@@ -686,7 +750,7 @@ Freshness, completion, end-to-end latency and correctness as SLIs, measured from
 A profile shows **which code consumes a resource**: CPU time, memory allocations, lock contention or wall-clock time, aggregated by stack trace and usually shown as a flame graph. **Continuous profiling** samples production processes all the time at low overhead (typically around 1–2% CPU), so you can query any service at any time, rather than attaching a profiler during an incident.
 
 How it's collected:
-- **eBPF-based agents** profile every process on a node without code changes, which works well for compiled languages and increasingly for runtimes such as the JVM, Node.js and Python.
+- **eBPF-based agents** profile every process on a machine without code changes. (**eBPF** is a Linux kernel feature that lets small, safe programs observe the system.) This works well for compiled languages, and increasingly for runtimes such as the JVM, Node.js and Python.
 - **Language SDKs** (Go's pprof, async-profiler for the JVM, runtime profilers for Node.js and Python) give richer detail such as allocations and locks.
 - Tools include Grafana Pyroscope, Parca, Datadog, Elastic and cloud profilers. OpenTelemetry is adding profiles as a fourth signal alongside traces, metrics and logs.
 
@@ -717,19 +781,19 @@ What a profile shows, low-overhead continuous collection, eBPF versus SDKs, conc
 
 **Model answer:**
 **Topology: OpenTelemetry Collectors in two tiers.**
-- **Agents** on every node (a DaemonSet) or as sidecars. They receive OTLP from SDKs, scrape local metrics, tail container logs, and add resource attributes such as Kubernetes metadata (`k8sattributes`). Keep them light: batch, memory limits, and forwarding.
+- **Agents** on every machine (in Kubernetes, a **DaemonSet**, which runs one copy per node) or as **sidecars** (a helper container beside each service). They receive OTLP from SDKs, **scrape** local metrics (pull them from endpoints), read container logs, and add resource attributes such as Kubernetes metadata (`k8sattributes`). Keep them light: batching, memory limits and forwarding.
 - A **gateway tier** behind a load balancer for the heavy processing: redaction, sampling, routing and export. Scale it horizontally on queue size and CPU.
 - For tail sampling, the first gateway layer uses the **load-balancing exporter keyed by trace id**, so all spans of a trace reach the same sampling instance.
 
 **Processing in the gateway:**
-- **Redaction** with the transform and attributes processors (OTTL): delete or hash known sensitive attributes (`user.email`, `http.request.header.authorization`), and pattern-match card numbers and tokens in log bodies. It's a safety net. Teams must still avoid logging PII in the first place.
+- **Redaction** with the transform and attributes processors, using **OTTL** (the OpenTelemetry Transformation Language): delete or hash known sensitive attributes (`user.email`, `http.request.header.authorization`), and pattern-match card numbers and tokens in log bodies. It's a safety net. Teams must still avoid logging PII in the first place.
 - **Filtering** of health checks and debug logs, plus **tail sampling**: keep errors and slow traces, sample the rest by service.
 - **Metric hygiene**: drop or aggregate high-cardinality attributes before export.
 
-**Routing:** use the routing connector to send security-relevant logs to the SIEM, application telemetry to the observability backend, and some data to cheap object storage for long-term retention.
+**Routing:** use the routing connector to send security-relevant logs to the **SIEM** (security information and event management system, used by the security team), application telemetry to the observability backend, and some data to cheap object storage for long-term retention.
 
 **Reliability:**
-- `memory_limiter` first in every pipeline, and **persistent queues** (file storage) on exporters, so a backend outage queues data instead of crashing collectors or losing it.
+- The `memory_limiter` processor first in every pipeline, and **persistent queues** (saved to disk) on exporters, so a backend outage queues data instead of crashing the Collectors or losing it.
 - Back-pressure: when the gateway is saturated, the agents' queues absorb bursts. Decide in advance what is dropped first (debug logs before traces before metrics).
 - **Monitor the pipeline itself**: accepted, refused and dropped data per signal, queue sizes and export latency, with alerts. Telemetry loss is an incident.
 
@@ -758,7 +822,7 @@ Agent and gateway tiers, trace-aware load balancing for tail sampling, redaction
 **3. Rebuild what people actually use, not everything:**
 - Inventory **alerts, SLOs, dashboards and saved queries**, ranked by use. Many will be unused, so retire those rather than migrating them.
 - Translate the alerts and SLOs first, because they protect production. Run them in both systems and compare: do they fire on the same events?
-- Translate queries between languages (for example from a vendor's query language to PromQL or LogQL) with care, and validate results against the old system.
+- Translate queries between languages with care (for example from a vendor's query language to **PromQL** or **LogQL**, the query languages of Prometheus and Loki), and validate the results against the old system.
 - Rebuild the key service and journey dashboards from templates.
 
 **4. Move people, not just data:**
