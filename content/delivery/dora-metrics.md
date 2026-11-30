@@ -6,33 +6,52 @@ tags: [metrics, delivery, devops]
 level: Senior
 estimatedMinutes: 45
 related: [ci-cd-pipelines, observability-sre, agile-scrum-kanban-safe]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- DORA's software delivery metrics measure **throughput** (deployment frequency, lead time for changes, failed deployment recovery time) and **instability** (change failure rate, rework rate).
-- The research's central finding: **speed and stability are not a trade-off**. High performers do both, enabled by small batches, automation and fast feedback.
-- They are **system-level, team-owned improvement signals**, not individual performance targets or a league table between teams.
-- Measure them automatically from source control, CI/CD and incident data; manual surveys are fine to start but drift.
-- The metrics show *that* something is slow; **capabilities** (trunk-based development, test automation, loosely coupled architecture, culture) are what you change.
+- **DORA** (DevOps Research and Assessment, now part of Google Cloud) has studied tens of thousands of software teams since 2014. Its software delivery metrics measure **throughput** (how fast changes flow: deployment frequency, lead time for changes, failed deployment recovery time) and **instability** (how often they go wrong: change failure rate, rework rate).
+- The research's central finding: **speed and stability are not a trade-off**. High performers do both, enabled by small batches of change, automation and fast feedback.
+- They are **signals for a team to improve its own system**, not targets for judging individuals or a league table between teams.
+- Measure them automatically from version control, the **CI/CD** pipeline (automated build, test and deployment) and incident data. Manual surveys are fine to start, but drift.
+- The metrics show *that* something is slow. **Capabilities** (practices such as trunk-based development, test automation, loosely coupled architecture and a healthy culture) are what you actually change.
 
 ## Core Concepts
+
+### Why this matters
+
+"Are we getting better at delivering software?" is a hard question to answer with opinions. Teams feel busy, but is work reaching customers faster? Are releases breaking less often? The DORA metrics give a small, research-backed set of measures that answer those questions, and the research behind them shows which practices move them. Used well, they help a team find its own bottlenecks. Used badly, as targets or rankings, they get gamed and cause harm.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Deployment | Releasing a change into production, where users get it. |
+| Throughput | How quickly and how often changes flow to production. |
+| Instability | How often changes cause problems. |
+| Lead time for changes | Time from a code commit to that code running in production. |
+| Change failure rate | The share of deployments that cause a failure needing immediate fixing. |
+| Rollback / hotfix | **Rollback**: undoing a deployment. **Hotfix**: an urgent fix deployed outside the normal schedule. |
+| CI/CD | Continuous integration and continuous delivery or deployment: automated building, testing and releasing. |
+| Trunk-based development | Everyone merges small changes into the main branch at least daily. |
+| Release train | Releasing on a fixed schedule (say, weekly), bundling whatever is ready. |
+| Median / p90 | The middle value, and the value 90% of results fall under. Better than averages for skewed data like durations. |
 
 ### The metrics
 
 | Metric | Definition | Measures | Typical data source |
 |---|---|---|---|
 | Deployment frequency | How often a team deploys to production | Throughput | CD pipeline / deploy events |
-| Lead time for changes | Time from commit to running in production | Throughput | VCS commit time + deploy time |
+| Lead time for changes | Time from commit to running in production | Throughput | **VCS** (version control, such as Git) commit time + deploy time |
 | Failed deployment recovery time | Time to recover from a deployment that caused a failure in production | Throughput (moved here from stability in the 2024 report) | Incident/rollback data |
 | Change failure rate | % of deployments needing immediate remediation (rollback, hotfix) | Instability | Deploys linked to incidents/rollbacks |
 | Rework rate | Share of deployments that are unplanned, made to fix user-facing bugs | Instability | Deploy metadata (added in the 2024 report) |
 
-"Time to restore service" was renamed **failed deployment recovery time** (in the 2023 report) to focus on failures caused by changes rather than all incidents. **Reliability** (meeting operational goals such as SLOs) is tracked alongside as an outcome.
+"Time to restore service" was renamed **failed deployment recovery time** (in the 2023 report) to focus on failures caused by changes rather than all incidents. **Reliability** (meeting operational goals such as **SLOs**, service level objectives) is tracked alongside as an outcome.
 
-The 2025 DORA report dropped the low/medium/high/elite clusters in favour of seven team profiles that combine delivery performance with well-being and friction. Use the published benchmarks for context, not as targets.
+DORA publishes an annual "State of DevOps" report. The 2025 report dropped the low/medium/high/elite performance groups in favour of seven team profiles that combine delivery performance with well-being and **friction** (obstacles in daily work). Use the published benchmarks for context, not as targets.
 
 ### Measuring lead time precisely
 
@@ -80,7 +99,7 @@ A team's median lead time for changes is **6 days**, and leadership wants it low
 - Coding is a small share. The team isn't slow. Its work waits.
 
 **Experiments, one at a time:**
-1. **Deploy on merge**: automated deployment to production with canaries and automatic rollback, replacing the weekly train. Merge to production falls from 3.1 days to about 2 hours.
+1. **Deploy on merge**: automated deployment to production with **canaries** (releasing to a small share of traffic first) and automatic rollback, replacing the weekly release train. Merge to production falls from 3.1 days to about 2 hours.
 2. **Review within half a day**: a team agreement, smaller pull requests, and pairing on review. Pickup falls from 1.6 to about 0.3 days.
 
 The result is roughly 0.4 + 0.3 + 0.7 + 0.2 + 0.1 ≈ **1.7 days**, a 70% reduction, without anyone typing faster. Watch the **change failure rate** and **rework rate** at the same time, so speed doesn't come at the cost of stability. The DORA research says it shouldn't, if the automation is good.
@@ -88,17 +107,19 @@ The result is roughly 0.4 + 0.3 + 0.7 + 0.2 + 0.1 ≈ **1.7 days**, a 70% reduct
 ### What drives the metrics
 
 DORA's research links performance to **capabilities**:
-- **Technical**: version control, trunk-based development, continuous integration, test automation, deployment automation, loosely coupled architecture, monitoring/observability, shifting security left.
-- **Process**: small batches, a streamlined change approval process (not heavyweight CABs), visibility of work.
-- **Cultural**: generative (Westrum) culture, learning climate, psychological safety, user focus.
+- **Technical**: version control, trunk-based development, continuous integration, test automation, deployment automation, loosely coupled architecture, monitoring and observability, and **shifting security left** (building security checks into early development rather than at the end).
+- **Process**: small batches, a streamlined change approval process (not heavyweight **CABs**, change advisory boards that approve changes in meetings), and visibility of work.
+- **Cultural**: a **generative culture** (from sociologist Ron Westrum's model: information flows freely, messengers aren't punished, failure leads to inquiry), a learning climate, **psychological safety** (people can speak up without fear), and user focus.
 
 ### Complementary frameworks
 
-- **SPACE**: Satisfaction, Performance, Activity, Communication, Efficiency. Developer productivity is multidimensional.
-- **DevEx**: feedback loops, cognitive load, flow state.
-- **Flow metrics** (flow time, flow load, flow efficiency) for value streams beyond deployment.
+- **SPACE**: Satisfaction and well-being, Performance, Activity, Communication and collaboration, Efficiency and flow. Its point is that developer productivity has many dimensions, and no single number captures it.
+- **DevEx** (developer experience): feedback loops, **cognitive load** (how much people must hold in their heads) and **flow state** (uninterrupted, focused work).
+- **Flow metrics** (flow time, flow load, flow efficiency) for the whole **value stream** (every step from idea to customer), not just deployment.
 
 ## How It Works
+
+How the metrics are collected automatically: deploy events come from the pipeline, commit times from Git, and failures from incidents and rollbacks, all joined by deployment id.
 
 ```mermaid
 flowchart LR
@@ -513,7 +534,7 @@ Treat the platform as a **product** with internal customers and outcomes. Before
 - Engineering hours saved per month multiplied by loaded cost. Be honest and conservative, and show the assumptions.
 - Incidents avoided or shortened (security patching time across the fleet, recovery time).
 - Cloud cost savings from standardised right-sizing.
-- Risk reduction: time to patch a critical CVE across all services, audit evidence produced automatically.
+- Risk reduction: time to patch a critical **CVE** (a publicly catalogued security vulnerability) across all services, and audit evidence produced automatically.
 
 **Narrative:** one page each quarter: two or three headline outcomes, one customer story ("the payments team launched X in 2 weeks instead of 2 months") and the next bets. Include what didn't work.
 
@@ -537,7 +558,7 @@ Take the underlying concern seriously. Usually it is "are we getting value for o
 
 **Why individual output metrics fail:**
 - Software is a team sport. The people who unblock others, review, mentor and do architecture often produce fewer commits.
-- Every individual activity metric (commits, PRs, lines, story points) is trivially gamed, and Goodhart's law applies immediately.
+- Every individual activity metric (commits, PRs, lines, story points) is trivially gamed, and **Goodhart's law** applies immediately: "when a measure becomes a target, it ceases to be a good measure".
 - It destroys collaboration and trust, and your best people leave first.
 - It conflates performance management (a manager's job, based on observed impact) with system improvement.
 

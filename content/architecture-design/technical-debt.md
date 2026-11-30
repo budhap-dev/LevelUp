@@ -6,7 +6,7 @@ tags: [technical-debt, refactoring, code-quality, maintainability]
 level: Senior
 estimatedMinutes: 60
 related: [solid-clean-code, technical-strategy, prioritisation, architecture-patterns]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
@@ -14,11 +14,28 @@ status: complete
 
 - Technical debt is the **future cost of change** created by shortcuts, outdated decisions or learning that the code no longer reflects. Like financial debt, it has **principal** (the effort to fix it) and **interest** (the extra cost paid on every change until you do).
 - Not all debt is bad. **Prudent, deliberate** debt taken to learn or hit a real deadline can be smart. **Reckless or inadvertent** debt left to compound is what cripples teams.
-- Debt only matters **where you change code**. Use **hotspot analysis** (change frequency × complexity) and delivery data (lead time, change failure rate, unplanned work) to find the debt with high interest. Don't try to clean the whole codebase.
-- Pay it down **continuously**, in the flow of feature work ("make the change easy, then make the easy change"), backed by a steady capacity allocation and a short, owned debt register. Big "debt sprints" and rewrites are usually signs that continuous paydown failed.
+- Debt only matters **where you change code**. Use **hotspot analysis** (how often a file changes × how complex it is) and delivery data (**lead time** for changes, **change failure rate**, the share of unplanned work) to find the debt with high interest. Don't try to clean the whole codebase.
+- Pay it down **continuously**, as part of feature work ("make the change easy, then make the easy change"), backed by a steady share of team time and a short, owned **debt register** (a list of known debt). Big "debt sprints" and rewrites are usually signs that continuous paydown failed.
 - Explain debt in **business terms**: slower delivery, incidents, security exposure, onboarding time and blocked opportunities. "The code is ugly" persuades nobody.
 
 ## Core Concepts
+
+### Why this matters
+
+A feature that should take two days takes two weeks, because the code it touches is tangled, untested and understood by one person who has left. Each change breaks something unexpected. Engineers start padding estimates and avoiding certain modules. That slowdown is technical debt being repaid, involuntarily, in small amounts on every change. This topic is about seeing it, measuring it and dealing with it deliberately.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Technical debt | The extra future cost of changing software, caused by shortcuts, outdated decisions or code that no longer matches what the team now understands. |
+| Principal / interest | **Principal** is the one-off effort to fix the debt. **Interest** is the extra effort paid on every change until you do. |
+| Refactoring | Restructuring code without changing what it does, to make it easier to change. |
+| Hotspot | Code that is both complex and changed often: where debt costs the most. |
+| Lead time / cycle time | How long a change takes from starting work (or the first commit) to running in production. |
+| Change failure rate | The share of releases that cause an incident or need fixing. |
+| End-of-life (EOL) | A version of a runtime, framework or library that no longer receives updates or security fixes. |
+| Rewrite | Rebuilding a system from scratch rather than improving it gradually. |
 
 ### The metaphor
 
@@ -43,25 +60,27 @@ Prudent-inadvertent debt is unavoidable. You learn the right design by building 
 | Kind | Examples | Typical interest |
 |---|---|---|
 | **Code** | Duplication, long functions, unclear names, dead code | Slower changes, bugs in edge cases |
-| **Design / architecture** | Wrong boundaries, a shared database, a distributed monolith, synchronous chains | Cross-team coordination, cascading failures, inability to scale |
+| **Design / architecture** | Wrong boundaries, a shared database, a **distributed monolith** (services that can only change together), long chains of synchronous calls | Cross-team coordination, cascading failures, inability to scale |
 | **Test** | Missing or flaky tests, slow suites, only end-to-end tests | Fear of change, long feedback loops, regressions |
 | **Dependency / platform** | Outdated frameworks, end-of-life runtimes, unpatched libraries | Security exposure, painful forced upgrades |
-| **Infrastructure / operations** | Manual deployments, snowflake servers, missing observability | Slow recovery, risky releases |
+| **Infrastructure / operations** | Manual deployments, **snowflake servers** (each configured by hand, so no two are alike), missing monitoring | Slow recovery, risky releases |
 | **Data** | Inconsistent schemas, missing constraints, duplicate sources of truth | Wrong reports, migration pain |
-| **Documentation / knowledge** | Tribal knowledge, outdated runbooks, a single expert | Slow onboarding, key-person risk |
+| **Documentation / knowledge** | **Tribal knowledge** (known only by word of mouth), outdated runbooks, a single expert | Slow onboarding, **key-person risk** (depending on one person who might leave) |
 
 ### Measuring where it hurts
 
 No single number measures technical debt. Combine:
 
-- **Hotspots**: files or modules that change often *and* are complex. Most of a codebase is rarely touched, so its debt has little interest. Adam Tornhill's work (and the CodeScene tool) popularised this.
-- **Change coupling**: files that keep changing together across module boundaries, which shows hidden dependencies.
+- **Hotspots**: files or modules that change often *and* are complex. Most of a codebase is rarely touched, so its debt carries little interest. Adam Tornhill's work (and the CodeScene tool) popularised this.
+- **Change coupling**: files that keep changing together across module boundaries, which reveals hidden dependencies.
 - **Delivery data**: lead time, change failure rate and the share of time spent on unplanned work, per area of the code.
 - **Defects and incidents** per module.
-- **Dependency freshness**: how far behind current versions you are (libyear), and how many end-of-life components remain.
+- **Dependency freshness**: how far behind current versions you are (measured in **libyears**: the total age gap between the versions you use and the latest ones), and how many end-of-life components remain.
 - **Developer experience**: surveys asking which areas people dread changing. Engineers know where the pain is.
 
-Static-analysis "debt ratios" (such as SonarQube's remediation estimates) are useful for spotting trends and new issues in changed code, but poor at prioritising: they treat a messy file nobody touches the same as one changed every day.
+Static-analysis "debt ratios" (such as **SonarQube**'s estimates of fixing time; SonarQube is a popular code-quality scanner) are useful for spotting trends and new issues in changed code, but poor at prioritising: they treat a messy file nobody touches the same as one changed every day.
+
+The script below finds hotspots by combining how often each file changed in the last year (from Git history) with its size, as a rough proxy for complexity:
 
 ```ts
 // Hotspots: change frequency (git) × size as a complexity proxy.
@@ -101,7 +120,7 @@ git log --since="12 months ago" --format=%s -- src/pricing | grep -oE 'PAY-[0-9]
 wc -l < pricing-tickets.txt   # 38
 ```
 
-**2. Compare like with like.** Take cycle time (from first commit to production) for those 38 tickets, and for tickets elsewhere with the same story-point size, so you aren't just measuring that pricing work is bigger:
+**2. Compare like with like.** Take the cycle time (from first commit to production) for those 38 tickets, and for tickets elsewhere with the same **story-point** size (the team's relative estimate of effort), so you aren't just measuring that pricing work is bigger:
 
 | | Median cycle time | Reopened or caused an incident |
 |---|---|---|
@@ -113,7 +132,7 @@ wc -l < pricing-tickets.txt   # 38
 - Incidents: 7 pricing incidents, at roughly 3 engineer-days each (response, fix, follow-up) ≈ **20 engineer-days**.
 - Next year: the roadmap has about 1.5× as many pricing changes, so the interest grows to **150–315 days**.
 
-**4. Estimate the principal and the payback.** Characterisation tests (15 days), extracting the rules behind a clear interface (30 days) and migrating callers (15 days) add up to about **60 engineer-days**. Even if the work removes only half the interest, it pays back in roughly 5–10 months. At the optimistic end, it's under 3.
+**4. Estimate the principal and the payback.** **Characterisation tests** (tests that pin down what the code currently does, before changing it) take 15 days, extracting the rules behind a clear interface 30 days, and migrating callers 15 days: about **60 engineer-days** in total. Even if the work removes only half the interest, it pays back in roughly 5–10 months. At the optimistic end, it's under 3.
 
 **5. Present a decision, not a complaint.** "Pricing changes take twice as long as similar work and caused 7 incidents last year. Sixty engineer-days, spread over the next two quarters alongside the pricing roadmap, should pay for itself within the year. We'll report cycle time for pricing tickets monthly."
 
@@ -125,14 +144,14 @@ The numbers are rough, and saying so makes them more credible. Ranges built from
 - **The boy scout rule**: leave the code a little better than you found it. Good for small improvements, but it doesn't fix structural problems.
 - **Capacity allocation**: a steady share of each team's capacity (often 15–25%) for improvement work chosen by the team, protected in planning. Predictable and sustainable.
 - **Targeted investments** for large, high-interest items such as replacing a shared database or upgrading a framework across many services, planned like any other roadmap item with a business case.
-- **Strangler fig** for replacing whole components incrementally.
+- **Strangler fig** (gradually routing features from an old component to its replacement) for replacing whole components incrementally.
 - **Rewrites** only rarely: they freeze value delivery and usually underestimate how much behaviour the old system encodes.
 
 ### Preventing new debt
 
-- A **definition of done** that includes tests, observability and docs.
-- **Automated guardrails**: linters, type checking, architecture fitness functions (dependency rules between modules) and dependency update bots (Renovate, Dependabot).
-- **ADRs with revisit triggers**, so deliberate shortcuts are recorded with the conditions for repaying them.
+- A **definition of done** (the checklist a change must meet to count as finished) that includes tests, monitoring and docs.
+- **Automated guardrails**: linters, type checking, architecture **fitness functions** (automated checks such as dependency rules between modules) and dependency update bots (Renovate, Dependabot).
+- **ADRs** (architecture decision records) **with revisit triggers**, so deliberate shortcuts are recorded with the conditions for repaying them.
 - **Small batches and code review** focused on design, not style (automate the style).
 - **Time to learn**: inadvertent debt falls as the team's domain and design skills grow.
 
@@ -141,6 +160,8 @@ The numbers are rough, and saying so makes them more credible. Ranges built from
 AI coding assistants make it cheap to produce code, including duplicated, unreviewed or poorly understood code. Industry analyses since 2024 have reported rising code duplication and churn alongside assistant adoption. Treat it like any other source of inadvertent debt: review generated code with the same bar, prefer reuse over regeneration, keep tests and fitness functions strict, and watch hotspot and duplication trends.
 
 ## How It Works
+
+A simple loop for managing debt: gather signals, keep a short register, act only on high-interest debt in code you'll change, and measure the effect.
 
 ### From signal to paydown
 
@@ -200,7 +221,7 @@ sequenceDiagram
 
 | Approach | Use when | Avoid when | Cost |
 |---|---|---|---|
-| Take deliberate debt | Learning fast (an experiment, an MVP), a real deadline, with a repayment plan | You won't revisit it, or it compounds across teams | Interest until repaid |
+| Take deliberate debt | Learning fast (an experiment, an **MVP**: minimum viable product), a real deadline, with a repayment plan | You won't revisit it, or it compounds across teams | Interest until repaid |
 | Refactor in the flow | Debt is in code you're changing for features | The fix spans many teams or months | Slightly longer feature work |
 | Fixed capacity allocation | Ongoing, varied improvement needs | Debt so severe it needs a focused programme | 15–25% of capacity |
 | Targeted investment | Large, high-interest debt (shared database, EOL framework) | Low-interest debt in stable code | A roadmap slot with a business case |
@@ -424,7 +445,7 @@ Business language, evidence, incremental plans and measurable success.
 - **Plan major upgrades ahead of end-of-life**: put runtime and framework EOL dates (Node.js, Java, .NET, Spring, React) on the roadmap a year ahead.
 - **Golden paths and shared templates**: when services use a common base image, pipeline and libraries, upgrades can be done once and rolled out widely.
 - **Minimise dependencies**: fewer, well-maintained libraries. Prefer platform features over small packages.
-- **Security policy**: SLAs for fixing critical vulnerabilities, enforced by SCA tools in the pipeline.
+- **Security policy**: deadlines for fixing critical vulnerabilities, enforced by **SCA** tools (software composition analysis, which scans your dependencies for known vulnerabilities) in the pipeline.
 - **Ownership**: every service has an owner responsible for keeping it current, with the time to do so.
 
 **What the interviewer is looking for:**
@@ -716,7 +737,7 @@ Deprecation is debt that the owning team can't repay alone, because the interest
 
 1. **Provide the replacement first**, and make it better, or at least no worse, for consumers.
 2. **Announce with a date, a reason and a migration guide**, showing the old and new usage side by side. Give enough notice to fit consumers' planning cycles.
-3. **Signal it in the system itself**: compiler or lint warnings (`@deprecated` in TSDoc), runtime warnings, and for HTTP APIs the `Sunset` header (RFC 8594) and `Deprecation` header (RFC 9745).
+3. **Signal it in the system itself**: compiler or lint warnings (`@deprecated` in TSDoc), runtime warnings, and for HTTP APIs the `Sunset` header (RFC 8594) and `Deprecation` header (RFC 9745), which tell clients a retirement date in every response.
 4. **Measure usage by caller**, so "everyone" becomes a named list of owners. You can't finish what you can't see.
 5. **Do the migration for them where you can**: codemods (jscodeshift, OpenRewrite) that open pull requests in each consumer's repository.
 6. **Run brownouts**: announced windows in which the old path fails on purpose. They find the consumers nobody knew about, such as month-end batch jobs.
@@ -775,7 +796,7 @@ Incremental refactoring as the default, clear conditions for a rewrite, the stra
 **Model answer:**
 Examples are a framework major version, replacing a logging library, or a new internal SDK across 300 services. Treat it as a **campaign** with tooling, not as 300 tickets:
 
-1. **Inventory.** Find every affected repository and call site (code search such as Sourcegraph or GitHub code search, dependency graphs, SBOMs). Classify them by pattern and difficulty.
+1. **Inventory.** Find every affected repository and call site (code search such as Sourcegraph or GitHub code search, dependency graphs, **SBOMs**, software bills of materials listing each service's dependencies). Classify them by pattern and difficulty.
 2. **Automate the change.** Write codemods for the common patterns: jscodeshift or ts-morph for TypeScript, OpenRewrite for Java, Roslyn analysers and code fixes for .NET. AI assistants help with the long tail of odd cases, with the same review as any other change.
 3. **Open the pull requests in bulk** (Sourcegraph Batch Changes, multi-gitter or a small script). Each must be small, pass the consumer's own CI, and explain why, with a link to the guide.
 4. **Roll out in waves.** Pilot teams first, to fix the codemod, then the easy majority, then the hard cases with hands-on help from the platform team.
