@@ -6,19 +6,38 @@ tags: [enterprise-architecture, togaf, capability-mapping, portfolio, governance
 level: Architect
 estimatedMinutes: 75
 related: [technical-strategy, adrs-nfrs, business-requirement-gathering, diagrams-c4-uml-sequence, technical-debt, domain-driven-design]
-lastReviewed: 2026-11-29
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- **Enterprise architecture (EA) connects business strategy to change across the whole organisation.** Solution architecture designs one solution, and technical architecture designs one platform or technology area. EA decides which changes are worth making and in what order.
+- **Enterprise architecture (EA) connects business strategy to change across the whole organisation.** It looks at all of a company's business activities, applications, data and technology together. Solution architecture designs one solution, and technical architecture designs one platform or technology area. EA decides which changes are worth making, and in what order.
 - **The business capability map is the most useful single artefact.** It describes *what* the business does, independently of org charts and systems, so investment, ownership and duplication can all be discussed in one language.
 - **Current, target and transition architectures** turn a strategy into a sequence of fundable steps. Each transition must leave the business running and deliver value on its own.
-- **Portfolio rationalisation** (TIME: tolerate, invest, migrate, eliminate) is where EA saves real money: fewer applications, fewer licences, less risk.
-- **Governance should make the right thing easy.** Principles, reference architectures and fast, advisory reviews beat a board that every team has to queue for. Use TOGAF as a toolbox, not a process to follow from start to finish.
+- **Portfolio rationalisation** (reviewing every application and deciding to tolerate, invest in, migrate or eliminate it, the **TIME** model) is where EA saves real money: fewer applications, fewer licences, less risk.
+- **Governance should make the right thing easy.** Principles, **reference architectures** (proven designs to reuse) and fast, advisory reviews beat a board that every team has to queue for. Use **TOGAF**, the most common EA framework, as a toolbox, not a process to follow from start to finish.
 
 ## Core Concepts
+
+### Why this matters
+
+A large insurer has grown by buying other companies. It now runs 870 applications, including five systems that do the same job, four customer databases and three accounting ledgers. Every change touches several of them, costs are far above competitors, and nobody can see the whole picture. Enterprise architecture is the discipline that maps what the business does and what supports it, decides what to keep, merge or retire, and turns strategy into a sequence of fundable, safe steps.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Enterprise architecture (EA) | Planning how the whole organisation's capabilities, data, applications and technology should change to meet its strategy. |
+| Business capability | Something the business does, described without reference to who or how: "Price products", "Pay suppliers". |
+| Capability map | A structured picture of all the organisation's capabilities, often coloured to show value, cost or risk. |
+| Value stream | The end-to-end sequence of steps that delivers something to a customer, such as "order to delivery". |
+| Application portfolio | The inventory of all the organisation's applications, with owners, costs and condition. |
+| Current / target / transition architecture | Where the organisation is now, where it wants to be, and the stable steps in between. |
+| Roadmap | The planned sequence of changes over time. |
+| Principle / standard | A **principle** is an enduring rule with a reason ("buy for parity, build for differentiation"). A **standard** is a specific choice ("PostgreSQL is our default database"). |
+| TOGAF | The Open Group Architecture Framework: a widely used method and vocabulary for enterprise architecture. |
+| ERP / CRM | **Enterprise resource planning** software runs back-office functions like finance and stock. **Customer relationship management** software holds customer and sales information. |
 
 ### Three kinds of architecture
 
@@ -27,7 +46,7 @@ status: complete
 | **Scope** | The whole organisation, or a large business unit | One business problem or programme | One technology area or platform |
 | **Question** | Which changes should we make, and in what order? | How do we solve this problem well? | How should this technology be built and run? |
 | **Time horizon** | 2–5 years | The life of a project or product | The life of the platform |
-| **Typical outputs** | Capability maps, target state, roadmaps, principles, portfolio decisions | Solution designs, ADRs, NFRs, integration designs | Platform designs, standards, reference implementations |
+| **Typical outputs** | Capability maps, target state, roadmaps, principles, portfolio decisions | Solution designs, ADRs (decision records), NFRs (non-functional requirements), integration designs | Platform designs, standards, reference implementations |
 | **Main audience** | Executives, portfolio boards, architects | Delivery teams, product owners | Engineers, operations |
 
 EA is not a bigger version of solution architecture. It works at a coarser grain and a longer horizon, and its main tool is the investment decision, not the design.
@@ -72,7 +91,7 @@ The Open Group Architecture Framework (TOGAF) is the most widely used EA framewo
 
 ### Application portfolio management and TIME
 
-An **application portfolio** is the inventory of applications, with each one's owner, business capabilities, cost, users, technology and condition. Gartner's **TIME** model places each application on two axes, business value and technical condition:
+An **application portfolio** is the inventory of applications, with each one's owner, business capabilities, cost, users, technology and condition. The research firm Gartner's **TIME** model places each application on two axes, business value and technical condition:
 
 | | Low technical condition | High technical condition |
 |---|---|---|
@@ -82,7 +101,7 @@ An **application portfolio** is the inventory of applications, with each one's o
 ### Principles, standards and reference architectures
 
 - **Architecture principles** are enduring rules with a statement, a rationale and implications. For example, *"Buy for parity, build for differentiation"*, with the implication that a custom build of a commodity capability needs an explicit exception.
-- **Standards** are specific choices: *PostgreSQL is the default relational database*. They usually live in a **technology radar** or lifecycle catalogue (adopt, trial, hold, retire).
+- **Standards** are specific choices: *PostgreSQL is the default relational database*. They usually live in a **technology radar** (a published guide to which technologies to adopt, trial, hold or retire) or a lifecycle catalogue.
 - **Reference architectures** are proven, reusable designs for a recurring problem, such as *an internet-facing web application* or *an event-driven integration*, with the decisions already made and the reasons recorded.
 
 ### Worked example: scoring a small portfolio with TIME
@@ -102,11 +121,13 @@ A logistics company's finance area has six applications. The architect scores ea
 - **Duplication**: two applications for *Manage expenses*. That's a quick, low-risk saving of £35k a year plus the risk of an unsupported tool.
 - **Concentration of risk**: *Bill customers* has high value and poor condition, and it's the most urgent item, even though it isn't the most expensive.
 - **The biggest saving isn't the biggest cost**: the ERP costs most, but it's the platform the others should move onto.
-- **Spreadsheets count**: end-user computing that runs a critical capability belongs in the portfolio.
+- **Spreadsheets count**: **end-user computing** (spreadsheets, macros and small tools built by business staff) that runs a critical capability belongs in the portfolio.
 
 **The roadmap that follows:** eliminate the duplicate expenses tool and the reporting server in quarter 1 (about £85k a year saved, low risk), then migrate invoicing into the ERP over quarters 2–4, with treasury following, because both depend on the same ERP configuration work.
 
 ## How It Works
+
+How EA turns a strategic goal into delivered change: the goal is traced to the capabilities it needs, gaps become funded work packages, and delivery teams build them, with architecture reviews along the way.
 
 ### From capability heat map to funded change
 
@@ -173,12 +194,12 @@ flowchart TB
 
 ## Real-world Scenario
 
-**Context:** An insurance group of 6,000 people had grown through acquisitions into four business units with 870 applications, including five policy administration systems, four CRMs and three general ledgers. IT spend was 30% above the industry benchmark, and a regulator had raised concerns about end-of-life systems. A previous EA team had spent 18 months building a detailed repository that nobody used, and had been disbanded.
+**Context:** An insurance group of 6,000 people had grown through acquisitions into four business units with 870 applications, including five policy administration systems, four CRMs and three **general ledgers** (core accounting systems). IT spend was 30% above the industry benchmark, and a regulator had raised concerns about end-of-life systems. A previous EA team had spent 18 months building a detailed repository that nobody used, and had been disbanded.
 
 **Decision:**
-1. **Start small and visible:** a 12-person EA function, with one architect embedded in each business unit and a small central team. The mandate came from the CFO and the CIO together, tied to a cost and risk target.
+1. **Start small and visible:** a 12-person EA function, with one architect embedded in each business unit and a small central team. The mandate came from the **CFO** (chief financial officer) and the **CIO** (chief information officer) together, tied to a cost and risk target.
 2. **A one-page level 1 capability map** with about 40 capabilities, agreed with the business unit leaders in six weeks, then a level 2 map only where decisions needed it.
-3. **Portfolio data from systems, not surveys:** licences and contracts from procurement, hosting costs from the cloud bills and the CMDB, users from single sign-on logs, vulnerabilities from security tools. Owners confirmed the numbers rather than producing them.
+3. **Portfolio data from systems, not surveys:** licences and contracts from procurement, hosting costs from the cloud bills and the **CMDB** (configuration management database, the IT inventory), users from single sign-on logs, vulnerabilities from security tools. Owners confirmed the numbers rather than producing them.
 4. **TIME by capability:** each duplicated capability got a target platform and a retirement plan. Policy administration was handled as a multi-year migration rather than a single decision.
 5. **Governance as a service:** reference architectures for the five most common solution types, a fortnightly architecture clinic, and a review only for changes that were cross-unit, above £1m, or exceptions to principles.
 
@@ -236,7 +257,7 @@ A **capability map** is a hierarchical model of *what* the business does, such a
 **How to build one:**
 - Start at **level 1** with 20–50 capabilities on one page. Go to level 2 only where a decision needs it.
 - Use **nouns or verb-noun pairs**, not department names or system names.
-- Use an industry reference model (for example BIAN for banking or ACORD for insurance) as a starting point, then adapt it.
+- Use an industry reference model (for example **BIAN** for banking or **ACORD** for insurance, both standard industry capability models) as a starting point, then adapt it.
 - Get the business leaders to agree it. A map only architects believe in is useless.
 
 **What the interviewer is looking for:**
@@ -491,7 +512,7 @@ Diagnosis from data, tiered review based on risk, guardrails replacing reviews f
 
 **Make the data useful, so people keep it right:** if renewal decisions, security reviews, DR planning and cost reports all use the repository, errors get noticed and fixed. A repository used only by architects is never accurate.
 
-**Find shadow IT:** compare SSO logs and expense reports with the inventory to find SaaS bought on credit cards.
+**Find shadow IT** (technology bought or built outside IT's knowledge): compare single sign-on logs and expense reports with the inventory to find SaaS products bought on company credit cards.
 
 **What the interviewer is looking for:**
 Automation over surveys, a clear split between automated and owned fields, usefulness as the driver of accuracy, and shadow IT discovery.
@@ -727,7 +748,7 @@ Reframing the count into outcome measures, data-driven segmentation, a repeatabl
 **Typically global** (decided once, centrally):
 - **Identity, security and compliance** controls.
 - **Shared data**: customer, product and financial master data, and the data needed for group reporting.
-- **Group platforms** where scale matters: cloud landing zones, finance, HR, collaboration.
+- **Group platforms** where scale matters: cloud **landing zones** (pre-configured, secure cloud account setups), finance, HR, collaboration.
 - **Integration standards** for anything crossing units.
 - **A small set of principles**.
 

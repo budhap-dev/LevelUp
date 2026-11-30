@@ -12,13 +12,32 @@ status: complete
 
 ## TL;DR
 
-- **A design system is a product, not a component folder.** It combines design tokens, components, patterns, documentation and the team and process that keep them consistent across products. Without an owner and users it understands, it decays into another inconsistent library.
-- **Tokens are the foundation.** Named design decisions (colour, spacing, type, radius, motion) in layers: primitive values, semantic roles, component-specific tokens. Themes, dark mode and rebrands change the mapping, not the components.
+- **A design system is a product, not a component folder.** It is the shared set of design decisions, reusable interface components, patterns and documentation that keeps many products looking and behaving consistently, plus the team and process that maintain them. Without an owner, and users it understands, it decays into another inconsistent library.
+- **Design tokens are the foundation.** A token is a named design decision (a colour, spacing, type size, corner radius, animation timing) stored as data. They come in layers: raw values (primitive), roles such as "primary text colour" (semantic), and component-specific values. Themes, dark mode and rebrands change which value each role points to, not the components.
 - **Component APIs are a contract with many teams.** Prefer composition over long lists of props, keep accessibility built in, and treat every prop, slot and class name as public API that needs versioning.
 - **Ship it like a library.** Semantic versioning, changelogs, codemods for breaking changes, visual regression tests and automated upgrade pull requests. Adoption depends on upgrades being cheap.
-- **Frontend architecture at scale is about boundaries.** Clear layers and module boundaries enforced by tooling, a small shared kernel, and dependency rules, so dozens of engineers can work in one codebase (or many) without everything depending on everything.
+- **Frontend architecture at scale is about boundaries.** Clear layers and module boundaries enforced by tooling, a small **shared kernel** (the code genuinely shared by everyone), and dependency rules, so dozens of engineers can work in one codebase (or many) without everything depending on everything.
 
 ## Core Concepts
+
+### Why this matters
+
+A company has six apps built by different teams. There are 140 slightly different greys, four kinds of date picker, buttons that behave differently on each screen, and accessibility bugs fixed in one place but not the others. A rebrand is estimated at six weeks per app. A design system turns those repeated decisions into one maintained source, so products look consistent, accessibility is fixed once, and a rebrand becomes a change to a few dozen values.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Design system | Shared design decisions, UI components, patterns and documentation, plus the team and process behind them. |
+| Design token | A named design decision stored as data, such as `color.text.primary`, used by both design tools and code. |
+| Component library | Reusable, coded interface building blocks: Button, TextField, Dialog. |
+| Theme | A set of values for the tokens, such as light mode or dark mode, or a brand. |
+| Storybook | A tool that shows each component in isolation, in all its variants, as living documentation. |
+| Monorepo | One repository holding many packages or applications. |
+| Codemod | A script that rewrites code automatically, used to make upgrades painless. |
+| Visual regression test | An automated screenshot comparison that catches unintended visual changes. |
+| CSS custom properties | CSS variables (`--color-text-primary`) that can be changed per theme at runtime. |
+| SSR | Server-side rendering: producing a page's HTML on the server rather than in the browser. |
 
 ### What a design system contains
 
@@ -52,19 +71,19 @@ status: complete
 - **Semantic tokens** name a **role** (`color.text.primary`, `color.border.danger`). Themes and dark mode change which primitive each role points to.
 - **Component tokens** (optional) allow a component to be tuned without affecting the role everywhere.
 
-A **token pipeline** (for example Style Dictionary) transforms one source of tokens, often synced from design-tool variables, into CSS custom properties, TypeScript constants, and iOS and Android resources. The Design Tokens Community Group's JSON format is a common interchange format.
+A **token pipeline** (for example the Style Dictionary tool) transforms one source of tokens, often synced from the design tool's variables (in Figma, for example), into CSS custom properties, TypeScript constants, and iOS and Android resources. The Design Tokens Community Group's JSON format is a common way to exchange them.
 
 ### Component API design
 
 - **Composition over configuration:** `<Card><Card.Header>…</Card.Header><Card.Body>…</Card.Body></Card>` stays flexible. A `Card` with 25 props for every variation becomes impossible to change.
 - **Variants as a small, closed set** (`variant="primary" | "secondary" | "danger"`), mapped to tokens, rather than free-form colour props.
-- **Accessible by default:** correct roles, keyboard behaviour and focus management built in (see `design-system-accessibility` in Accessibility). Headless primitives (React Aria, Radix) can supply the behaviour.
-- **Escape hatches, deliberately:** `className` or `asChild` and a polymorphic `as` prop let teams adapt without forking, but each is API surface you must keep working.
+- **Accessible by default:** correct ARIA roles (labels that tell assistive technology what each element is), keyboard behaviour and focus management built in (the Accessibility topic covers this in depth). **Headless** component libraries such as React Aria and Radix supply the behaviour without any styling.
+- **Escape hatches, deliberately:** `className`, `asChild` and a **polymorphic** `as` prop (which lets a component render as a different HTML element) let teams adapt without **forking** (copying and modifying the component), but each is API surface you must keep working.
 - **Consistent naming and types**, documented in TypeScript, so editors guide users.
 
 ### Versioning and distribution
 
-- **Packages** from a monorepo: `@acme/tokens`, `@acme/react`, `@acme/icons`, each with its own version.
+- **Packages** published from a monorepo: `@acme/tokens`, `@acme/react`, `@acme/icons`, each with its own version.
 - **Semantic versioning:** major for breaking changes (removed or renamed props, changed behaviour, visual changes that break layouts), minor for additions, patch for fixes. Tools such as Changesets record the change type in each pull request and generate changelogs.
 - **Codemods** (automated code transformations) for breaking changes, so upgrading is a command rather than a manual hunt.
 - **Automated upgrade pull requests** (Renovate or Dependabot) in product repositories, so staying current is the default.
@@ -80,6 +99,7 @@ A **token pipeline** (for example Style Dictionary) transforms one source of tok
 For large applications or many applications in one monorepo:
 
 - **Layers with one-way dependencies:** for example `app → features → entities (domain) → shared`. A feature can use shared UI and domain code, but shared code never imports a feature.
+- **Micro-frontends** (splitting a web app into separately built and deployed parts owned by different teams) are the most extreme form of boundary, covered below.
 - **Module boundaries** per feature or domain, each with a public entry point (`index.ts`). Other modules import only from that entry point.
 - **A small shared kernel:** the design system, utilities, API clients and domain types that genuinely belong to everyone. Everything else stays inside its feature.
 - **Rules enforced by tooling:** lint rules or dependency checks (Nx module boundary rules, ESLint boundary plugins, dependency-cruiser) fail the build when a boundary is crossed.
@@ -122,6 +142,8 @@ export function themeCss(): string {
 - Visual regression tests flagged 260 changed stories, which designers reviewed in two days. Without them, regressions would have reached users.
 
 ## How It Works
+
+How a change to the design system reaches products: it's built, tested visually and released as versioned packages, and products upgrade through automated pull requests, with codemods for breaking changes.
 
 ### From a design change to every product
 
@@ -169,8 +191,8 @@ flowchart TD
 | Headless primitives plus your own styling (React Aria, Radix) | You want custom visuals with solid accessibility and behaviour | You need a complete ready-styled kit | Accessibility handled vs more work on visuals |
 | Copy-in components (the shadcn/ui approach) | Small teams wanting full ownership of code | Many products that must stay consistent and upgrade together | Easy to customise vs no central upgrades |
 | One package per framework | Products share one framework | Several frameworks must be supported | Idiomatic APIs vs one codebase per framework |
-| Web components | Several frameworks, long-lived systems | A single-framework estate with heavy server rendering needs | One implementation everywhere vs SSR and framework-integration friction |
-| Runtime CSS-in-JS | Highly dynamic styling, existing investment | Server components, performance-sensitive pages | Developer comfort vs runtime cost and SSR complexity |
+| **Web components** (the browser's built-in standard for custom elements) | Several frameworks, long-lived systems | A single-framework estate with heavy server rendering needs | One implementation everywhere vs SSR and framework-integration friction |
+| Runtime **CSS-in-JS** (styles written in JavaScript and generated in the browser) | Highly dynamic styling, existing investment | Server components, performance-sensitive pages | Developer comfort vs runtime cost and SSR complexity |
 | Zero-runtime CSS (CSS modules, compile-time CSS-in-JS, utility classes) | New systems, server rendering | Teams that rely on runtime theming tricks | Fast and SSR-friendly vs less dynamic |
 
 ## Common Pitfalls & Anti-patterns
@@ -276,7 +298,7 @@ A component's props, slots, events and class names are a **public contract** use
 - **Small and predictable:** a few well-named props with sensible defaults.
 - **Variants as closed sets:** `variant="primary" | "secondary" | "danger"` and `size="sm" | "md" | "lg"`, mapped to tokens, instead of free colour or pixel props.
 - **Composition over configuration:** sub-components or slots (`Dialog.Title`, `Dialog.Body`, `Dialog.Actions`) instead of a prop for every possible piece of content.
-- **Native behaviour preserved:** pass through standard HTML attributes, forward refs, support controlled and uncontrolled use for inputs.
+- **Native behaviour preserved:** pass through standard HTML attributes, **forward refs** (let callers reach the underlying DOM element), and support both **controlled** use (the parent holds the input's value) and **uncontrolled** use (the input holds its own).
 - **Accessible by default:** labels required where needed, correct roles, keyboard support and focus handling built in. It should be hard to use it inaccessibly.
 - **Consistent naming** across components (`onOpenChange`, `isDisabled` or `disabled`, but the same everywhere).
 - **Typed and documented**, so editors show the options.
@@ -441,7 +463,7 @@ Clear criteria for each, the composition patterns, and recipes to keep consisten
 - **Few majors:** batch breaking changes, perhaps one or two majors a year, with migration guides.
 - **Support policy:** for example, the current and previous major get fixes.
 
-**Distribution details:** ship ES modules with tree-shaking, typed declarations, CSS or tokens in a form products can consume, and peer dependencies for the framework, so products don't end up with two copies of React.
+**Distribution details:** ship **ES modules** (the standard JavaScript module format) that support **tree-shaking** (bundlers dropping unused components), TypeScript type declarations, CSS or tokens in a form products can consume, and **peer dependencies** for the framework (declaring "use the app's copy of React"), so products don't end up with two copies of React.
 
 **What the interviewer is looking for:**
 Separate packages, strict semver with clear major criteria, change files and changelogs, automated upgrades and codemods, deprecation periods, and a support policy.
@@ -590,7 +612,7 @@ Layers and modules with public entry points, rules enforced by tooling in CI, ow
 Adoption is the design system's main outcome. Measure it from code, not surveys alone.
 
 **Coverage in code:**
-- **Component usage:** scan product repositories (static analysis of imports and JSX, tools such as react-scanner, or custom scripts) for how often system components are used compared with local equivalents and raw HTML elements for the same purpose.
+- **Component usage:** scan product repositories (analysing imports and **JSX**, React's HTML-like syntax, with tools such as react-scanner, or custom scripts) for how often system components are used compared with local equivalents and raw HTML elements for the same purpose.
 - **Token usage:** hard-coded colours, spacing and font sizes in CSS versus token references. Lint rules can count and prevent them.
 - **Detached or forked components:** local copies of system components.
 
@@ -752,7 +774,7 @@ A clear source of truth with review, layered references and modes, multi-platfor
 - **State:** server state through a data-fetching library with caching, local UI state inside features, and very little global state (see State Management).
 - **Contracts with the backend:** typed API clients generated from OpenAPI or GraphQL schemas.
 
-**When to split further:** if teams need **independent deployment** with different release cadences, or truly independent technology choices, micro-frontends become worth their cost (see `mfe-boundaries` and `when-not-micro-frontends` in Micro-frontends). Good module boundaries first make that split much easier.
+**When to split further:** if teams need **independent deployment** with different release cadences, or truly independent technology choices, micro-frontends become worth their cost (the Micro-frontends topic covers choosing boundaries, and when not to split at all). Good module boundaries first make that split much easier.
 
 **What the interviewer is looking for:**
 A modular monolith first, team-aligned modules with enforced layers, a small owned shared kernel, affected-only CI and trunk-based delivery, performance budgets, and clear criteria for micro-frontends.
