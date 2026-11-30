@@ -10603,5 +10603,368 @@
     "related": [
       "compliance-governance"
     ]
+  },
+  {
+    "id": "okr",
+    "term": "OKRs",
+    "aka": [
+      "Objectives and key results",
+      "Key result"
+    ],
+    "group": "leadership-people",
+    "definition": "A goal-setting method in which a qualitative objective is paired with 2–4 measurable key results that show whether it was achieved.",
+    "details": [
+      "Good key results measure outcomes (a change in behaviour or business results), not outputs such as launches.",
+      "Label OKRs committed or aspirational, and review them monthly rather than only at the end of the quarter.",
+      "Tying OKRs to pay or ratings encourages sandbagging."
+    ],
+    "useCases": [
+      "Focusing a team on 2–3 outcomes for a quarter.",
+      "Aligning teams with company goals without cascading tasks."
+    ],
+    "related": [
+      "engineering-planning",
+      "prioritisation"
+    ]
+  },
+  {
+    "id": "ktlo",
+    "term": "KTLO",
+    "aka": [
+      "Keeping the lights on",
+      "Run work"
+    ],
+    "group": "leadership-people",
+    "definition": "Work needed to keep existing systems running and safe without adding new value: incidents, upgrades, security fixes, small operational requests.",
+    "details": [
+      "Often 20–40% of a team's time, and usually underestimated by leadership.",
+      "Measured roughly from ticket labels or weekly splits, it makes capacity plans honest.",
+      "High KTLO in one area is the evidence for investing in technical health there."
+    ],
+    "useCases": [
+      "Capacity planning.",
+      "Making the case to replace an ageing system."
+    ],
+    "related": [
+      "engineering-planning",
+      "technical-debt"
+    ]
+  },
+  {
+    "id": "capacity-model",
+    "term": "Capacity Model",
+    "aka": [
+      "Team capacity",
+      "Planned-work capacity"
+    ],
+    "group": "leadership-people",
+    "definition": "An estimate of the time a team really has for planned work in a period, after leave, overheads, rotas, KTLO and new-hire ramp-up.",
+    "details": [
+      "Planned-work capacity is often only 50–65% of gross headcount time.",
+      "Plan committed work to about 80% of it, leaving room for the unplanned.",
+      "New hires add little capacity in their first quarter and slow the team while onboarding."
+    ],
+    "useCases": [
+      "Quarterly planning.",
+      "Headcount business cases."
+    ],
+    "related": [
+      "engineering-planning",
+      "estimation"
+    ]
+  },
+  {
+    "id": "software-capitalisation",
+    "term": "Software Capitalisation",
+    "aka": [
+      "Capex vs opex",
+      "Capitalised development"
+    ],
+    "group": "leadership-people",
+    "definition": "Recording part of the cost of building new software as an asset spread over its useful life, instead of an expense in the year it is spent.",
+    "details": [
+      "Accounting standards (IFRS and US GAAP, which differ) decide what qualifies. Maintenance and research are generally expensed.",
+      "Engineering's role is to provide accurate time data per initiative. Finance sets the policy.",
+      "Cloud and SaaS costs are almost always operating expenditure."
+    ],
+    "useCases": [
+      "Budgeting engineering spend.",
+      "Explaining why finance asks for time tracking by project."
+    ],
+    "related": [
+      "engineering-planning"
+    ]
+  },
+  {
+    "id": "design-token",
+    "term": "Design Token",
+    "aka": [
+      "Semantic token",
+      "Primitive token",
+      "Token pipeline"
+    ],
+    "group": "languages-frontend",
+    "definition": "A named design decision, such as a colour, spacing step or radius, stored as platform-neutral data and turned into code for each platform.",
+    "details": [
+      "Layered as primitive values, semantic roles (color.text.primary) and optional component tokens.",
+      "Components use semantic tokens only, so themes, dark mode and rebrands become a remapping.",
+      "Tools such as Style Dictionary generate CSS custom properties, TypeScript, iOS and Android resources from one source."
+    ],
+    "useCases": [
+      "Theming and dark mode.",
+      "Keeping web and mobile visually consistent."
+    ],
+    "related": [
+      "design-systems-frontend-architecture",
+      "accessibility"
+    ]
+  },
+  {
+    "id": "storybook",
+    "term": "Storybook",
+    "aka": [
+      "Component stories",
+      "Component workshop"
+    ],
+    "group": "languages-frontend",
+    "definition": "A tool for developing, documenting and testing UI components in isolation, with a \"story\" for each component state.",
+    "details": [
+      "Stories double as fixtures for visual regression, interaction and accessibility tests.",
+      "Prop tables and documentation pages can be generated from component types."
+    ],
+    "useCases": [
+      "Documenting a design system.",
+      "Reviewing UI changes without running the whole app."
+    ],
+    "related": [
+      "design-systems-frontend-architecture",
+      "reactjs"
+    ]
+  },
+  {
+    "id": "visual-regression-testing",
+    "term": "Visual Regression Testing",
+    "aka": [
+      "Screenshot testing",
+      "Snapshot comparison"
+    ],
+    "group": "quality-security",
+    "definition": "Testing that renders UI, takes screenshots and compares them with approved baselines to catch unintended visual changes.",
+    "details": [
+      "Changed screenshots are reviewed and approved in the pull request, becoming the new baselines.",
+      "Stable fonts, data, dates and disabled animations are needed to avoid flaky results.",
+      "Done with hosted services or with browser test tools' screenshot assertions."
+    ],
+    "useCases": [
+      "Protecting a component library from accidental style changes.",
+      "Reviewing a rebrand before release."
+    ],
+    "related": [
+      "design-systems-frontend-architecture",
+      "testing-strategy"
+    ]
+  },
+  {
+    "id": "design-system-contribution-model",
+    "term": "Design System Contribution Model",
+    "aka": [
+      "Federated design system",
+      "Contribution process"
+    ],
+    "group": "languages-frontend",
+    "definition": "The process by which product teams propose and add components to a shared design system, and how those components are reviewed and maintained.",
+    "details": [
+      "Models range from centralised (only the system team builds) to federated (teams contribute, the system team reviews and maintains).",
+      "A labs tier with lighter guarantees lets useful components be shared before they are ready for the core."
+    ],
+    "useCases": [
+      "Scaling a design system beyond its core team.",
+      "Reducing forks of shared components."
+    ],
+    "related": [
+      "design-systems-frontend-architecture"
+    ]
+  },
+  {
+    "id": "module-boundary",
+    "term": "Module Boundary",
+    "aka": [
+      "Dependency rules",
+      "Enforced boundaries",
+      "Public entry point"
+    ],
+    "group": "languages-frontend",
+    "definition": "A rule that limits which parts of a codebase may import which others, usually through layers with one-way dependencies and a public entry point per module.",
+    "details": [
+      "Enforced in CI with lint or build rules (for example Nx module boundary tags, ESLint boundary plugins or dependency-cruiser).",
+      "Keeps a shared kernel small and stops features depending on each other's internals."
+    ],
+    "useCases": [
+      "Letting many teams work in one frontend codebase.",
+      "Preparing a later split into separate deployables."
+    ],
+    "related": [
+      "design-systems-frontend-architecture",
+      "micro-frontends",
+      "architecture-patterns"
+    ]
+  },
+  {
+    "id": "shared-vpc",
+    "term": "Shared VPC",
+    "aka": [
+      "Host project",
+      "Service project"
+    ],
+    "group": "cloud-devops",
+    "definition": "A Google Cloud model in which a host project owns a VPC network and other (service) projects deploy resources into its subnets.",
+    "details": [
+      "Network teams control subnets, firewall policies, NAT and hybrid connectivity centrally.",
+      "Subnet-level permissions limit which service projects can use which subnets.",
+      "GKE clusters need secondary IP ranges for pods and services, which must be planned centrally."
+    ],
+    "useCases": [
+      "Central network governance across many projects."
+    ],
+    "related": [
+      "gcp"
+    ]
+  },
+  {
+    "id": "cloud-run",
+    "term": "Cloud Run",
+    "aka": [
+      "Cloud Run services",
+      "Cloud Run jobs",
+      "Cloud Run functions"
+    ],
+    "group": "cloud-devops",
+    "definition": "Google Cloud's serverless platform for containers, which scales on requests (down to zero) and runs services, jobs and functions.",
+    "details": [
+      "Each instance can handle many concurrent requests. Minimum instances reduce cold starts.",
+      "Workloads authenticate with an attached service account, without keys."
+    ],
+    "useCases": [
+      "Stateless APIs and web services.",
+      "Event-driven workers behind Pub/Sub or Eventarc."
+    ],
+    "related": [
+      "gcp",
+      "docker-kubernetes"
+    ]
+  },
+  {
+    "id": "bigquery",
+    "term": "BigQuery",
+    "aka": [
+      "BigQuery slots",
+      "BigQuery editions"
+    ],
+    "group": "data",
+    "definition": "Google Cloud's serverless data warehouse, with separate storage and compute, queried in SQL.",
+    "details": [
+      "Priced on demand by data scanned, or by capacity (slots) through editions and reservations.",
+      "Partitioning, clustering and selecting only needed columns cut both cost and time.",
+      "Pub/Sub can write straight into BigQuery tables through BigQuery subscriptions."
+    ],
+    "useCases": [
+      "Analytics and reporting at scale.",
+      "Billing and log analysis."
+    ],
+    "related": [
+      "gcp",
+      "data-engineering-basics"
+    ]
+  },
+  {
+    "id": "spanner",
+    "term": "Spanner",
+    "aka": [
+      "Cloud Spanner",
+      "TrueTime"
+    ],
+    "group": "data",
+    "definition": "Google Cloud's horizontally scalable relational database with strong consistency, including across regions.",
+    "details": [
+      "Uses TrueTime-based timestamps to give externally consistent transactions.",
+      "Primary keys must spread writes: avoid monotonically increasing keys.",
+      "Worth it when data or write volume outgrows a single primary, or global strong consistency is required."
+    ],
+    "useCases": [
+      "Global ledgers, inventory and account data."
+    ],
+    "related": [
+      "gcp",
+      "databases-sql-nosql",
+      "distributed-systems-fundamentals"
+    ]
+  },
+  {
+    "id": "committed-use-discount",
+    "term": "Committed Use Discount",
+    "aka": [
+      "CUD",
+      "Sustained use discount",
+      "SUD"
+    ],
+    "group": "cloud-devops",
+    "definition": "A Google Cloud discount in exchange for committing to a level of resource use or spend for 1 or 3 years.",
+    "details": [
+      "Resource-based commitments cover specific vCPU and memory in a region. Spend-based (flexible) commitments cover spend across services.",
+      "Sustained use discounts are separate: automatic for eligible machine types that run most of the month.",
+      "Rightsize before committing, and commit only to the steady base."
+    ],
+    "useCases": [
+      "Reducing compute cost for steady workloads."
+    ],
+    "related": [
+      "gcp",
+      "finops"
+    ]
+  },
+  {
+    "id": "organization-policy",
+    "term": "Organization Policy",
+    "aka": [
+      "Org policy",
+      "Organisation policy constraints"
+    ],
+    "group": "cloud-devops",
+    "definition": "A Google Cloud control that restricts how resources can be configured anywhere below the point in the hierarchy where it is set.",
+    "details": [
+      "Complements IAM: IAM controls who can act, organisation policies control what can be created.",
+      "Common constraints: allowed regions, no service account keys, no external VM IPs, domain-restricted sharing.",
+      "Custom constraints and dry-run mode support safe rollout."
+    ],
+    "useCases": [
+      "Landing-zone guardrails.",
+      "Data residency enforcement."
+    ],
+    "related": [
+      "gcp",
+      "cloud-fundamentals"
+    ]
+  },
+  {
+    "id": "vpc-service-controls",
+    "term": "VPC Service Controls",
+    "aka": [
+      "Service perimeter",
+      "Data exfiltration protection"
+    ],
+    "group": "cloud-devops",
+    "definition": "A Google Cloud feature that places a perimeter around projects and services such as BigQuery and Cloud Storage, blocking API calls that cross it even with valid credentials.",
+    "details": [
+      "Protects against data exfiltration by stolen credentials or insiders.",
+      "Access levels and ingress and egress rules allow legitimate flows.",
+      "Roll out in dry-run mode first, because perimeters can break tools in unexpected ways."
+    ],
+    "useCases": [
+      "Protecting customer and analytics data projects."
+    ],
+    "related": [
+      "gcp",
+      "data-privacy"
+    ]
   }
 ]
