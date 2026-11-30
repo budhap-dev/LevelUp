@@ -6,23 +6,43 @@ tags: [language, runtime, async]
 level: Senior
 estimatedMinutes: 60
 related: [typescript, nodejs, web-performance]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- JavaScript is a dynamically typed, prototype-based language with first-class functions and a **single-threaded event loop** — concurrency comes from asynchronous I/O, not threads.
+- JavaScript is **dynamically typed** (types are checked as the code runs, not before), **prototype-based** (objects inherit directly from other objects) and has **first-class functions** (functions are values you can pass around). It runs on a **single-threaded event loop**: concurrency comes from asynchronous I/O (starting work such as a network request and being called back when it finishes), not from threads.
 - Master the fundamentals interviewers probe: **scope and closures**, **`this` binding**, **prototypes**, **type coercion**, and the **event loop** (tasks, microtasks, rendering).
-- Use modern syntax: `let`/`const`, arrow functions, destructuring, optional chaining (`?.`), nullish coalescing (`??`), modules (ESM), `async`/`await`, iterators and generators.
-- Async pitfalls cause many bugs: floating promises, sequential awaits where parallel was intended, unhandled rejections, race conditions — use `Promise.all`/`allSettled`, `AbortController` and lint rules.
-- At scale, JS cost is **bytes shipped and parsed/executed on the main thread** — bundle size, code splitting and avoiding long tasks matter as much as algorithmic efficiency.
+- Use modern syntax: `let`/`const`, arrow functions, destructuring, optional chaining (`?.`), nullish coalescing (`??`), modules (**ESM**, ECMAScript modules), `async`/`await`, iterators and generators.
+- Async pitfalls cause many bugs: **floating promises** (async calls nobody awaits, so their errors vanish), sequential awaits where parallel was intended, unhandled rejections, race conditions — use `Promise.all`/`allSettled`, `AbortController` and lint rules.
+- At scale, JavaScript's cost is **bytes shipped, parsed and executed on the main thread** (the one thread that also handles input and rendering) — bundle size, code splitting and avoiding long tasks matter as much as algorithmic efficiency.
 
 ## Core Concepts
 
+### Why this matters
+
+JavaScript runs nearly every web page, plus a large share of servers (Node.js), mobile apps and tooling. Its quirks are famous: `this` that changes depending on how a function is called, `0.1 + 0.2` that isn't `0.3`, and asynchronous code that runs in a surprising order. Most production bugs in JavaScript apps come from a small set of fundamentals, such as closures, the event loop and promises, and so do most interview questions. On the front end, the biggest performance problem is usually simply shipping and running too much of it.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Scope / closure | Where a variable is visible / a function that keeps access to variables from where it was created. |
+| Hoisting | Declarations being processed before the code runs, so they exist (in some form) from the top of their scope. |
+| Prototype | The object another object inherits properties from. |
+| Coercion | JavaScript automatically converting a value to another type, as in `'5' * 2`. |
+| Event loop | The mechanism that runs one task at a time, then queued callbacks, then rendering, repeatedly. |
+| Task / microtask | A unit of queued work (timers, events) / a higher-priority callback (promise reactions) run before the next task. |
+| Promise | An object representing a value that will be available later, or an error. |
+| Main thread | The browser thread that runs JavaScript, handles input and renders the page. |
+| ESM / CommonJS | The standard `import`/`export` module system / Node's older `require` system. |
+| Bundle | The JavaScript files built and shipped to the browser. |
+| Garbage collection (GC) | Automatic freeing of memory that the program can no longer reach. |
+
 ### Scope, hoisting and the temporal dead zone
 
-- `var` is function-scoped and hoisted (initialised to `undefined`); `let`/`const` are block-scoped and hoisted but uninitialised until declaration — accessing them earlier throws (the **temporal dead zone**).
+- `var` is function-scoped and **hoisted** (treated as declared at the top of its scope, and initialised to `undefined`); `let`/`const` are **block-scoped** (visible only inside the nearest `{ }`) and hoisted but uninitialised until declaration — accessing them earlier throws (the **temporal dead zone**).
 - `const` prevents reassignment, not mutation of the object.
 - Function declarations are hoisted with their body; function expressions aren't.
 
@@ -43,26 +63,26 @@ function createCounter() {
 const c = createCounter(); c.increment(); c.value(); // 1
 ```
 
-Uses: private state, factories, memoisation, callbacks, partial application. Pitfalls: stale closures (React hooks capturing old state), memory leaks when closures retain large objects.
+Uses: private state, factories, **memoisation** (caching a function's results), callbacks, **partial application** (fixing some arguments to make a new function). Pitfalls: **stale closures** (React hooks capturing old state), memory leaks when closures retain large objects.
 
 ### `this`
 
 `this` is determined by **how a function is called**, not where it's defined:
 - Method call `obj.fn()` → `obj`.
-- Plain call `fn()` → `undefined` in strict mode (modules and classes are strict).
+- Plain call `fn()` → `undefined` in **strict mode** (a stricter variant of the language; modules and classes always use it).
 - `new Fn()` → the new object.
 - `fn.call/apply/bind(x)` → `x`.
 - **Arrow functions** don't have their own `this` — they capture it lexically, which is why they're convenient for callbacks.
 
 ### Prototypes and classes
 
-Objects inherit via a **prototype chain**: property lookups walk up `[[Prototype]]` links. `class` syntax is sugar over prototypes, adding fields, private `#members`, static blocks and `super`. Prefer composition over deep inheritance.
+Objects inherit via a **prototype chain**: property lookups walk up `[[Prototype]]` links. `class` syntax is **syntactic sugar** (a nicer way of writing the same thing) over prototypes, adding fields, private `#members`, static blocks and `super`. Prefer composition over deep inheritance.
 
 ### Types, equality and coercion
 
 - Primitives: `string`, `number`, `bigint`, `boolean`, `undefined`, `null`, `symbol`; everything else is an object.
 - `===` compares without coercion; `==` coerces (`'' == 0` is true). Use `===` except `x == null` to check both null and undefined.
-- Numbers are IEEE 754 doubles: `0.1 + 0.2 !== 0.3`; safe integers up to 2^53 − 1 — use `BigInt` or integer minor units for money.
+- Numbers are **IEEE 754 doubles** (64-bit binary floating point, which can't represent most decimal fractions exactly): `0.1 + 0.2 !== 0.3`; integers are exact only up to 2^53 − 1 — use `BigInt` or integer minor units for money.
 - `NaN !== NaN`; use `Number.isNaN`; `Object.is` distinguishes `-0` and `NaN`.
 
 ### The browser event loop
@@ -72,7 +92,7 @@ Objects inherit via a **prototype chain**: property lookups walk up `[[Prototype
 3. Possibly **render**: `requestAnimationFrame` callbacks, style, layout, paint.
 4. Repeat.
 
-Long tasks (over ~50 ms) block input and rendering, hurting INP. Break work up (`scheduler.yield()` where supported, `setTimeout`, `requestIdleCallback`), or move it to Web Workers.
+Long tasks (over about 50 ms) block input and rendering, hurting **INP** (Interaction to Next Paint, the Core Web Vital measuring responsiveness). Break work up (`scheduler.yield()` where supported, `setTimeout`, `requestIdleCallback`), or move it to **Web Workers** (background threads that can't touch the page directly).
 
 ```js
 console.log('1 sync');
@@ -139,19 +159,21 @@ const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
 ```
 
 - `Promise.all` rejects on the first failure; `allSettled` waits for all; `race` resolves/rejects with the first settled; `any` resolves with the first fulfilled.
-- Limit concurrency for large fan-outs (pools) to avoid overwhelming servers.
+- Limit concurrency for large **fan-outs** (many requests started at once), for example with a pool, to avoid overwhelming servers.
 - Always handle rejections; a forgotten `await` (floating promise) swallows errors and creates races.
 
 ### Modules
 
-- **ES modules (ESM):** `import`/`export`, static structure (enables tree shaking), asynchronous loading, strict mode, top-level `await`. The standard in browsers and modern Node.
-- **CommonJS:** `require`/`module.exports`, synchronous, Node's legacy format. Interop has rough edges (default exports, dual packages).
+- **ES modules (ESM):** `import`/`export`, static structure (which enables **tree shaking**: removing unused code from the bundle), asynchronous loading, strict mode, top-level `await`. The standard in browsers and modern Node.
+- **CommonJS:** `require`/`module.exports`, synchronous, Node's legacy format. Interop has rough edges (default exports, **dual packages** that ship both formats).
 
 ### Memory
 
-Garbage collection frees objects that are no longer reachable. Leaks happen when references persist unintentionally: global caches without eviction, event listeners and timers never removed, detached DOM nodes held in variables, closures capturing large objects. `WeakMap`/`WeakRef` help associate data without preventing collection.
+Garbage collection frees objects that are no longer reachable. Leaks happen when references persist unintentionally: global caches without eviction, event listeners and timers never removed, **detached DOM nodes** (page elements removed from the page but still referenced) held in variables, closures capturing large objects. `WeakMap`/`WeakRef` help associate data without preventing collection.
 
 ## How It Works
+
+The flowchart shows one turn of the browser's event loop. The sequence shows `AbortController` cancelling a stale search request, so an old response can't overwrite a newer one.
 
 ```mermaid
 flowchart TD
@@ -226,7 +248,7 @@ sequenceDiagram
 
 **Outcome:** INP dropped to ~120 ms at p75; the race-condition errors disappeared.
 
-**What I'd do differently:** Add long-task and INP monitoring (RUM) from the start, and lint for floating promises — both problems were visible in data long before users complained.
+**What I'd do differently:** Add long-task and INP monitoring (**RUM**, real-user monitoring) from the start, and lint for floating promises — both problems were visible in data long before users complained.
 
 ## Interview Questions
 
@@ -445,7 +467,7 @@ Garbage collection reclaims objects that are no longer reachable from roots (glo
 
 Finding them (browser): Chrome DevTools Memory panel — take heap snapshots before and after repeating an action (e.g. open/close a modal 20 times), compare, inspect retainers; allocation timelines; Performance monitor for JS heap and DOM node counts. In Node: heap snapshots and `--inspect`.
 
-Prevention: cleanup functions (React effect cleanups, `AbortController` for listeners: `addEventListener(..., { signal })`), bounded caches (LRU), `WeakMap`/`WeakRef` for metadata associated with objects.
+Prevention: cleanup functions (React effect cleanups, `AbortController` for listeners: `addEventListener(..., { signal })`), bounded caches (**LRU**, least recently used, which evict the oldest-used entries), `WeakMap`/`WeakRef` for metadata associated with objects.
 
 **What the interviewer is looking for:**
 Common causes, a concrete detection workflow and prevention techniques.
@@ -486,13 +508,13 @@ Reference semantics, shallow vs deep copying, structuredClone, non-mutating meth
 
 **Model answer:**
 In browsers, JS cost is mostly **download, parse, compile and execute on the main thread**:
-- **Ship less JS:** code splitting by route and interaction, lazy loading, tree shaking (ESM), removing unused dependencies, analysing bundles, avoiding heavy libraries for small tasks; set **performance budgets** in CI.
-- **Render on the server where it helps** (SSR/streaming, static generation, server components) to reduce client JS and improve LCP.
+- **Ship less JS:** code splitting by route and interaction, lazy loading, tree shaking (ESM), removing unused dependencies, analysing bundles, avoiding heavy libraries for small tasks; set **performance budgets** (limits such as maximum bundle size) in CI.
+- **Render on the server where it helps** (**SSR**, server-side rendering, with streaming; static generation; server components) to reduce client JavaScript and improve **LCP** (Largest Contentful Paint, how fast the main content appears).
 - **Avoid long tasks:** break up work, yield to the main thread, defer non-critical scripts, move heavy computation to Web Workers.
 - **Third-party scripts:** audit, load asynchronously, isolate (or move to workers), measure their impact.
 - **Efficient DOM work:** batch reads/writes, virtualise long lists, avoid layout thrashing, use CSS for animations.
 - **Caching:** long-lived immutable asset caching with content hashes, HTTP/2/3, preloading critical resources.
-- **Measure in the field:** RUM for Core Web Vitals (LCP, INP, CLS), long-task monitoring; lab profiling for diagnosis.
+- **Measure in the field:** RUM for Core Web Vitals (LCP, INP, and **CLS**, Cumulative Layout Shift), long-task monitoring; lab profiling for diagnosis.
 
 **What the interviewer is looking for:**
 Focus on bytes and main-thread time, splitting, SSR, long tasks, third parties, DOM efficiency and measurement.
@@ -513,10 +535,10 @@ Focus on bytes and main-thread time, splitting, SSR, long tasks, third parties, 
 - **Prototype pollution:** merging untrusted objects can set `__proto__` properties affecting all objects — use safe merge utilities, validate input with schemas, use `Object.create(null)` maps, freeze prototypes where feasible.
 - **Supply chain:** npm's large dependency trees — lockfiles, curated registries, SCA, provenance, minimal dependencies, reviewing install scripts, Subresource Integrity for CDN scripts.
 - **Third-party scripts** (analytics, tag managers) running with full page privileges — limit, audit, isolate in iframes or sandboxes, CSP allow-lists.
-- **Client-side secrets:** anything in the bundle is public — no API keys with privileges; tokens kept out of `localStorage` (prefer HttpOnly cookies via a BFF).
+- **Client-side secrets:** anything in the bundle is public — no API keys with privileges; tokens kept out of `localStorage` (prefer HttpOnly cookies via a **BFF**, a backend-for-frontend server).
 - **ReDoS:** catastrophic regexes on user input (server and client).
 - **postMessage** without origin checks; **open redirects**; **clickjacking** (frame-ancestors).
-- **Server-side JS (Node):** command injection, SSRF, deserialisation, `vm` not being a sandbox.
+- **Server-side JS (Node):** command injection, **SSRF** (server-side request forgery: tricking the server into calling internal URLs), deserialisation, `vm` not being a sandbox.
 
 **What the interviewer is looking for:**
 Breadth of JS-specific risks with concrete mitigations.
@@ -533,10 +555,10 @@ Breadth of JS-specific risks with concrete mitigations.
 **Level:** Architect
 
 **Model answer:**
-- **Node.js:** the most mature ecosystem, LTS releases, broad library and tooling compatibility, enterprise support — the default for most backend JavaScript.
+- **Node.js:** the most mature ecosystem, **LTS** (long-term support) releases, broad library and tooling compatibility, enterprise support — the default for most backend JavaScript.
 - **Deno:** secure-by-default permissions, built-in TypeScript, standard library and tooling (formatter, linter, test runner), web-standard APIs; good Node/npm compatibility now. Strong for scripts, tooling and greenfield services valuing security defaults.
 - **Bun:** fast startup and built-in tooling (bundler, test runner, package manager), aiming at Node compatibility; consider maturity and compatibility gaps for production-critical services.
-- **Edge runtimes** (Cloudflare Workers, Vercel Edge, Deno Deploy): V8 isolates close to users with very fast cold starts, web-standard APIs, but limited Node APIs, CPU time and memory; ideal for routing, auth checks, personalisation and lightweight APIs near users.
+- **Edge runtimes** (Cloudflare Workers, Vercel Edge, Deno Deploy): lightweight **V8 isolates** (sandboxes inside Chrome's JavaScript engine) close to users, with very fast **cold starts** (the delay starting a new instance), web-standard APIs, but limited Node APIs, CPU time and memory; ideal for routing, auth checks, personalisation and lightweight APIs near users.
 
 Decide by: ecosystem and library compatibility, operational maturity and support, performance needs (cold start vs throughput), security model, team skills, and deployment platform. Writing code against **web-standard APIs** (fetch, Request/Response, Web Crypto) improves portability across runtimes.
 
@@ -555,8 +577,8 @@ Pragmatic comparison, constraints of edge runtimes and portability strategy.
 **Level:** Architect
 
 **Model answer:**
-- **Understand the TC39 process:** proposals move through stages (0–4); stage 4 features are in the yearly ECMAScript edition. Adopt stage-4 features freely (with appropriate targets); be cautious with earlier-stage proposals (syntax may change — e.g. decorators changed significantly before standardisation).
-- **Define browser/runtime support targets** (browserslist, Node versions) and let tools transpile/polyfill (TypeScript, SWC/Babel, core-js) only where needed — over-polyfilling bloats bundles.
+- **Understand the TC39 process** (TC39 is the committee that evolves the language): proposals move through stages (0–4); stage 4 features are in the yearly ECMAScript edition. Adopt stage-4 features freely (with appropriate targets); be cautious with earlier-stage proposals (syntax may change — e.g. decorators changed significantly before standardisation).
+- **Define browser/runtime support targets** (browserslist, Node versions) and let tools **transpile** (rewrite new syntax as older syntax) and **polyfill** (add missing features in code) — TypeScript, SWC/Babel, core-js — only where needed — over-polyfilling bloats bundles.
 - **Lint rules and codemods** to roll out new idioms (e.g. `??`, `?.`, `toSorted`, `Array.prototype.at`) consistently; automated migrations rather than manual edits.
 - **Baseline features** (web-features "Baseline" status) indicate cross-browser availability — "newly available" once a feature works in all core browsers, "widely available" 30 months after that.
 - **Monitor usage** of old patterns and deprecations; upgrade toolchains regularly.
