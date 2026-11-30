@@ -6,47 +6,70 @@ tags: [testing, quality]
 level: Senior
 estimatedMinutes: 75
 related: [ci-cd-pipelines, solid-clean-code, devsecops]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- A testing strategy exists to **reduce the risk of change at an acceptable cost**. Optimise for confidence per second of feedback, not for a coverage number.
-- **Test behaviour through public interfaces**, not implementation details. Tests that break on every refactor are a tax, not a safety net.
-- The pyramid, trophy and honeycomb are **heuristics for where to spend**, depending on architecture: logic-heavy code favours unit tests; integration-heavy services favour integration tests.
-- **Contract tests** replace most cross-service end-to-end tests; keep a thin layer of end-to-end tests for critical journeys.
-- **Flaky tests destroy trust** faster than missing tests. Quarantine, fix, or delete, and treat flakiness as a defect with an owner.
+- A **testing strategy** decides what to test, at which level, and how much, so that changing the code is low-risk at an acceptable cost. Optimise for confidence gained per second of waiting for test results, not for a **coverage** number (the share of code that tests run).
+- **Test behaviour through public interfaces**, not implementation details. Tests that break every time you **refactor** (restructure code without changing what it does) are a tax, not a safety net.
+- The test **pyramid**, **trophy** and **honeycomb** are rules of thumb for where to spend testing effort, depending on the architecture. Logic-heavy code favours unit tests. Services that mostly glue other systems together favour integration tests.
+- **Contract tests**, which check that two services agree on the API between them, replace most **end-to-end** tests across services. Keep a thin layer of end-to-end tests for the most critical user journeys.
+- **Flaky tests** (tests that sometimes pass and sometimes fail with no code change) destroy trust faster than missing tests. Quarantine them, fix them or delete them, and treat flakiness as a defect with an owner.
 
 ## Core Concepts
+
+### Why this matters
+
+Every change risks breaking something. Tests are how a team gets confidence to ship quickly anyway. But tests cost time to write, time to run and time to maintain. A suite that takes 40 minutes, breaks on every refactor, and fails randomly once a day slows a team down more than it protects it. A good strategy gives fast, trustworthy feedback where bugs actually happen.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Unit test | A fast test of one small piece of code (a function, class or module) on its own. |
+| Integration test | A test of your code together with real infrastructure, such as a real database running in a container. |
+| End-to-end (E2E) test | A test of the whole system through its user interface or public API, as a user would use it. |
+| Test double | A stand-in for a real dependency in a test. Stubs, fakes, mocks and spies are kinds of test double. |
+| Coverage | The percentage of code lines or branches that the tests execute. |
+| Flaky test | A test that passes or fails unpredictably without any code change. |
+| Contract test | A test that checks a service still provides what its consumers rely on. |
+| CI | Continuous integration: the pipeline that builds and tests every change automatically. |
+| Regression | Something that used to work and broke after a change. |
+| Refactor | Restructuring code without changing its behaviour. |
 
 ### Levels of testing
 
 | Level | Scope | Speed | What it proves |
 |---|---|---|---|
-| Unit | A function/class/module with collaborators faked | ms | Logic and edge cases |
-| Integration | Your code + real infrastructure (DB, queue) in a container | 100s of ms–s | Wiring, queries, serialisation, transactions |
-| Component / service | One deployable with external deps stubbed | s | The service's behaviour via its API |
+| Unit | A function, class or module, with its collaborators (the code it calls) replaced by fakes | ms | Logic and edge cases |
+| Integration | Your code plus real infrastructure (database, queue) running in a container | 100s of ms–s | Wiring, queries, **serialisation** (converting data to and from JSON or bytes), transactions |
+| Component / service | One deployable service, with its external dependencies stubbed | s | The service's behaviour through its API |
 | Contract | Consumer expectations vs provider behaviour | ms–s | Services agree on the interface |
 | End-to-end | The whole system through the UI/API | s–min | Critical journeys work together |
 | Non-functional | Performance, security, accessibility, resilience | varies | Qualities, not features |
 
 ### Pyramid vs trophy vs honeycomb
 
-- **Pyramid** (Mike Cohn): many unit tests, fewer integration tests, few E2E tests. Fits logic-rich code.
-- **Testing Trophy** (Kent C. Dodds): emphasises integration tests for frontends, plus static analysis at the base.
-- **Honeycomb** (Spotify): for microservices, mostly integration tests of each service, few implementation-detail unit tests and few integrated (cross-service) tests.
+These are three shapes describing how many tests of each kind to write:
+
+- **Pyramid** (Mike Cohn): many unit tests, fewer integration tests, few E2E tests. Fits code with lots of logic.
+- **Testing Trophy** (Kent C. Dodds): emphasises integration tests for frontends, plus **static analysis** (type checking and linting, which find bugs without running the code) at the base.
+- **Honeycomb** (Spotify): for microservices, mostly integration tests of each service, with few unit tests of implementation details and few tests spanning several services.
 
 The shared message: put most effort where bugs actually occur in *your* architecture, and push checks down to the fastest layer that can catch them.
 
 ### Test doubles
 
-- **Stub**: returns canned answers.
-- **Fake**: a working lightweight implementation (in-memory repository).
-- **Mock**: verifies interactions (was `send` called with X?).
-- **Spy**: records calls on a real object.
+A **test double** stands in for a real dependency during a test, like a stunt double in a film. There are four kinds:
 
-Prefer **fakes** for your own ports and **real dependencies in containers** (Testcontainers) for infrastructure. Over-mocking couples tests to implementation and lets integration bugs through.
+- **Stub**: returns canned answers.
+- **Fake**: a working, lightweight implementation, such as an in-memory repository instead of a database.
+- **Mock**: verifies interactions ("was `send` called with X?").
+- **Spy**: records the calls made on a real object.
+
+Prefer **fakes** for your own **ports** (the interfaces your business code defines for things it needs, see Architecture Patterns), and **real dependencies in containers** for infrastructure. **Testcontainers** is a library that starts real databases or brokers in Docker for a test. Over-mocking ties tests to how the code is written, and lets integration bugs through.
 
 ```ts
 // A fake for a port defined by the domain — reusable across many tests.
@@ -69,7 +92,7 @@ it('marks the order paid with the gateway reference', async () => {
 
 ### Property-based testing
 
-Instead of hand-picked examples, state a property that must hold for all inputs and let the tool generate (and shrink) counter-examples.
+Instead of hand-picked examples, state a **property** that must hold for all inputs, and let the tool generate hundreds of random inputs to try to break it. When it finds a failure, it **shrinks** it to the simplest failing input. The example uses the fast-check library and checks that splitting money into parts never loses or invents pennies:
 
 ```ts
 import fc from 'fast-check';
@@ -88,17 +111,25 @@ it('money allocation never loses or invents pennies', () => {
 
 ### Contract testing
 
-Consumer-driven contracts (e.g. **Pact**): the consumer's tests record the requests it makes and the responses it relies on. The provider's CI verifies it still satisfies every consumer's contract. A broker shows which versions are compatible (`can-i-deploy`). This catches breaking API changes before deploy, without standing up the whole system.
+**The problem:** service A calls service B's API. B's team changes a field, their own tests pass, and A breaks in production. End-to-end tests across both services would catch it, but they're slow and fragile.
+
+**Consumer-driven contracts** (for example with the **Pact** tool) solve it. The **consumer** (A) writes tests that record the requests it makes and the parts of the responses it relies on: that's the **contract**. The **provider's** (B's) CI pipeline checks it still satisfies every consumer's contract. A **Pact broker** stores the contracts and shows which versions are compatible (its `can-i-deploy` check). This catches breaking API changes before deployment, without running the whole system.
 
 ### Measuring test quality
 
 - **Coverage** shows what is *not* tested. It says little about whether tested code is tested well.
-- **Mutation testing** (Stryker) changes the code (e.g. `>` → `>=`) and checks a test fails. The surviving mutants show weak assertions.
-- Track **flaky rate**, **suite duration**, **escaped defects** (bugs found in production), and **change failure rate**.
+- **Mutation testing** (with a tool such as Stryker) deliberately changes the code, for example `>` into `>=`, and checks that a test fails. Each change is a **mutant**. Mutants that no test notices ("survivors") show weak tests. There's a worked example below.
+- Track the **flaky rate**, **suite duration**, **escaped defects** (bugs found in production) and **change failure rate** (the share of releases that cause problems).
 
 ### Testing in production
 
-Feature flags, canary releases, synthetic monitoring and SLO-based alerting are part of the strategy. Pre-production testing reduces risk; it never removes it.
+Some checks only work with real traffic, so they're part of the strategy too:
+- **feature flags**: turn new code on for a few users first;
+- **canary releases**: send a small share of traffic to the new version and compare;
+- **synthetic monitoring**: scripts that regularly exercise key journeys in production;
+- **SLO-based alerting**: alerts when a reliability target is at risk.
+
+Testing before production reduces risk; it never removes it.
 
 ### Worked example: 100% coverage, 50% mutation score
 
@@ -180,9 +211,9 @@ sequenceDiagram
 |---|---|---|---|
 | Unit tests | Complex logic, algorithms, domain rules | Thin glue code that just wires things | Can couple to implementation if too fine-grained |
 | Integration tests (Testcontainers) | DB queries, transactions, messaging, serialisation | Pure logic | Slower; Docker in CI |
-| Contract tests | Multiple teams/services sharing APIs or events | One team owns both sides and deploys together | Broker and workflow setup |
+| Contract tests | Multiple teams or services sharing APIs or events | One team owns both sides and deploys them together | Broker and workflow setup |
 | E2E tests | A handful of critical revenue/safety journeys | Covering every edge case | Slow, flaky, expensive to maintain |
-| Property-based | Invariants: money, parsing, serialisation round-trips | Simple CRUD | Learning curve, slower runs |
+| Property-based | **Invariants** (rules that must always hold): money, parsing, serialisation round-trips | Simple **CRUD** (create, read, update, delete) code | Learning curve, slower runs |
 | Mutation testing | Critical modules where test quality matters | Whole large codebases on every commit | CPU time |
 | Snapshot tests | Stable serialised output (e.g. API schemas) | Large UI trees | Rubber-stamp updates |
 
@@ -190,7 +221,7 @@ sequenceDiagram
 
 - **The ice-cream cone** — mostly manual and E2E tests, few unit/integration tests; slow and brittle.
 - **Testing implementation details** — asserting on private methods, call order or internal state; refactors break everything.
-- **Mocking what you don't own** — mocking the AWS SDK or ORM; tests pass while production fails. Wrap it in your own port and integration-test the adapter.
+- **Mocking what you don't own** — mocking the AWS SDK or your **ORM** (the library that maps database rows to objects). The tests pass while production fails, because the mock doesn't behave like the real thing. Wrap it behind your own port, and integration-test the **adapter** (the code that implements the port with the real library).
 - **Coverage targets as goals** — 90% mandated coverage produces assertion-free tests.
 - **Shared mutable test data** — tests that pass alone and fail together; order-dependent suites.
 - **Sleep-based waits** — `sleep(2000)` instead of awaiting a condition: slow *and* flaky.
@@ -204,7 +235,7 @@ sequenceDiagram
 1. Measured: 70% of time was 600 Selenium E2E tests; most covered edge cases already tested lower down.
 2. Cut E2E to 25 critical journeys; moved the rest to component tests with Testcontainers and API-level tests.
 3. Introduced Pact between the web BFF and three backend services.
-4. Built a flaky-test quarantine: auto-detect on retry-pass, ticket to the owning team, 2-week SLA, deletion if unfixed.
+4. Built a flaky-test **quarantine** (a holding area where flaky tests still run but can't block a build): automatic detection when a test passes only on retry, a ticket to the owning team, two weeks to fix it, and deletion if unfixed.
 5. Parallelised and sharded the remaining suites; cached dependencies.
 
 **Outcome:** CI fell to 11 minutes, flaky failures to under 1%, deploy frequency rose to several per day, and change failure rate fell from 18% to 7%.
@@ -297,12 +328,12 @@ The workflow (not just the term), the deployment-safety benefit, and when not to
 **Model answer:**
 1. **Measure**: time per stage and per test, flaky rate, queue time. Find the top 10% of slowest tests; it's often a small set.
 2. **Rebalance the portfolio**: move E2E edge-case coverage down to component/integration/unit level; keep E2E to critical journeys. Add contract tests to replace cross-service E2E.
-3. **Parallelise and shard**, cache dependencies and Docker layers, and use test impact analysis to run affected tests first on PRs, with the full suite on merge.
+3. **Parallelise and shard** (split the suite across several machines), cache dependencies and Docker layers, and use **test impact analysis** (working out which tests a change can affect) to run those first on pull requests, with the full suite on merge.
 4. **Fail fast**: lint, type-check and unit tests first.
 5. **Fix or quarantine flaky tests**.
 6. **Set a budget**: e.g. PR feedback < 10 min, with a dashboard and an owner. Treat regressions like performance bugs.
 
-Link it to outcomes: lead time and deploy frequency (DORA) will improve, which is the business case.
+Link it to outcomes: lead time and deploy frequency (two of the **DORA** metrics of software delivery performance) will improve, which is the business case.
 
 **What the interviewer is looking for:**
 Data-led diagnosis, portfolio thinking, organisational follow-through (budgets, ownership), and connecting it to delivery metrics.
@@ -435,11 +466,11 @@ The cycle, especially the refactor step that people skip, and a pragmatic view o
 
 **Model answer:**
 Make the non-determinism an **injectable dependency** and control it in tests.
-- **Time:** inject a `Clock` (or use fake timers) rather than calling `Date.now()` throughout the code. Test boundaries explicitly: month end, DST changes, leap years, time zones, expiry exactly at the cut-off.
+- **Time:** inject a `Clock` (or use fake timers) rather than calling `Date.now()` throughout the code. Test boundaries explicitly: month end, **DST** (daylight saving time) changes, leap years, time zones, expiry exactly at the cut-off.
 - **Randomness and ids:** inject the random source or id generator, or seed it. For property-based tests, record the seed so failures reproduce.
 - **External HTTP APIs:**
   - Unit level: wrap the API in your own port (`PaymentGateway`) and use a fake.
-  - Adapter level: integration-test against a stub server (WireMock, MSW, a provider sandbox) including error cases: timeouts, 429, 500, malformed bodies.
+  - Adapter level: integration-test against a stub server (WireMock, **MSW** (Mock Service Worker), or a provider's **sandbox**, a test version of their API) including error cases: timeouts, 429, 500, malformed bodies.
   - Contract level: verify the agreement (consumer-driven contracts, or recorded responses checked against the provider's schema).
 - **Concurrency and async:** await conditions or events, never `sleep`. Use deterministic schedulers where the language offers them. Run race-prone tests many times in CI to flush out flakiness.
 
@@ -467,7 +498,7 @@ Dependency injection of non-determinism, testing the edge cases, layered testing
 **Model answer:**
 Pre-production environments never fully match production's data, traffic, scale or configuration, so mature teams verify *in* production, deliberately and with guardrails:
 
-- **Progressive delivery:** canary releases (1%, then 10%, then 50% of traffic) with automated analysis of SLIs against the baseline and automatic rollback.
+- **Progressive delivery:** canary releases (1%, then 10%, then 50% of traffic) with automated comparison of **SLIs** (service level indicators, such as error rate and latency) against the current version, and automatic rollback.
 - **Feature flags:** deploy dark, enable for internal users, then a beta cohort, then everyone. Decoupling deploy from release makes rollback a flag flip.
 - **Synthetic monitoring:** scripted user journeys that run continuously against production, using test accounts flagged so they're excluded from analytics and billing.
 - **Shadow traffic:** mirror real requests to a new version and compare the responses without serving them to users.
@@ -648,7 +679,7 @@ The difference from example-based tests, generation and shrinking, types of usef
 
 Coverage only shows that code *ran* during tests. Code can be 100% covered by tests that assert nothing useful. Mutation testing shows whether the tests would **notice the code being wrong**.
 
-**Tools:** Stryker (JavaScript, TypeScript, C# and Scala), PIT (Java) and mutmut (Python).
+**Tools:** Stryker (JavaScript, TypeScript, C# and Scala), PIT (also called Pitest, for Java) and mutmut (Python).
 
 **Introduce it carefully, because it's CPU-heavy:**
 - **Start with critical modules:** pricing, permissions, money calculations and core domain rules.
@@ -679,7 +710,7 @@ Tests are code that changes as often as the product. A suite that's hard to read
 **Write readable tests:**
 - **One behaviour per test,** with a name that describes it: "rejects a refund larger than the captured amount".
 - **Arrange, act, assert,** clearly separated.
-- **DAMP rather than DRY:** "descriptive and meaningful phrases". Some repetition in tests is fine if it makes each test understandable on its own.
+- **DAMP rather than DRY:** DRY ("don't repeat yourself") is a good rule for production code, but tests should be DAMP ("descriptive and meaningful phrases"). Some repetition in tests is fine if it makes each test understandable on its own.
 - **Show only what matters:** hide irrelevant setup behind builders, so the test shows the one field that affects the outcome.
 
 ```ts
@@ -733,7 +764,7 @@ Asynchronous systems break the usual test assumptions: results appear **eventual
 
 **End-to-end, sparingly:**
 - A few critical flows across services, asserting on outcomes with **polling and timeouts** ("within 10 seconds, the order is CONFIRMED"), never fixed sleeps.
-- Use **correlation IDs** so a test can find its own messages and traces among others.
+- Use **correlation IDs** (a unique id attached to everything one test triggers) so a test can find its own messages and traces among others.
 
 **Failure and load behaviour:**
 - Inject failures: a consumer crashes mid-batch, the broker is unavailable, a poison message arrives. Check nothing is lost or processed twice in a harmful way.
