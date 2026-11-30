@@ -6,19 +6,38 @@ tags: [leadership]
 level: Senior
 estimatedMinutes: 60
 related: [people-management, technical-strategy, influence-without-authority]
-lastReviewed: 2026-11-27
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- **Management** is about running the system well (plans, people processes, delivery); **leadership** is about direction and change — creating clarity, trust and motivation so people move towards a shared goal. Good engineering leaders do both, and Staff+ ICs lead without managing.
-- Teams perform best with **psychological safety** plus **high standards**: people take risks, admit mistakes and challenge ideas, while being held to clear, ambitious expectations.
+- **Management** is about running the system well (plans, people processes, delivery); **leadership** is about direction and change — creating clarity, trust and motivation so people move towards a shared goal. Good engineering leaders do both, and **Staff+ ICs** (senior individual contributors at staff level and above, who don't manage people) lead without managing.
+- Teams perform best with **psychological safety** (feeling safe to speak up and admit mistakes) plus **high standards**: people take risks, admit mistakes and challenge ideas, while being held to clear, ambitious expectations.
 - Leaders **set context, not control**: explain the why, define outcomes and constraints, and let teams decide the how.
 - Trust is built through **consistency, transparency and care** — doing what you say, sharing context and bad news, and caring about people's success.
 - Adapt your style to the situation (crisis vs steady state, new team vs experienced team), and always model the behaviour you want.
 
 ## Core Concepts
+
+### Why this matters
+
+Two teams get the same goal. One waits for instructions, hides problems until they're crises, and stalls when the manager is on holiday. The other raises risks early, makes sensible calls on its own and recovers quickly from setbacks. The difference is rarely talent; it's mostly leadership: how direction is set, how much people trust it, and whether they feel safe to speak up. Leadership isn't a job title. Senior engineers lead projects, incidents and technical change every day, so these ideas apply whether or not you manage anyone.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Leadership vs management | **Leadership** sets direction and drives change; **management** runs the system (plans, processes, people) reliably. |
+| IC / Staff+ | Individual contributor (an engineer who doesn't manage people); Staff+ means staff level and above. |
+| Psychological safety | A shared belief that it's safe to take interpersonal risks: asking, admitting mistakes, disagreeing. |
+| Leadership style | A characteristic way of leading (directive, coaching, democratic…), chosen to suit the situation. |
+| Context, not control | Leading by explaining goals, reasons and constraints, rather than dictating tasks. |
+| Commander's intent | A military term for stating the goal and its purpose so people can act sensibly when plans break down. |
+| Decision rights | Who decides what, and who is consulted. |
+| One-way / two-way door | A decision that's hard to reverse, versus one that's easy to undo. |
+| Disagree and commit | Voicing disagreement during the decision, then fully supporting it once made. |
+| Blameless postmortem | A review after a failure that looks for causes in the system, not people to blame. |
 
 ### Leadership vs management
 
@@ -29,18 +48,18 @@ status: complete
 | Controlling and problem-solving | Motivating and inspiring |
 | Produces predictability | Produces change |
 
-(After John Kotter.) Both are needed: leadership without management is chaos; management without leadership is stagnation.
+(After John Kotter, a Harvard professor known for his work on leading change.) Both are needed: leadership without management is chaos; management without leadership is stagnation.
 
 ### Psychological safety and high standards
 
-Amy Edmondson defines psychological safety as a shared belief that the team is safe for interpersonal risk-taking. Google's Project Aristotle found it the most important factor in team effectiveness. It is **not** about being nice or lowering standards:
+Amy Edmondson (a Harvard researcher) defines psychological safety as a shared belief that the team is safe for interpersonal risk-taking: asking a "stupid" question, admitting a mistake or disagreeing with someone senior. Google's **Project Aristotle**, a study of what makes its teams effective, found it the most important factor. It is **not** about being nice or lowering standards:
 
 | | Low standards | High standards |
 |---|---|---|
 | **High safety** | Comfort zone | Learning / high-performance zone |
 | **Low safety** | Apathy | Anxiety |
 
-Building it: frame work as learning problems, admit your own fallibility ("I might be missing something"), ask questions, respond appreciatively to bad news and dissent, run blameless postmortems, and address disrespect quickly.
+Building it: frame work as learning problems, admit your own fallibility ("I might be missing something"), ask questions, respond appreciatively to bad news and dissent, run **blameless postmortems** (reviews after a failure that look at the system, not at who to blame), and address disrespect quickly.
 
 ### Leadership styles (situational)
 
@@ -55,7 +74,7 @@ Building it: frame work as learning problems, admit your own fallibility ("I mig
 
 ### Setting context, not control
 
-Netflix popularised "context, not control"; the military calls a similar idea **mission command** / commander's intent: communicate the goal and the reasoning so people can make good decisions without asking. Practically:
+Netflix popularised "context, not control". The military calls a similar idea **mission command**, built on **commander's intent**: communicate the goal and the reasoning, so people can make good decisions without asking when the plan stops fitting reality. Practically:
 - Clear **outcomes and constraints**, not task lists.
 - **Decision principles** (e.g. "prefer reversible decisions; optimise for customer trust over short-term revenue").
 - Explicit **decision rights** — who decides what.
@@ -86,19 +105,21 @@ The intent version took longer to write and, at first, longer to discuss. Its va
 
 ### Trust
 
-The trust equation (Maister): trust = (credibility + reliability + intimacy) / self-orientation. Leaders earn it by:
+**The trust equation** (from David Maister's *The Trusted Advisor*): trust = (credibility + reliability + intimacy) / self-orientation. **Intimacy** here means how safe people feel sharing things with you; **self-orientation** means how focused you seem on yourself rather than them. The higher it is, the lower the trust. Leaders earn trust by:
 - Doing what they say (reliability) and knowing their stuff or admitting gaps (credibility).
 - Sharing context, including uncomfortable truths (transparency).
 - Caring about people's goals and wellbeing (intimacy) and putting the team ahead of personal credit (low self-orientation).
 
 ### Decision-making
 
-- Distinguish **one-way door** (hard to reverse) from **two-way door** decisions; move fast on the latter.
-- Decide with ~70% of the information you'd like (Bezos); waiting for certainty is itself a decision.
+- Distinguish **one-way door** decisions (hard to reverse) from **two-way door** decisions (easy to undo); move fast on the latter.
+- Decide with about 70% of the information you'd like (Jeff Bezos's rule of thumb at Amazon); waiting for certainty is itself a decision.
 - Be clear about **how** a decision will be made (consult, consensus, delegate, decide) before discussing it.
-- **Disagree and commit** once a decision is made; set revisit triggers.
+- **Disagree and commit**: argue your case during the decision, then support it fully once it's made. Set **revisit triggers** (conditions that would reopen it).
 
 ## How It Works
+
+The flowchart shows how direction, context, trust and standards feed each other, with the leader's own behaviour underpinning them. The sequence follows an intent-based brief through an unexpected problem, using the email migration from the worked example.
 
 ```mermaid
 flowchart TD
@@ -141,7 +162,7 @@ sequenceDiagram
 
 | Style | Use when | Avoid when | Trade-off |
 |---|---|---|---|
-| Directive | SEV1 incident, safety issue, immediate deadline with no slack | Normal operations with capable teams | Speed vs ownership and morale |
+| Directive | **SEV1** (most severe) incident, safety issue, immediate deadline with no slack | Normal operations with capable teams | Speed vs ownership and morale |
 | Visionary | Team needs new direction or purpose | Direction is already clear and accepted | Alignment vs risk of being vague |
 | Coaching | People are capable and want to grow | Crisis; person lacks basic skills for the task | Long-term growth vs short-term speed |
 | Democratic | Decisions affecting the whole team; need buy-in and expertise | Time-critical decisions | Buy-in and quality vs speed |
@@ -168,7 +189,7 @@ sequenceDiagram
 2. Defined a clear purpose ("make it easy for product teams to ship safely") and three outcomes for the year, with explicit things they would stop doing.
 3. Introduced blameless postmortems, publicly thanked people who raised risks early, and admitted their own mistakes in team meetings.
 4. Gave teams ownership of their roadmaps within the outcomes, with explicit decision rights.
-5. Held a high bar: clear SLOs, regular operations reviews, and direct feedback when standards slipped.
+5. Held a high bar: clear **SLOs** (service level objectives: reliability targets), regular operations reviews, and direct feedback when standards slipped.
 
 **Outcome:** Within nine months incidents halved, platform adoption grew, engagement scores rose substantially, and two senior engineers who had planned to leave stayed and took on leadership roles.
 
@@ -285,7 +306,7 @@ Listening, reliability, transparency, care, credit/blame behaviour and consisten
 - **Gather enough information, not all of it:** time-box research, use spikes or experiments to reduce the key uncertainty, consult experts and people affected.
 - **Make the process explicit:** who decides, who's consulted, by when.
 - **Consider options, including doing nothing,** and pre-mortems ("it's a year later and this failed — why?").
-- **Decide, communicate the reasoning, and record it** (ADR), including assumptions and **revisit triggers**.
+- **Decide, communicate the reasoning, and record it** (in an **ADR**, an architecture decision record), including assumptions and **revisit triggers**.
 - **Monitor and adjust:** treat it as a hypothesis; change course when evidence shows you were wrong, without ego.
 
 **What the interviewer is looking for:**
@@ -313,7 +334,7 @@ Reversibility, explicit process, time-boxed information gathering, pre-mortems, 
 - **Support people individually** in 1:1s, especially those most affected.
 - **Reinforce the change** through processes, recognition and your own behaviour, so it sticks.
 
-Kotter's eight-step model and the ADKAR model (awareness, desire, knowledge, ability, reinforcement) offer useful structures.
+Kotter's eight-step change model (from creating urgency through to anchoring the change in the culture) and the **ADKAR** model (awareness, desire, knowledge, ability, reinforcement: the stages each person goes through) offer useful structures.
 
 **What the interviewer is looking for:**
 The why, involvement, clarity, empathy for loss, early wins, repeated communication and reinforcement.
@@ -509,12 +530,12 @@ Moral courage combined with pragmatism: facts, business framing, alternatives, t
 
 **Model answer:**
 At 20, leadership is personal: everyone knows everyone, decisions happen in conversations, context spreads informally. At 200, that breaks down:
-- **From doing to enabling:** leaders move from making decisions to designing how decisions are made — decision rights, RFC/ADR processes, architecture forums.
+- **From doing to enabling:** leaders move from making decisions to designing how decisions are made — decision rights, **RFC** (request for comments: a proposal circulated for feedback) and ADR processes, architecture forums.
 - **Explicit structure:** teams aligned to domains, clear ownership, a management layer (managers of managers), staff+ IC roles for technical leadership.
 - **Written context:** strategy docs, roadmaps, engineering principles and handbooks replace hallway conversations; communication becomes deliberate and repeated.
 - **Scalable culture:** values embedded in hiring, onboarding, promotion and recognition, because the founders can't personally model it for everyone.
 - **Developing leaders:** a pipeline of managers and staff engineers, training and coaching — the biggest constraint at scale is leadership capacity.
-- **Metrics and feedback loops:** DORA, engagement surveys, operational reviews to see what you can no longer observe directly.
+- **Metrics and feedback loops:** **DORA** delivery metrics, engagement surveys, operational reviews to see what you can no longer observe directly.
 - **Platforms and standards:** shared infrastructure and paved roads to avoid each team reinventing.
 - **Protecting what worked:** speed, ownership and closeness to customers — avoid bureaucracy creep by reviewing processes regularly.
 
@@ -535,7 +556,7 @@ Awareness of what breaks with scale, shifting from doing to designing systems, w
 
 **Model answer:**
 - **Make the trade-off visible and explicit:** quantify the long-term costs (incident rates, lead time trends, attrition risk, on-call load, tech debt hotspots) and present them alongside delivery goals. Business leaders can make good trade-offs only if they see both sides.
-- **Protect a baseline:** agreed capacity allocation for health work (e.g. 20%), SLO error budgets that trigger reliability work, sustainable on-call rules.
+- **Protect a baseline:** agreed capacity allocation for health work (e.g. 20%), SLO **error budgets** (the amount of unreliability a target allows; using it up triggers reliability work), sustainable on-call rules.
 - **Accept deliberate debt consciously:** sometimes the deadline really matters (contract, regulatory date) — take the shortcut deliberately, record it with a repayment plan, and actually repay it.
 - **Use crunch sparingly:** short, rare, with recovery time afterwards — never as the normal mode.
 - **Build health into delivery:** improve the code you touch, automate as you go, so health work isn't a separate fight.

@@ -6,19 +6,38 @@ tags: [management, 1-1s, performance]
 level: Senior
 estimatedMinutes: 60
 related: [leadership, mentorship, hiring-interviewing]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- An engineering manager's output is **the output of their team** (Andy Grove). The job: hire and grow people, set clear expectations, remove obstacles, build a healthy team, and connect the team's work to business outcomes.
-- **One-to-ones** are the core tool: regular, the report's agenda first, used for growth, feedback, wellbeing and trust — not status updates.
+- An engineering manager's output is **the output of their team** (an idea from Andy Grove, Intel's former CEO, in *High Output Management*). The job: hire and grow people, set clear expectations, remove obstacles, build a healthy team, and connect the team's work to business outcomes.
+- **One-to-ones** (regular private meetings between a manager and each **report**, the person who reports to them) are the core tool. Hold them regularly, with the report's agenda first, and use them for growth, feedback, wellbeing and trust, not status updates.
 - Make expectations **explicit** (role levels, goals, what "good" looks like), give **frequent, specific feedback**, and avoid surprises in performance reviews.
 - Address underperformance **early, kindly and directly**, with clear support and timelines; most issues are clarity, skills, motivation or circumstance — diagnose before acting.
-- Protect the team's health: psychological safety, sustainable pace, fair distribution of work and opportunities, and attention to burnout.
+- Protect the team's health: **psychological safety** (people feel safe to speak up, ask questions and admit mistakes), a sustainable pace, fair distribution of work and opportunities, and attention to burnout.
 
 ## Core Concepts
+
+### Why this matters
+
+Many engineering managers are promoted for being strong engineers, then find that almost none of what made them good applies any more. Their success now depends on other people: whether a struggling engineer gets help in week 2 or a surprise at review time, whether the best person leaves because nobody talked about their career, whether a team burns out quietly. This topic covers the core practices of managing engineers, and it's useful for senior engineers too, who mentor, lead projects and often step into management.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Report | Someone who reports to you. **Skip-level** means your reports' reports. |
+| One-to-one (1:1) | A regular private meeting between a manager and a report. |
+| Career framework / levels | A written description of what's expected at each job level (for example mid-level, senior, staff). |
+| OKRs | Objectives and key results: a goal-setting method pairing a qualitative objective with measurable results. |
+| SBI | Situation, behaviour, impact: a structure for specific, factual feedback. |
+| Delegation | Handing over ownership of an outcome, along with the authority to make decisions about it. |
+| PIP | Performance improvement plan: a formal, documented process with HR when informal support hasn't worked. |
+| Calibration | Managers comparing their ratings across teams to make them consistent and fair. |
+| IC | Individual contributor: an engineer who doesn't manage people. |
+| HR | Human resources: the people team that supports managers on policy, pay and formal processes. |
 
 ### What managers are for
 
@@ -40,26 +59,26 @@ Manager leverage comes from multiplying others: a decision that unblocks five en
 ### Expectations and goals
 
 - **Career framework / levels:** concrete expectations per level (scope, impact, technical skills, collaboration, leadership) with examples. Discuss where someone is and what the next level looks like.
-- **Goals:** a few meaningful goals per half/quarter, linked to team objectives (OKRs or similar) and growth areas, with visible progress.
-- **Team charter / working agreements:** how we make decisions, review code, handle on-call, communicate.
+- **Goals:** a few meaningful goals per half-year or quarter, linked to team objectives (OKRs or similar) and to growth areas, with visible progress.
+- **Team charter / working agreements:** a short written agreement on how the team makes decisions, reviews code, handles **on-call** (being available to respond to production problems out of hours) and communicates.
 
 ### Feedback and recognition
 
-- **Frequent, specific, timely**, using SBI (situation, behaviour, impact).
+- **Frequent, specific, timely**, using SBI: describe the **situation**, the specific **behaviour** you saw, and its **impact**. For example: "In Tuesday's design review, you cut off Sam twice, and the team stopped raising concerns."
 - **Positive feedback** reinforces what to repeat — specific and public where appropriate.
 - **Constructive feedback** in private, focused on behaviour and impact, with a conversation about causes and next steps.
 - **No surprises:** anything in a performance review should already have been discussed.
 
 ### Delegation
 
-Delegate outcomes, not just tasks; match the level of support to the person's experience with the task (situational leadership): direct → coach → support → delegate. Be clear about the decision rights ("you decide and tell me", "recommend and I decide"), check-in points, and success criteria. Delegation is how people grow — and how managers avoid becoming bottlenecks.
+Delegate outcomes, not just tasks. Match the level of support to the person's experience with *this* task (the idea behind **situational leadership**): **direct** (tell them how) → **coach** (explain and guide) → **support** (they lead, you help) → **delegate** (they own it). Be clear about the decision rights ("you decide and tell me", "recommend and I decide"), check-in points, and success criteria. Delegation is how people grow — and how managers avoid becoming bottlenecks.
 
 ### Performance management
 
 - **Diagnose underperformance:** unclear expectations? skill gap? motivation/engagement? personal circumstances? wrong role? Each has a different response.
 - **Support plan:** clear expectations, examples, resources, regular check-ins, and an honest timeline.
-- **Formal process** (performance improvement plan) only after informal support, done with HR, documented, and genuinely aimed at success — or a respectful exit if the fit isn't there.
-- **Calibration:** managers compare assessments across teams against the framework to improve fairness; watch for bias (recency, halo, similarity, "visibility" bias towards people who self-promote).
+- **Formal process** (a performance improvement plan, PIP) only after informal support, done with HR, documented, and genuinely aimed at success. Otherwise, a respectful exit if the fit isn't there.
+- **Calibration:** managers compare their assessments across teams against the career framework, to make them fairer. Watch for bias: **recency** (overweighting the last few weeks), **halo** (one strength colouring everything), **similarity** (favouring people like you) and **visibility** (favouring people who promote themselves).
 
 ### Wellbeing and sustainability
 
@@ -84,6 +103,8 @@ A mid-level backend engineer moved to the team three months ago. Their pull requ
 **At week 6:** median pull request time is 1.8 days, review rounds have fallen from about 5 to 2, and the repeated comments have stopped. The plan closes and normal 1:1s continue. Had there been no movement despite real support, the next step would have been a conversation with HR about a formal process, never a surprise.
 
 ## How It Works
+
+The flowchart shows the management cycle for one person, from hiring through expectations, 1:1s, feedback, growth and review. The sequence follows a promotion case through calibration.
 
 ```mermaid
 flowchart TD
@@ -136,11 +157,11 @@ sequenceDiagram
 | Delegating fully | High skill and commitment on the task | New domains for the person | Leverage vs risk |
 | Weekly 1:1 | Most reports, new reports, during change | — | Time investment vs trust and early signals |
 | Fortnightly 1:1 | Senior, autonomous reports with plenty of other contact | Anyone struggling or new | Saves time vs fewer touchpoints |
-| Formal PIP | Informal support hasn't worked, expectations clear and documented | As the first step or a paper trail to exit someone already decided | Clarity and fairness vs stress |
+| Formal **PIP** (performance improvement plan) | Informal support hasn't worked, expectations clear and documented | As the first step or a paper trail to exit someone already decided | Clarity and fairness vs stress |
 
 ## Common Pitfalls & Anti-patterns
 
-- **The super-IC manager** — still writing the critical code, becoming the bottleneck, neglecting people work.
+- **The super-IC manager** (IC: individual contributor) — still writing the critical code, becoming the bottleneck, neglecting people work.
 - **Status-update 1:1s** — no space for growth, concerns or feedback.
 - **Avoiding hard conversations** — underperformance tolerated for months; the team notices and morale drops.
 - **Surprise reviews** — negative feedback first heard in the annual review.
@@ -343,10 +364,10 @@ Evidence-based, framework-anchored reviews, bias awareness in calibration and tr
 
 **Respond to the individual:**
 - Raise it privately and with care: "I've noticed X; how are you doing?" Listen without judgement.
-- Reduce load immediately where possible (reassign work, remove them from on-call temporarily), encourage real time off, point to support services (EAP, occupational health) with HR.
+- Reduce load immediately where possible (reassign work, remove them from on-call temporarily), encourage real time off, point to support services (an **EAP**, employee assistance programme offering confidential counselling; occupational health) with HR.
 
 **Fix the system** — burnout is usually caused by work conditions, not individual weakness:
-- **Workload and pace:** unrealistic deadlines, too much WIP; renegotiate scope and priorities.
+- **Workload and pace:** unrealistic deadlines, too much **WIP** (work in progress at once); renegotiate scope and priorities.
 - **On-call load:** noisy alerts, too few people in rotation; fix alerts, compensate time.
 - **Lack of control or clarity:** constant priority changes; stabilise priorities with product.
 - **Unfairness or lack of recognition.**
@@ -373,7 +394,7 @@ Recognising signs, caring individual response, and addressing systemic causes, p
 **Model answer:**
 1. **Understand each perspective separately:** 1:1 conversations to hear what's happening, what they need, and what they've tried — listen for whether it's about technical disagreement, working styles, roles/ownership, communication, or something more serious (disrespect, harassment — which goes to HR immediately).
 2. **Look for structural causes:** unclear ownership or decision rights, competing incentives, overlapping responsibilities, resource contention. Often fixing the structure fixes the conflict.
-3. **Bring them together** with a facilitated conversation: shared goals, specific behaviours and impacts, what each needs from the other, agreements on how to work together (e.g. how technical disagreements get decided — ADR, tie-breaker).
+3. **Bring them together** with a facilitated conversation: shared goals, specific behaviours and impacts, what each needs from the other, agreements on how to work together (for example, how technical disagreements get decided: an **ADR**, architecture decision record, or a named tie-breaker).
 4. **Set clear expectations** of professional behaviour; disagreement about ideas is healthy, disrespect is not.
 5. **Follow up** and observe; recognise improvement; escalate to formal processes if behaviour doesn't change.
 
@@ -416,11 +437,11 @@ Listening for root causes, realistic actions, honesty, graceful exits and proact
 
 **Model answer:**
 - **Start with the mission and constraints:** what the team will own, expected outcomes, timeline, budget, and how it fits the organisation's architecture (team topology — stream-aligned, platform, enabling).
-- **Design the team shape:** size (5–9), mix of seniority (a strong senior/staff anchor plus a range of levels to grow), skills (front end, back end, data, SRE, QA/automation), and diversity of background and perspective.
+- **Design the team shape:** size (5–9), mix of seniority (a strong senior/staff anchor plus a range of levels to grow), skills (front end, back end, data, **SRE** or site reliability engineering, **QA** or quality assurance and test automation), and diversity of background and perspective.
 - **Hire deliberately:** clear role profiles, structured interviews with consistent rubrics, a fair and inclusive process; first hires set the culture — prioritise strong collaborators who raise the bar and can onboard others.
 - **Onboarding:** a 30-60-90 plan, buddies, early small wins, documentation, and access ready on day one.
 - **Establish ways of working early:** team charter, decision-making, code review norms, on-call, rituals (planning, retros), and the definition of done.
-- **Define ownership and interfaces:** services and domains owned, stakeholders, SLOs, dependencies on other teams.
+- **Define ownership and interfaces:** services and domains owned, stakeholders, **SLOs** (service level objectives: reliability targets), dependencies on other teams.
 - **Build trust and psychological safety:** model vulnerability, run blameless retros, celebrate learning.
 - **Measure health:** delivery metrics, engagement, onboarding time, retention.
 
@@ -523,7 +544,7 @@ Ethical engagement, fair and legal process, direct and compassionate communicati
 - **Async by default:** written communication for decisions (design docs, ADRs, decision logs), recorded demos and all-hands, clear documentation, and response-time expectations per channel. Meetings are for discussion that truly benefits from real time.
 - **Overlap hours protected** for collaboration; rotate inconvenient meeting times so the same people don't always sacrifice evenings.
 - **Clear ownership and handoffs:** avoid work that requires constant real-time coordination across zones; structure ownership so each location has meaningful, end-to-end work (not "the offshore team does tickets").
-- **Equity of opportunity:** visible projects, promotions and leadership roles distributed fairly; watch for proximity bias towards people near HQ or the manager.
+- **Equity of opportunity:** visible projects, promotions and leadership roles distributed fairly; watch for **proximity bias** (favouring people you see in person) towards people near headquarters or the manager.
 - **Connection and trust:** regular video 1:1s, informal social time, periodic in-person gatherings with a clear purpose.
 - **Operations:** follow-the-sun on-call where it reduces night pages, with excellent handover practices.
 - **Wellbeing:** respect working hours; avoid expecting instant responses outside them.
@@ -685,7 +706,7 @@ No single number shows team health. Use **several signals, compared over time**,
 | Area | Signals |
 |---|---|
 | People | Engagement survey trends and comments, regretted attrition, absence, internal transfers away from the team |
-| Delivery | DORA metrics, predictability of commitments, work item age |
+| Delivery | **DORA metrics** (deployment frequency, lead time, change failure rate, recovery time), predictability of commitments, work item age |
 | Sustainability | On-call pages per shift and out-of-hours pages, overtime patterns, leave taken |
 | Ownership and load | Services per engineer, cognitive load survey, dependency waits on other teams |
 | Growth | Promotions, people taking on new responsibilities, hiring and onboarding success |
