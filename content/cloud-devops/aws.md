@@ -6,19 +6,39 @@ tags: [aws, cloud]
 level: Senior
 estimatedMinutes: 90
 related: [cloud-fundamentals, azure, infrastructure-as-code, finops]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- AWS organises everything around **accounts as the boundary** for security, blast radius and billing. A well-run estate has many accounts grouped into organisational units under **AWS Organizations**, guarded by **service control policies** and set up through **Control Tower** or an equivalent landing zone.
-- **IAM is the control plane for everything.** Workloads use **roles** with short-lived credentials, never long-lived access keys. Understand the evaluation logic: an explicit deny always wins, and SCPs, resource control policies, permission boundaries and session policies only ever *limit* permissions.
-- The core building blocks map closely to Azure: **VPC** ≈ VNet, **IAM Identity Center** ≈ Entra ID for workforce access, **ECS/EKS/Lambda** ≈ Container Apps/AKS/Functions, **SQS/SNS/EventBridge** ≈ Service Bus/Event Grid. The differences are in the defaults, the limits and the pricing.
-- Design for failure with **multiple Availability Zones by default**, and use multi-region only when an RTO/RPO or latency requirement justifies the cost and complexity. Use the **Well-Architected Framework**'s six pillars to review designs.
-- Most bill surprises come from **data transfer and NAT gateways, idle or oversized resources, logs, and storage left behind**. Tag for cost allocation from day one, use Savings Plans for steady load, and consider Graviton and Spot instances.
+- **AWS** (Amazon Web Services) is the largest cloud provider. It organises everything around **accounts**: each account is a hard boundary for security, **blast radius** (how much one mistake can affect) and billing. A well-run setup has many accounts, grouped into **organisational units** under **AWS Organizations**, limited by **service control policies** (SCPs) and created through **Control Tower** or an equivalent **landing zone** (a pre-built, governed setup).
+- **IAM** (identity and access management) **controls everything.** Workloads use **roles**, which give short-lived credentials, never long-lived access keys. Understand how permissions are evaluated: an explicit deny always wins, and SCPs, resource control policies, permission boundaries and session policies only ever *limit* permissions, never grant them.
+- The core building blocks map closely to Azure: **VPC** ≈ VNet (private network), **IAM Identity Center** ≈ Entra ID for staff logins, **ECS/EKS/Lambda** ≈ Container Apps/AKS/Functions (containers, Kubernetes and serverless functions), and **SQS/SNS/EventBridge** ≈ Service Bus/Event Grid (messaging). The differences are in the defaults, the limits and the pricing.
+- Design for failure with **multiple Availability Zones** (separate data centres in a region) **by default**. Use several regions only when a recovery target (**RTO/RPO**) or latency requirement justifies the cost and complexity. Use the **Well-Architected Framework**'s six pillars to review designs.
+- Most bill surprises come from **data transfer and NAT gateways, idle or oversized resources, logs, and storage left behind**. Tag resources for cost allocation from day one, use **Savings Plans** (discounts for committed use) for steady load, and consider **Graviton** (AWS's Arm processors) and **Spot** (cheap, interruptible) instances.
 
 ## Core Concepts
+
+### Why this matters
+
+AWS has more than 200 services, and the same goal can usually be reached several ways. Most real problems, though, come from a few foundations: how accounts are structured, how IAM permissions work, how the network is laid out, and where the money goes. A team that gets these right can move fast safely. A team that gets them wrong ends up with one giant account where every developer is an administrator, access keys on laptops, and a NAT gateway bill nobody can explain.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Account | AWS's main isolation and billing boundary. Resources in different accounts are separated unless explicitly connected. |
+| AWS Organizations / OU | The service that groups accounts into a hierarchy of **organisational units**, with central billing and policies. |
+| IAM | Identity and access management: users, roles and the JSON policies that say who may do what. |
+| Role | An identity with permissions but no permanent password or key. People or services "assume" it to get temporary credentials. |
+| Policy | A JSON document listing allowed or denied actions on resources, sometimes with conditions. |
+| ARN | Amazon Resource Name: the unique identifier of any AWS resource, such as `arn:aws:s3:::acme-invoices`. |
+| VPC | Virtual private cloud: your own private network in a region, divided into subnets. |
+| AZ | Availability zone: one of several separate data centres within a region. |
+| NAT gateway | A managed service that lets machines in private subnets reach the internet for outbound calls, charged per hour and per GB. |
+| EC2 / Lambda / ECS / EKS | Virtual machines; serverless functions; AWS's own container service; managed Kubernetes. |
+| S3 / DynamoDB / RDS | Object storage; a serverless key-value database; managed relational databases. |
 
 ### Account structure and governance
 
@@ -27,9 +47,9 @@ status: complete
 | **Account** | Hard boundary for resources, IAM, quotas and billing | Subscription |
 | **AWS Organizations** | Hierarchy of accounts with consolidated billing | Management groups + subscriptions |
 | **Organizational unit (OU)** | A group of accounts that share policies (Security, Infrastructure, Workloads/Prod, Workloads/Non-prod, Sandbox) | Management group |
-| **Service control policy (SCP)** | Caps the maximum permissions for principals in accounts. It grants nothing | Azure Policy deny effects, roughly |
+| **Service control policy (SCP)** | Caps the maximum permissions for **principals** (users and roles) in accounts. It grants nothing | Azure Policy deny effects, roughly |
 | **Resource control policy (RCP)** | Caps what can be done *to resources* in accounts, such as preventing access from outside the organisation (added 2024) | — |
-| **Control Tower** | Sets up and governs a multi-account landing zone with guardrails and Account Factory | Azure landing zone accelerators |
+| **Control Tower** | Sets up and governs a multi-account landing zone with **guardrails** (preventive and detective rules) and **Account Factory** (automated creation of new accounts) | Azure landing zone accelerators |
 | **IAM Identity Center** | Workforce single sign-on into accounts, with permission sets, federated to your identity provider (for example Entra ID or Okta) | Entra ID + Azure RBAC |
 
 Why many accounts? An account is the strongest isolation AWS gives you. Separate accounts per workload and environment limit the blast radius of a compromised credential or a runaway script, keep quotas separate, and make cost allocation trivial.
@@ -40,7 +60,9 @@ Why many accounts? An account is the strongest isolation AWS gives you. Separate
 - **Policies**: JSON documents with `Effect`, `Action`, `Resource` and optional `Condition`.
   - **Identity-based** policies are attached to roles or users.
   - **Resource-based** policies are attached to resources (S3 bucket policies, KMS key policies, SQS queue policies).
-- **Workload identity**: EC2 instance profiles, ECS task roles, Lambda execution roles, and EKS Pod Identity or IRSA. Code gets temporary credentials automatically from the SDK's default credential chain.
+- **Workload identity** means giving running code a role instead of a stored key: **instance profiles** for EC2, **task roles** for ECS, **execution roles** for Lambda, and **EKS Pod Identity** or **IRSA** (IAM roles for service accounts) for Kubernetes pods. The AWS SDK's **default credential chain** finds these temporary credentials automatically.
+
+The example policy below lets each tenant read only its own folder in a bucket (using a tag on the caller), and denies any action outside two EU regions:
 
 ```json
 {
@@ -74,19 +96,19 @@ Why many accounts? An account is the strongest isolation AWS gives you. Separate
 
 | Service | Use for | Notes |
 |---|---|---|
-| **EC2** | Full control, special OS or licensing needs, steady high utilisation | Auto Scaling groups across AZs. Graviton (Arm) instances often give better price-performance |
-| **Lambda** | Event-driven, spiky or low-volume workloads, glue code | Up to 15 minutes per invocation, up to 10 GB memory. Concurrency limits per account and region. Cold starts matter for latency-sensitive paths |
-| **ECS on Fargate** | Containers without managing servers or Kubernetes | Simplest container option. ECS Service Connect for service-to-service traffic |
-| **ECS on EC2** | Containers at scale with cost control (Spot, reserved capacity) | You manage the instances (capacity providers help) |
-| **EKS** | Kubernetes ecosystem, portability, complex platforms | Most flexible and most operational work. EKS Auto Mode (2024) offloads node management |
+| **EC2** | Full control, special OS or licensing needs, steady high utilisation | **Auto Scaling groups** (fleets of instances that grow and shrink automatically) across AZs. Graviton (Arm) instances often give better price-performance |
+| **Lambda** | Event-driven, spiky or low-volume workloads, glue code | Up to 15 minutes per invocation, up to 10 GB memory. **Concurrency limits** (maximum simultaneous executions) per account and region. **Cold starts** (the delay when a new instance starts) matter for latency-sensitive paths |
+| **ECS on Fargate** | Containers without managing servers or Kubernetes | The simplest container option (**Fargate** runs each container without you managing machines). ECS Service Connect for service-to-service traffic |
+| **ECS on EC2** | Containers at scale with cost control (Spot, reserved capacity) | You manage the instances (**capacity providers** help scale them) |
+| **EKS** | Kubernetes ecosystem, portability, complex platforms | Most flexible and most operational work. EKS Auto Mode (2024) offloads managing the worker nodes |
 
 ### Storage and data
 
-- **S3**: object storage with strong read-after-write consistency (since December 2020) and eleven nines of durability. Storage classes run from Standard through Intelligent-Tiering, Standard-IA and One Zone-IA to the Glacier tiers (Instant Retrieval, Flexible Retrieval, Deep Archive). Lifecycle rules move or expire objects. Block Public Access should be on at account level.
-- **EBS**: block volumes for EC2, within one AZ. **EFS**: managed NFS across AZs.
-- **RDS**: managed PostgreSQL, MySQL, MariaDB, SQL Server and Oracle, with Multi-AZ deployments for failover.
-- **Aurora**: AWS's cloud-native MySQL- and PostgreSQL-compatible engine. Storage is replicated six ways across three AZs, it supports up to 15 low-lag read replicas, and Aurora Global Database replicates across regions, typically with under a second of lag.
-- **DynamoDB**: serverless key-value and document store with single-digit-millisecond latency at any scale. Design from access patterns (partition key, sort key, GSIs). Items are limited to 400 KB. On-demand or provisioned capacity, and global tables for multi-region.
+- **S3**: object storage with strong **read-after-write consistency** (since December 2020: a read straight after a write sees it) and **eleven nines of durability** (99.999999999%: losing an object is extraordinarily unlikely). Storage classes range from Standard through Intelligent-Tiering (moves objects automatically), Standard-IA and One Zone-IA (**infrequent access**: cheaper storage, but a fee per retrieval) to the Glacier archive tiers (Instant Retrieval, Flexible Retrieval, Deep Archive). **Lifecycle rules** move or delete objects by age. **Block Public Access** should be on for the whole account.
+- **EBS**: block volumes (virtual disks) for EC2, within one AZ. **EFS**: a managed network file system (NFS) across AZs.
+- **RDS**: managed PostgreSQL, MySQL, MariaDB, SQL Server and Oracle, with **Multi-AZ** deployments (a standby copy in another zone) for failover.
+- **Aurora**: AWS's own MySQL- and PostgreSQL-compatible database engine, built for the cloud. Storage is replicated six ways across three AZs, it supports up to 15 **read replicas** with very little lag, and **Aurora Global Database** replicates across regions, typically with under a second of lag.
+- **DynamoDB**: a serverless key-value and document database with single-digit-millisecond latency at any scale. Design it from your **access patterns** (the queries you need), using a **partition key**, a **sort key** and **GSIs** (global secondary indexes, extra indexes for other queries). Items are limited to 400 KB. Pay **on demand** or for **provisioned capacity**, and use **global tables** for multiple regions.
 - **ElastiCache / MemoryDB**: managed Redis-compatible (and Valkey) and Memcached caches.
 
 ```ts
@@ -113,28 +135,28 @@ export async function recentOrders(customerId: string, limit = 20) {
 
 | Service | Model | Use for | Azure analogue |
 |---|---|---|---|
-| **SQS** | Queue, pull. Standard (at-least-once, best-effort order) or FIFO (ordered per message group, deduplicated) | Work queues, buffering, decoupling | Service Bus queues |
-| **SNS** | Pub/sub push fan-out to SQS, Lambda, HTTP, email and SMS | Simple fan-out notifications | Service Bus topics / Event Grid |
-| **EventBridge** | Event bus with content-based routing rules, schema registry, SaaS integrations, scheduler and Pipes | Event-driven integration between services and accounts | Event Grid |
+| **SQS** | A queue that consumers pull from. Standard queues (**at-least-once** delivery, so occasional duplicates, and best-effort ordering) or **FIFO** queues (first in, first out: ordered per message group, with duplicates removed) | Work queues, buffering, decoupling | Service Bus queues |
+| **SNS** | **Pub/sub**: pushes each message to every subscriber (SQS, Lambda, HTTP, email and SMS) | Simple fan-out notifications | Service Bus topics / Event Grid |
+| **EventBridge** | An **event bus** with routing rules based on event content, a schema registry, SaaS integrations, a scheduler, and **Pipes** (point-to-point connections between sources and targets) | Event-driven integration between services and accounts | Event Grid |
 | **Kinesis Data Streams** | Partitioned, ordered, replayable stream | High-volume telemetry and clickstreams | Event Hubs |
 | **MSK** | Managed Apache Kafka | Kafka ecosystem compatibility | Event Hubs (Kafka API) or Confluent |
-| **Step Functions** | Workflow orchestration as state machines | Sagas, long-running processes, human approval steps | Durable Functions / Logic Apps |
+| **Step Functions** | Workflow orchestration as **state machines** (a defined set of steps and transitions) | **Sagas** (multi-step processes with undo steps), long-running processes, human approval steps | Durable Functions / Logic Apps |
 
 ### Networking
 
-- **VPC** per account and region, with **public subnets** (route to an internet gateway) and **private subnets** in each AZ.
+- **VPC** per account and region, with **public subnets** (whose route table sends traffic to an **internet gateway**) and **private subnets** in each AZ.
 - **NAT gateway** for outbound internet from private subnets. It's charged per hour *and per GB processed* (about $0.045 per GB in us-east-1), which makes it a classic cost trap.
-- **VPC endpoints**: **gateway endpoints** for S3 and DynamoDB are free and keep traffic off the NAT gateway. **Interface endpoints** (PrivateLink) give private access to other services, charged per hour per AZ plus per GB.
-- **Transit Gateway** connects many VPCs and on-premises networks in a hub and spoke. **VPC Lattice** handles service-to-service connectivity across accounts.
-- **Load balancing**: **ALB** (layer 7, HTTP routing), **NLB** (layer 4, static IPs, very high throughput), **Global Accelerator** (anycast IPs into regions), **CloudFront** (CDN and edge security with AWS WAF).
-- **Route 53**: DNS with health checks, latency-based, weighted and failover routing. **Route 53 Application Recovery Controller** for controlled regional failover.
+- **VPC endpoints** let resources reach AWS services privately. **Gateway endpoints** for S3 and DynamoDB are free and keep that traffic off the NAT gateway. **Interface endpoints** (built on **PrivateLink**) give private access to other services, charged per hour per AZ plus per GB.
+- **Transit Gateway** connects many VPCs and on-premises networks in a **hub and spoke** (one central hub that everything connects through). **VPC Lattice** handles service-to-service connectivity across accounts.
+- **Load balancing**: **ALB** (Application Load Balancer: layer 7, routing by HTTP path and host), **NLB** (Network Load Balancer: layer 4, static IP addresses, very high throughput), **Global Accelerator** (**anycast** IP addresses, the same address announced worldwide, routing users into the nearest healthy region) and **CloudFront** (CDN and edge security with AWS WAF, the web application firewall).
+- **Route 53**: AWS's DNS service, with health checks and latency-based, weighted and failover routing. **Route 53 Application Recovery Controller** gives controlled regional failover.
 
 ### Operations and security
 
-- **Observability**: CloudWatch metrics, logs and alarms, Container Insights, and X-Ray or CloudWatch Application Signals for traces. AWS Distro for OpenTelemetry (ADOT) is the recommended route for vendor-neutral instrumentation.
-- **Audit and posture**: CloudTrail (API audit logs, organisation trail into a log-archive account), AWS Config (resource configuration history and rules), Security Hub (findings and standards), GuardDuty (threat detection), IAM Access Analyzer (external and unused access).
+- **Observability**: **CloudWatch** metrics, logs and alarms, Container Insights, and X-Ray or CloudWatch Application Signals for **traces** (following a request across services). AWS Distro for OpenTelemetry (ADOT) is the recommended route for vendor-neutral instrumentation.
+- **Audit and posture**: **CloudTrail** (a log of every API call, with an **organisation trail** collecting all accounts into a locked log-archive account), **AWS Config** (configuration history of every resource, and rules checking it), **Security Hub** (security findings and standards in one place), **GuardDuty** (threat detection) and **IAM Access Analyzer** (finds access granted outside your organisation, and unused access).
 - **Secrets and keys**: KMS (customer-managed keys, key policies), Secrets Manager (rotation), and Parameter Store for configuration.
-- **Infrastructure as code**: CloudFormation (native, stack-based), CDK (TypeScript or other languages synthesising CloudFormation), or Terraform.
+- **Infrastructure as code**: **CloudFormation** (AWS's native tool, managing resources as **stacks**), **CDK** (the Cloud Development Kit: write TypeScript or another language that generates CloudFormation), or Terraform.
 - **Well-Architected Framework**: six pillars (operational excellence, security, reliability, performance efficiency, cost optimisation and sustainability) plus the Well-Architected Tool for reviews.
 
 ### Cost levers
@@ -142,8 +164,8 @@ export async function recentOrders(customerId: string, limit = 20) {
 - **Commitments**: Compute Savings Plans (flexible across EC2, Fargate and Lambda) and EC2 Instance Savings Plans or Reserved Instances (deeper discount, less flexible). RDS and other databases have their own reserved pricing.
 - **Spot instances** for fault-tolerant work (batch, CI, stateless workers) at large discounts, with a 2-minute interruption notice.
 - **Graviton** instances, which AWS says give up to 40% better price-performance than comparable x86 for many workloads.
-- **Right-sizing** with Compute Optimizer, **storage lifecycle** policies, **log retention** settings (CloudWatch Logs defaults to never expire), and **data transfer** awareness: cross-AZ, NAT and internet egress.
-- **Visibility**: cost allocation tags, Cost Explorer, Cost and Usage Reports (CUR 2.0 / Data Exports), budgets and anomaly detection.
+- **Right-sizing** (matching instance size to actual use) with Compute Optimizer, **storage lifecycle** policies, **log retention** settings (CloudWatch Logs keep data forever by default), and awareness of **data transfer** costs: between AZs, through NAT, and out to the internet (**egress**).
+- **Visibility**: cost allocation tags, Cost Explorer, the **Cost and Usage Report** (CUR 2.0, delivered through Data Exports: a line-by-line record of every charge), budgets and anomaly detection.
 
 ### Worked example: finding and cutting a NAT gateway bill
 
@@ -173,6 +195,8 @@ Two follow-on checks:
 - **Endpoint policies.** An endpoint can carry a policy, so the S3 gateway endpoint can allow only the organisation's buckets. The saving and the data-perimeter control come from the same change.
 
 ## How It Works
+
+The first diagram shows a typical multi-account structure, with separate accounts for security, shared infrastructure and each workload. The second shows a standard web workload. The sequence shows an order being processed through a queue, including what happens when processing fails.
 
 ### Multi-account landing zone
 
@@ -260,7 +284,7 @@ Without `ReportBatchItemFailures`, the handler's single error would make all thr
 ## Common Pitfalls & Anti-patterns
 
 - **One big account** — everything in a single account means a compromised key or a bad script can reach everything, quotas collide and costs are opaque.
-- **Long-lived access keys** — IAM users with keys in CI or laptops. Use Identity Center for people and roles with OIDC federation for CI (for example GitHub Actions to IAM roles).
+- **Long-lived access keys** — IAM users with keys in CI or on laptops. Use Identity Center for people, and roles with **OIDC federation** for CI (the CI system's short-lived identity token is exchanged for a role, for example GitHub Actions to IAM roles).
 - **`"Action": "*"` policies** — over-broad permissions that never get trimmed. Use IAM Access Analyzer's unused-access findings and policy generation.
 - **NAT gateway surprises** — S3, ECR or DynamoDB traffic going through NAT at per-GB rates instead of free gateway endpoints. Cross-AZ chatter also adds per-GB charges.
 - **Single-AZ "temporarily"** — databases or services in one AZ that stay that way until the AZ has a bad day.
@@ -268,7 +292,7 @@ Without `ReportBatchItemFailures`, the handler's single error would make all thr
 - **Lambda everywhere** — synchronous Lambda chains calling Lambda, recursion loops, and concurrency limits hit during spikes.
 - **Scanning DynamoDB** — designing tables like relational schemas, then using `Scan` and filters. Design keys for the access patterns.
 - **Public S3 by accident** — keep account-level Block Public Access on, and serve public content via CloudFront with origin access control.
-- **Ignoring service quotas** — hitting limits (Lambda concurrency, ENIs, EIPs) during a launch. Check and raise them ahead of time.
+- **Ignoring service quotas** — hitting limits (Lambda concurrency, **ENIs** (network interfaces), **EIPs** (Elastic IPs, fixed public addresses)) during a launch. Check and raise them ahead of time.
 
 ## Real-world Scenario
 
@@ -319,7 +343,7 @@ The account as a security and blast-radius boundary, and a sensible OU structure
 
 **Model answer:**
 - An **IAM user** has long-term credentials: a password and/or access keys that stay valid until rotated or deleted.
-- An **IAM role** has no long-term credentials. A trusted principal (a service, a workload, a federated person, another account) *assumes* it and receives **temporary credentials** from STS that expire, typically within an hour.
+- An **IAM role** has no long-term credentials. A trusted principal (a service, a workload, a federated person, another account) *assumes* it and receives **temporary credentials** from **STS** (the Security Token Service) that expire, typically within an hour.
 
 Workloads should use roles because:
 - There are no secrets to store, rotate or leak. The SDK fetches and refreshes credentials automatically (instance profiles, ECS task roles, Lambda execution roles, EKS Pod Identity or IRSA).
@@ -580,7 +604,7 @@ Completeness across identity, guardrails, logging, network and vending, and trea
 - **Data**:
   - **Aurora Global Database**: storage-level replication to the secondary region, typically under a second of lag, which comfortably meets an RPO of 1 minute. Managed failover or switchover promotes the secondary.
   - **DynamoDB global tables** for key-value data, active in both regions, last writer wins.
-  - **S3 Cross-Region Replication** with Replication Time Control (15-minute SLA) for objects, so check the RPO for object data separately.
+  - **S3 Cross-Region Replication** with Replication Time Control (a 15-minute SLA) for objects, so check the **RPO** (the maximum acceptable data loss) for object data separately.
   - Secrets and keys: multi-region KMS keys, and Secrets Manager replication.
 - **Compute**: the full stack deployed in the secondary region by the same IaC pipeline, scaled down (minimum tasks or instances) but **running**, so failover is scale-up rather than build-up. Container images replicated (ECR replication).
 - **Traffic**: Route 53 failover routing with health checks, or Route 53 Application Recovery Controller routing controls for a deliberate, human-approved switch that doesn't depend on control planes during the event. Global Accelerator is an alternative for fast IP-level failover.
