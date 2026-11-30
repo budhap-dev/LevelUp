@@ -6,7 +6,7 @@ tags: [mentoring, growth]
 level: Senior
 estimatedMinutes: 30
 related: [people-management, leadership]
-lastReviewed: 2026-11-27
+lastReviewed: 2026-11-30
 status: complete
 ---
 
@@ -15,10 +15,26 @@ status: complete
 - **Mentoring** shares experience and advice. **Coaching** asks questions so people find their own answers. **Sponsorship** uses your influence to put someone forward for opportunities. Senior engineers need all three, and sponsorship is the one most often missing.
 - Effective mentoring is **mentee-led and goal-oriented**: clear goals, a regular cadence, and practical work (stretch tasks, code reviews, design reviews) rather than abstract advice.
 - Give feedback that is **specific, timely and about behaviour and impact** (SBI: situation, behaviour, impact), and balance challenge with support.
-- At Staff level, mentoring **scales through systems**: pairing, design reviews, written guidance, office hours and growing other mentors, not just one-to-ones.
-- Sponsorship and fair access to stretch work are **equity issues**. Be deliberate about who gets the visible opportunities.
+- At Staff level (senior engineers whose impact spans many teams), mentoring **scales through systems**: pairing, design reviews, written guidance, **office hours** (regular drop-in times) and growing other mentors, not just one-to-ones.
+- Sponsorship and fair access to **stretch work** (assignments just beyond someone's current ability) are **equity issues**. Be deliberate about who gets the visible opportunities.
 
 ## Core Concepts
+
+### Why this matters
+
+Most engineers grow fastest through other people: someone who shows how they'd approach a design, asks the question that unblocks them, or recommends them for a project they wouldn't have been offered. Done casually, mentoring becomes pleasant chats that change nothing. Done well, it's focused on a goal, built around real work, and moves from advice to questions to opening doors. This topic covers how to do it well, and how senior engineers make it scale.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Mentee | The person being mentored. |
+| Mentoring / coaching / sponsoring | Giving advice from experience; asking questions so someone finds their own answer; using your influence to get them opportunities. |
+| Stretch assignment | Work slightly beyond someone's current ability, with support. |
+| SBI | A feedback structure: Situation, Behaviour, Impact. |
+| Career framework | A company's written description of what's expected at each level (junior, senior, staff…). |
+| Brag document | A running list of your own achievements and their impact, used in reviews and promotion cases. |
+| IC | Individual contributor: an engineer who doesn't manage people. |
 
 ### Mentoring, coaching, sponsoring, managing
 
@@ -40,15 +56,15 @@ Good mentors move between modes deliberately. Default to coaching questions, giv
 
 ### Feedback techniques
 
-- **SBI (Situation, Behaviour, Impact):** "In Tuesday's design review (situation), you dismissed the SRE's latency concern without asking about the data (behaviour). She stopped contributing, and we missed the cache stampede risk (impact)." Then ask: "What was going on for you?"
+- **SBI (Situation, Behaviour, Impact):** "In Tuesday's design review (situation), you dismissed the reliability engineer's latency concern without asking about the data (behaviour). She stopped contributing, and we missed the risk of many requests overloading the database at once when the cache expired (impact)." Then ask: "What was going on for you?"
 - **Specific and timely:** within days, about observable actions, not personality.
 - **Praise specifically too:** "The way you split the RFC into decision and appendix made the review fast" teaches more than "great job".
-- **Radical Candor** (Kim Scott): care personally *and* challenge directly. Avoid ruinous empathy (kind but useless) and obnoxious aggression.
+- **Radical Candor** (from Kim Scott's book): care personally *and* challenge directly. Avoid **ruinous empathy** (so kind that you never say the useful thing) and **obnoxious aggression** (challenging without caring).
 
 ### Mentoring through real work
 
-- **Code review as teaching:** explain the *why*, link to principles, distinguish blocking issues from suggestions ("nit:"), ask questions ("What happens if this call times out?") and recognise good choices.
-- **Pairing and mobbing:** model how you think, out loud, including when you're unsure.
+- **Code review as teaching:** explain the *why*, link to principles, distinguish blocking issues from suggestions ("nit:" marks something minor), ask questions ("What happens if this call times out?") and recognise good choices.
+- **Pairing and mobbing** (two people, or the whole team, working on the same code together): model how you think, out loud, including when you're unsure.
 - **Stretch assignments:** slightly beyond current ability, with a safety net. Agree checkpoints, be available, don't take over.
 - **Design and incident reviews:** invite mentees to present and run them, and debrief afterwards.
 
@@ -61,7 +77,7 @@ Priya, a mid-level engineer, wants to lead a cross-team design. That's the clear
 | 1 | Read three strong past design docs; write a one-page critique of one | Mentoring: share what makes them work | Spots the missing failure analysis in one of them unprompted |
 | 2 | Co-write the design for a small change with her tech lead | Coaching: "What would the reviewers ask first?" | Her sections need one review round instead of three |
 | 3 | Lead the design for a feature inside her own team | Coaching, plus feedback on the draft | Approved; the team's review comments are about trade-offs, not gaps |
-| 4 | Pre-wire and lead a design touching two teams | Sponsoring: the mentor asks her manager to give her this project | The other team's lead accepts it after one meeting |
+| 4 | **Pre-wire** (discuss privately with key people first) and lead a design touching two teams | Sponsoring: the mentor asks her manager to give her this project | The other team's lead accepts it after one meeting |
 | 5 | Present it at the architecture forum | Rehearsal, then stepping back | Handles a hard question about rollback calmly |
 | 6 | Review the cycle; write her own brag-document entry | Feedback both ways | Her manager cites the design in her promotion case |
 
@@ -72,6 +88,8 @@ What made it work:
 - **Evidence was observable**, so both of them could tell whether it was working, and so could her manager.
 
 ## How It Works
+
+The rhythm of a mentoring relationship: agree a goal, practise on real work, debrief, adjust the mode, and review each quarter.
 
 ```mermaid
 flowchart LR
@@ -207,7 +225,7 @@ Goal setting, mentee ownership, explicit confidentiality and expectations, and a
 **Level:** Foundation
 
 **Model answer:**
-- **Be specific and behavioural:** use SBI (Situation, Behaviour, Impact). "In yesterday's stand-up (S), you committed the team to Friday without checking with QA (B), so QA had to work late and we skipped the regression run (I)."
+- **Be specific and behavioural:** use SBI (Situation, Behaviour, Impact). "In yesterday's **stand-up** (the short daily team meeting) (S), you committed the team to Friday without checking with QA (B), so QA had to work late and we skipped the **regression run**, the full re-test of existing features (I)."
 - **Be timely:** within a day or two, while it's fresh. Give it privately when it's corrective.
 - **Make it a conversation:** ask for their perspective ("What was going on?"). There may be context I'm missing.
 - **Focus on the future:** "What could you try next time?" and agree one change.
@@ -364,7 +382,7 @@ The jump is mostly about **scope and leverage**, not more technical depth. Help 
 
 - **Understand the role:** Staff archetypes (tech lead, architect, solver, right hand, in Larson's framing) and what Staff looks like in *our* organisation, with concrete examples of past Staff-level work.
 - **Find staff-scope problems:** cross-team, ambiguous, business-critical problems nobody owns, such as a reliability theme, a migration or a platform gap. I sponsor them to lead one.
-- **Shift from doing to multiplying:** writing RFCs, building alignment, pre-wiring stakeholders, delegating implementation, growing others. Coach them through the discomfort of coding less.
+- **Shift from doing to multiplying:** writing **RFCs** (requests for comments, written proposals), building alignment, pre-wiring stakeholders, delegating implementation, growing others. Coach them through the discomfort of coding less.
 - **Build visibility:** present at architecture forums, write strategy documents, and have their impact credited in leadership updates (sponsorship).
 - **Develop influence skills:** handling disagreement, executive communication, saying no.
 - **Assemble the evidence:** help them keep a record of impact (a "brag document") mapped to the Staff expectations for promotion discussions.
@@ -676,7 +694,7 @@ Confidentiality is the foundation of mentoring: people only share real problems 
 
 **Situations and responses:**
 - **Planning to leave, or struggling with their manager:** this stays confidential. Help them think it through. Don't pass it to their manager, even with good intentions.
-- **Burnout or mental-health strain:** listen, take it seriously and encourage them to use support such as their GP, an employee assistance programme or occupational health. Ask what they'd like you to do. Only act without consent if you believe they're at risk of serious harm.
+- **Burnout or mental-health strain:** listen, take it seriously and encourage them to use support such as their **GP** (family doctor), an employee assistance programme or occupational health. Ask what they'd like you to do. Only act without consent if you believe they're at risk of serious harm.
 - **Harassment or discrimination:** many companies require managers, and sometimes all leaders, to report it. Know your company's policy. Explain the options and what reporting would involve, and support them through it. If you're obliged to report, tell them first and involve them as much as possible.
 - **A serious security, safety or legal breach:** you can't keep it quiet. Encourage them to report it themselves, through whistleblowing channels if needed, and explain that you'll have to raise it if they don't.
 

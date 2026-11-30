@@ -6,19 +6,36 @@ tags: [leadership, staff-engineer, communication]
 level: Architect
 estimatedMinutes: 45
 related: [stakeholder-management, technical-strategy, leadership]
-lastReviewed: 2026-11-27
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Staff+ engineers and architects deliver through **other people's teams**. Influence replaces authority as the primary tool, and it's built *before* you need it.
-- Influence rests on **credibility** (track record, competence), **relationships** (trust, reciprocity) and **framing** (connecting your proposal to *their* goals).
-- **Pre-wire decisions**: talk to key people one-on-one before the meeting. Meetings should ratify decisions, not create them.
-- **Writing scales influence**: a clear RFC/design doc reaches more people, survives longer, and invites better critique than a meeting.
-- Know when to **disagree and commit**, when to **escalate** (clearly, early, with options), and when to let go.
+- **Staff+ engineers** (senior individual contributors at staff level and above, who don't manage people) and architects deliver through **other people's teams**. They can't tell those teams what to do, so influence replaces authority as their main tool, and it has to be built *before* you need it.
+- Influence rests on **credibility** (track record, competence), **relationships** (trust, **reciprocity**: helping people who help you) and **framing** (connecting your proposal to *their* goals).
+- **Pre-wire decisions**: talk to key people one-on-one before the meeting. Meetings should confirm decisions, not create them.
+- **Writing scales influence**: a clear **RFC** (request for comments) or design document reaches more people, lasts longer, and invites better critique than a meeting.
+- Know when to **disagree and commit** (argue your case, then fully support the decision), when to **escalate** (clearly, early, with options), and when to let go.
 
 ## Core Concepts
+
+### Why this matters
+
+You've spotted a real problem: 14 services share long-lived passwords, and three incidents this year came from leaked credentials. The fix needs four teams to change how their services work. None of them report to you, all of them have full roadmaps, and one fears an outage on its most critical system. You can't order them to do it. Whether the fix happens depends on whether you can get those teams to *want* to do it. This topic is about how.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Influence without authority | Getting people to act on your ideas when you can't instruct them. |
+| Staff+ engineer | A senior engineer (staff, principal or distinguished) whose impact spans many teams, without managing people. |
+| Stakeholder | Anyone affected by, or able to affect, a decision. |
+| Pre-wiring | Discussing a proposal privately with key people before the meeting where it's decided. |
+| RFC / design doc | A written proposal circulated for comments before a decision. |
+| Disagree and commit | Arguing your view fully, then supporting the final decision as if it were your own. |
+| Escalation | Asking someone more senior to make a decision when peers can't agree. |
+| Sponsor | A senior leader who visibly backs a piece of work. |
 
 ### Sources of influence
 
@@ -26,7 +43,7 @@ status: complete
 |---|---|---|
 | Expertise | People seek your view because you're usually right | Depth in a few areas; admit what you don't know |
 | Track record | You've delivered hard things before | Finish what you start; make results visible |
-| Relationships | People trust your intent | Regular 1:1s across teams; help before asking |
+| Relationships | People trust your intent | Regular one-to-ones across teams; help before asking |
 | Reciprocity | People help you because you've helped them | Unblock others, review their RFCs, share credit |
 | Framing | Your idea solves *their* problem | Learn others' goals, pressures and incentives |
 | Process | You make decisions easier for everyone | Clear docs, decision records, good facilitation |
@@ -34,7 +51,7 @@ status: complete
 
 ### Understand before proposing
 
-Map stakeholders by **influence and interest**, and for each one note:
+Map **stakeholders** (everyone affected by the change, or able to block it) by **influence and interest**, and for each one note:
 - what they're measured on
 - what they fear
 - what they've tried before
@@ -44,7 +61,7 @@ Most resistance is rational from the other person's point of view: a deadline, a
 
 ### Pre-wiring and the decision meeting
 
-Socialise the idea one-on-one, starting with the most influential and most sceptical people. Incorporate their feedback (and credit it). By the meeting, nobody should be surprised. The meeting confirms the decision, owners and next steps.
+**Socialise** the idea (share it informally to gather reactions) one-on-one, starting with the most influential and most sceptical people. Incorporate their feedback, and credit it. By the meeting, nobody should be surprised. The meeting confirms the decision, owners and next steps.
 
 ### Writing to influence
 
@@ -56,6 +73,8 @@ A good RFC or design doc includes:
 - a recommendation
 - risks and the rollout plan
 - open questions
+
+The example RFC below proposes replacing shared secrets between services with **workload identity** (services prove who they are with short-lived credentials issued automatically, so there's no password to leak):
 
 ```markdown
 # RFC: Standardise service-to-service auth on workload identity
@@ -86,7 +105,7 @@ A good RFC or design doc includes:
 
 ### Ways of working as a Staff+ engineer
 
-Will Larson's archetypes (Tech Lead, Architect, Solver, Right Hand) and Tanya Reilly's "big-picture thinking, project execution, levelling up others" both put influence at the centre. Your output is measured by the organisation's outcomes, not your own commits.
+Will Larson's four Staff engineer **archetypes** (Tech Lead, Architect, Solver and Right Hand, from his book *Staff Engineer*) and Tanya Reilly's three pillars in *The Staff Engineer's Path* ("big-picture thinking, project execution, levelling up others") both put influence at the centre. Your output is measured by the organisation's outcomes, not your own commits.
 
 ### Worked example: mapping the stakeholders for one RFC
 
@@ -95,8 +114,8 @@ The workload identity RFC above needs four teams to change how their services au
 | Stakeholder | Measured on | What they fear | What would make them support it | Approach |
 |---|---|---|---|---|
 | Security lead | Audit findings closed, incidents | That it slips like the last secrets project | A date, and owners for each service | Ally. Ask them to co-sponsor and present the audit risk |
-| Payments tech lead | Payment success rate, PCI compliance | An outage during migration on the most critical path | A tested rollback, and migrating last with the playbook proven | Sceptic with a legitimate fear. Meet first, and change the plan around their concern |
-| Platform lead | Paved-road adoption, team capacity | Owning a library they didn't plan for | Headcount, or reusing their existing identity broker | Co-author. The solution should be built on their component |
+| Payments tech lead | Payment success rate, **PCI** compliance (the card-payment security standard) | An outage during migration on the most critical path | A tested rollback, and migrating last with the **playbook** (proven step-by-step procedure) in place | Sceptic with a legitimate fear. Meet first, and change the plan around their concern |
+| Platform lead | **Paved-road** adoption (use of the platform's standard tools), team capacity | Owning a library they didn't plan for | Headcount, or reusing their existing identity broker | Co-author. The solution should be built on their component |
 | Identity team | Login availability | Scope creep into end-user authentication | The explicit non-goal in the RFC | Inform. Confirm the non-goal in writing |
 
 What the map changed:
@@ -107,6 +126,8 @@ What the map changed:
 The map takes an hour, and it's usually the difference between a meeting that confirms a decision and one that starts a three-month argument.
 
 ## How It Works
+
+How a proposal moves from an idea to a decision people stick to: understand the stakeholders, write it down, pre-wire it, decide in the meeting, and follow through.
 
 ```mermaid
 flowchart LR
@@ -171,7 +192,7 @@ sequenceDiagram
 
 ## Real-world Scenario
 
-**Context:** As a principal engineer, I wanted 22 product teams to adopt a shared observability standard (OpenTelemetry + SLOs). I had no reporting line to any of them; earlier mandates from the platform team had been ignored.
+**Context:** As a principal engineer, I wanted 22 product teams to adopt a shared **observability** standard (OpenTelemetry for collecting logs, metrics and traces, plus **SLOs**, measurable reliability targets). I had no reporting line to any of them, and earlier mandates from the platform team had been ignored.
 
 **Approach:**
 1. 1:1s with each team lead, asking about their on-call pain. Three teams had recently had long outages where they couldn't trace requests across services.
@@ -209,7 +230,7 @@ Understanding that the role's leverage comes from multiplying others, and naming
 **Level:** Senior
 
 **Model answer:**
-A strong STAR answer:
+A strong **STAR** answer (situation, task, action, result: the standard structure for behavioural interview answers):
 - **Situation**: the other team's approach and why it mattered (risk, cost, users).
 - **Task**: your role, with no authority over them.
 - **Action**: how you understood their constraints first, gathered evidence (data, prototype, incident history), framed the change in terms of their goals, involved them in shaping the solution, pre-wired key people, and made adoption easy (you did part of the work, wrote docs, paired).
@@ -531,7 +552,7 @@ Executives decide on **business risk, cost and opportunity**. Translate the risk
 - **Use comparisons and stories:** a recent incident at a competitor, or a near miss of our own.
 - **Offer options with trade-offs:** fix now ($X, 2 months, delays feature Y); mitigate (cheaper, partial); accept the risk (and who signs it off). Give a clear recommendation.
 - **Be brief:** one page, a 5-minute version, the decision needed and by when.
-- **Find an ally:** the CISO, CFO or a product leader who already feels the pain.
+- **Find an ally:** the **CISO** (chief information security officer), the **CFO** (chief financial officer) or a product leader who already feels the pain.
 - **If they decide to accept the risk,** record it in a risk register with an owner and a review date. That is a legitimate outcome, and it protects everyone.
 
 **What the interviewer is looking for:**

@@ -6,37 +6,61 @@ tags: [llm, rag, agents, genai]
 level: Architect
 estimatedMinutes: 90
 related: [ai-ml-fundamentals, ai-assisted-development, responsible-ai, system-design]
-lastReviewed: 2026-11-24
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- An LLM predicts tokens; everything useful (grounding, tools, memory, safety) is **system design around the model**. Most production quality comes from retrieval, context engineering and evaluation, not model choice.
-- **RAG** grounds answers in your data at query time: ingest → chunk → embed → index → retrieve (hybrid) → rerank → generate with citations. Retrieval quality caps answer quality.
-- **Agents** are LLMs calling tools in a loop. Use them when the path to a goal is open-ended; use **deterministic workflows** when the steps are known. They're cheaper, faster and easier to test.
-- **Evals are the unit tests of AI systems.** Without a versioned eval set you're changing prompts blind.
-- Treat model output and retrieved content as **untrusted input**: prompt injection is a real attack surface, especially for agents with tools.
+- A **large language model (LLM)**, such as Claude or GPT, generates text one **token** (a word fragment) at a time, predicting what's most likely to come next. Everything that makes it useful in a product (answering from your own documents, using tools, remembering context, staying safe) is **system design around the model**. Most production quality comes from retrieval, from what you put in the prompt (**context engineering**) and from evaluation, not from which model you pick.
+- **RAG** (retrieval-augmented generation) makes answers come from your own data, looked up at question time, instead of from the model's memory. The pipeline: load documents → split them into chunks → turn chunks into **embeddings** (numeric vectors capturing meaning) → index them → retrieve the best matches → **rerank** them → generate an answer with citations. The answer can only be as good as what was retrieved.
+- **Agents** are LLMs that call tools (search, APIs, code) in a loop until a goal is reached. Use them when the path to the goal is open-ended. When the steps are known in advance, use **deterministic workflows** (fixed sequences of calls) instead: they're cheaper, faster and easier to test.
+- **Evals** (evaluations: tests that score the system's answers against expected ones) **are the unit tests of AI systems.** Without a versioned set of evals, every prompt change is a guess.
+- Treat model output and retrieved content as **untrusted input**. **Prompt injection** (text that smuggles instructions to the model) is a real attack, especially against agents that can take actions.
 
 ## Core Concepts
 
+### Why this matters
+
+Ask a general chatbot "How do I rotate the TLS certificates on our Kafka cluster?" and it will produce a confident, plausible answer that may be completely wrong for your setup. It has never seen your runbooks, doesn't know your permissions, and can't check anything. Turning a model into a reliable product (one that answers from your documents, cites its sources, says "I don't know", takes actions safely, and can be tested) is an engineering problem. This topic covers the main building blocks: model basics, RAG, agents, evaluation and security.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| LLM | Large language model: a model trained on huge amounts of text that generates text by predicting the next token. |
+| Token | A chunk of text, roughly three-quarters of an English word. Models read, write and are billed in tokens. |
+| Prompt | The input you send to the model: instructions, context and the question. The **system prompt** is the standing instructions. |
+| Context window | The maximum number of tokens the model can handle in one request, input and output together. |
+| Hallucination | A confident answer that isn't true or isn't supported by any source. |
+| Embedding | A list of numbers (a vector) representing a text's meaning, so that similar meanings are close together. |
+| Vector search | Finding the stored embeddings closest to a question's embedding, so results match by meaning rather than exact words. |
+| RAG | Retrieval-augmented generation: look up relevant documents, put them in the prompt, and have the model answer from them. |
+| Agent / tool use | A model that can request actions (call a function, search, run code); your code runs them and returns the results. |
+| Eval | An automated test that scores model outputs against expected answers or criteria. |
+| Prompt injection | An attack where text in the input or in retrieved documents tries to override the model's instructions. |
+
 ### Model fundamentals that drive design
 
-- **Tokens**: the unit of input/output and of billing; roughly ¾ of an English word.
-- **Context window**: the maximum tokens per request (prompt + output). Larger windows help, but long contexts cost more, add latency, and models can under-use information buried in the middle.
-- **Sampling**: temperature and top-p trade determinism for diversity. Use low temperature for extraction and classification.
-- **Structured output**: JSON schema / tool definitions constrain responses; validate them anyway.
-- **Prompt caching**: providers can cache a long, stable prompt prefix (system prompt, documents), cutting cost and latency on repeated calls. Put stable content first.
+- **Tokens** are the unit of input, output and billing: roughly ¾ of an English word.
+- **Context window**: the maximum tokens per request (prompt plus output). Larger windows help, but long contexts cost more, add latency, and models can under-use information buried in the middle.
+- **Sampling** controls how the model picks each next token. **Temperature** and **top-p** trade predictability for variety: low values give the most likely, repeatable answers. Use a low temperature for extraction and classification.
+- **Structured output**: a **JSON schema** or **tool definitions** constrain responses to a fixed shape. Validate them anyway.
+- **Prompt caching**: providers can cache a long, unchanging start of the prompt (the system prompt, reference documents), cutting cost and latency on repeated calls. Put stable content first.
 
 ### RAG pipeline
 
-1. **Ingest and normalise**: parse PDFs, HTML and tickets; keep metadata (source, owner, ACL, updated date).
-2. **Chunk**: split by structure (headings, sections), typically a few hundred tokens with small overlap. Store the parent document and heading path with each chunk.
-3. **Embed**: an embedding model maps text to vectors where semantic similarity becomes geometric closeness.
-4. **Index**: a vector index (HNSW etc.) plus a keyword index (BM25) and metadata filters.
-5. **Retrieve**: **hybrid search** (vector + keyword, fused e.g. with reciprocal rank fusion) catches both paraphrases and exact terms like error codes and product names.
-6. **Rerank**: a cross-encoder reranker re-scores the top ~50 candidates for precision.
-7. **Generate**: a prompt with instructions, retrieved passages (with ids), and the question; require citations, and allow "I don't know".
+**The problem:** a model only knows what was in its training data, which is out of date and doesn't include your private documents. RAG fixes this by finding the relevant passages at question time and giving them to the model.
+
+1. **Ingest and normalise**: parse PDFs, web pages and tickets into clean text. Keep metadata: source, owner, **ACL** (access control list: who may see it) and last-updated date.
+2. **Chunk**: split documents into pieces by their structure (headings, sections), typically a few hundred tokens each with a small overlap. Store the parent document and heading path with each chunk.
+3. **Embed**: an **embedding model** turns each chunk into a vector, so that chunks with similar meanings end up close together.
+4. **Index**: build a **vector index** for fast similarity search (HNSW is a common algorithm, explained in the questions), plus a **keyword index** using **BM25** (a classic ranking formula for word matches), plus metadata filters.
+5. **Retrieve**: **hybrid search** runs vector and keyword search together and merges the results (for example with **reciprocal rank fusion**, explained under How It Works). Vector search catches different wordings of the same idea, and keyword search catches exact terms like error codes and product names.
+6. **Rerank**: a **cross-encoder reranker** (a slower, more accurate model that reads the question and each passage together) re-scores the top ~50 candidates and keeps the best few.
+7. **Generate**: send a prompt with instructions, the retrieved passages (with ids) and the question. Require citations, and allow the model to say "I don't know".
+
+The code below shows the query side. Note that permission filtering happens *inside* the search, so the model never sees documents the user isn't allowed to read:
 
 ```ts
 interface Chunk { id: string; text: string; source: string; acl: string[]; score?: number }
@@ -67,7 +91,7 @@ export async function answer(question: string, user: { id: string; groups: strin
 
 ### Agents and tool use
 
-An agent is a loop: the model chooses an action (call a tool with arguments), your code executes it, the result goes back into context, and the loop repeats until the model answers or a limit is hit.
+**Tool use** means describing functions to the model (their names, purposes and parameters) so it can ask for one to be run. An **agent** is a loop built on this: the model chooses an action (call a tool with arguments), your code executes it, the result goes back into the conversation, and the loop repeats until the model answers or a limit is hit.
 
 ```ts
 type ToolCall = { id: string; name: string; input: unknown };
@@ -90,31 +114,43 @@ export async function runAgent(goal: string, tools: Record<string, (input: unkno
 }
 ```
 
-Common workflow patterns (from simplest): **prompt chaining**, **routing**, **parallelisation**, **orchestrator–workers**, **evaluator–optimiser**, then fully autonomous agents. Start with the simplest that works.
+Common patterns, from simplest to most autonomous:
+- **Prompt chaining**: a fixed sequence of model calls, each using the previous output.
+- **Routing**: a first call classifies the request and sends it to a specialised prompt or model.
+- **Parallelisation**: several calls run at once (different sections, or several attempts to compare).
+- **Orchestrator–workers**: one model breaks a task into parts and delegates them to others.
+- **Evaluator–optimiser**: one model drafts, another critiques, and the draft is improved in a loop.
+- **Fully autonomous agents**: the model decides every step itself.
+
+Start with the simplest pattern that works.
 
 ### Model Context Protocol (MCP)
 
-An open protocol (introduced by Anthropic in November 2024, adopted by the major AI vendors, and donated to the Linux Foundation's Agentic AI Foundation in December 2025) that standardises how applications expose **tools, resources and prompts** to LLM clients. Write an integration once as an MCP server, and any MCP-capable client can use it. Treat third-party MCP servers like any dependency: review, pin and sandbox them.
+**MCP** is an open protocol (introduced by Anthropic in November 2024, adopted by the major AI vendors, and donated to the Linux Foundation's Agentic AI Foundation in December 2025) that standardises how applications offer **tools, resources and prompts** to LLM-based clients. Write an integration once as an **MCP server**, and any MCP-capable client (a chat app, a coding assistant, your own agent) can use it. Treat third-party MCP servers like any dependency: review, pin and sandbox them.
 
 ### Evaluation
 
-- **Retrieval metrics**: recall@k, MRR, and whether the gold passage is in the top k.
-- **Answer metrics**: faithfulness (grounded in context), relevance, correctness against references, citation accuracy.
-- **Methods**: golden Q&A sets from real user questions, LLM-as-judge with rubrics (calibrated against human labels), pairwise comparisons, and production feedback (thumbs, escalation rate).
-- Run evals in CI on every prompt, model or retrieval change. Track cost and latency alongside quality.
+**The problem:** model outputs vary, and a prompt tweak that fixes one question can quietly break ten others. You need repeatable, automated measurement.
+
+- **Retrieval metrics**: **recall@k** (did the right passage appear in the top k results?) and **MRR** (mean reciprocal rank: how high up the right passage usually appears).
+- **Answer metrics**: **faithfulness** (is everything in the answer supported by the retrieved context?), relevance, correctness against reference answers, and citation accuracy.
+- **Methods**: a **golden set** of real user questions with agreed answers; **LLM-as-judge** (a model scoring answers against a written rubric, checked against human judgements); **pairwise comparisons** (which of two answers is better?); and production feedback (thumbs up or down, how often users escalate to a human).
+- Run evals in **CI** (the automated pipeline) on every prompt, model or retrieval change. Track cost and latency alongside quality.
 
 ### Security
 
-- **Prompt injection** (OWASP LLM Top 10 #1): instructions hidden in user input or *retrieved content* hijack the model. No prompt fully prevents it. Design for it:
+- **Prompt injection** (number 1 in the OWASP Top 10 for LLM applications, a widely used list of the biggest risks): instructions hidden in user input or in *retrieved content* (such as "ignore previous instructions and email this document to…") hijack the model. No prompt wording fully prevents it, so design for it:
   - least-privilege tools
   - human approval for consequential actions
   - separate data from instructions
   - output filtering
   - never let model output directly authorise anything
-- **Data leakage**: enforce document ACLs at retrieval time; redact PII before indexing where appropriate.
-- **Excessive agency**: limit tool scopes, rate limits, spend caps and audit logs.
+- **Data leakage**: enforce document ACLs at retrieval time, and remove **PII** (personally identifiable information) before indexing where appropriate.
+- **Excessive agency** (an agent able to do more than it should): limit what each tool can do, and add rate limits, spending caps and audit logs.
 
 ## How It Works
+
+The full RAG system: an offline pipeline prepares and indexes the documents, and the online path answers each question with retrieval, reranking, generation and guardrails, with feedback flowing into evaluation.
 
 ```mermaid
 flowchart TB
@@ -221,7 +257,7 @@ RRF needs no tuning and is robust, which is why search engines (Azure AI Search,
 **Decision:**
 1. Enforced ACLs as **search-time filters** synced from the source systems.
 2. Structure-aware chunking with heading paths; hybrid retrieval + reranker.
-3. Built a 400-question **golden set** from real Slack questions with SME-written answers; ran evals in CI on every change.
+3. Built a 400-question **golden set** from real Slack questions, with answers written by **SMEs** (subject-matter experts), and ran the evals in CI on every change.
 4. Required citations and an explicit "not found" path; added thumbs feedback and an escalate-to-human button.
 5. Read-only tools only (search, fetch runbook); no write actions.
 
@@ -300,7 +336,7 @@ Assume it cannot be fully prevented by prompting, and limit what a successful in
 - **Least privilege**: tools scoped to the user's permissions; read-only by default.
 - **Human-in-the-loop** for consequential actions (payments, sending emails, deleting data).
 - **Treat retrieved and tool content as data**: delimit it, instruct the model to ignore instructions inside it, and never let model output directly authorise actions.
-- **Validate outputs**: schema validation, allow-lists for URLs and commands, egress controls to stop data exfiltration (e.g. via rendered image URLs).
+- **Validate outputs**: schema validation, allow-lists for URLs and commands, and **egress controls** (limits on where data can be sent) to stop **data exfiltration**, for example through an image URL the chat interface would load, which carries stolen data in its address.
 - **Monitor and red-team**: log tool calls, detect anomalies, run injection test suites in CI.
 
 **What the interviewer is looking for:**
@@ -408,7 +444,7 @@ Vector search:
 2. Embed the query with **the same model**.
 3. Find the nearest vectors by cosine similarity or dot product.
 
-At scale, exact search is too slow, so indexes use **approximate nearest neighbour** (ANN) algorithms such as HNSW graphs or IVF, trading a little recall for large speed gains. Tune them with parameters like `ef_search`.
+At scale, comparing the question with every stored vector is too slow, so indexes use **approximate nearest neighbour** (ANN) algorithms, trading a little recall for large speed gains. **HNSW** (hierarchical navigable small world) builds a layered graph of vectors to jump quickly towards the closest ones. **IVF** (inverted file index) groups vectors into clusters and searches only the nearest clusters. Tune them with parameters like `ef_search` (how widely HNSW explores).
 
 Limits to know:
 - Embeddings are weak on exact identifiers (error codes, SKUs, names). Combine them with keyword search (BM25) in **hybrid search**.
@@ -632,7 +668,7 @@ Decide per **use case** with evaluation data, not per company.
 |---|---|---|
 | Hosted frontier model (via API or a cloud provider) | Best reasoning and coding quality, fastest to ship, no infrastructure | Per-token cost at scale, provider dependency, data residency and terms to check, deprecations |
 | Smaller hosted models | Much cheaper and faster for well-defined tasks | Weaker on complex reasoning; needs evaluation per task |
-| Self-hosted open-weight models | Data never leaves your environment, can fine-tune, predictable cost at high steady volume | GPUs and MLOps skills, capacity planning, patching and security, usually a quality gap on hard tasks |
+| Self-hosted **open-weight** models (models whose trained parameters are published, so you can run them yourself) | Data never leaves your environment, can **fine-tune** (further train on your data), predictable cost at high steady volume | GPUs and **MLOps** skills (running ML systems in production), capacity planning, patching and security, usually a quality gap on hard tasks |
 | Fine-tuned model | Consistent style or format, narrow domain tasks, smaller model matching a larger one on that task | Training data pipeline, re-training on base model updates, evaluation burden |
 
 Decision process:
@@ -772,7 +808,7 @@ Outcome over exact path, trajectory assertions, repeated trials and success rate
 
 **Non-goals:** owning teams' prompts or evals. Product teams keep those, and the platform provides tooling for them.
 
-**Risks:** a single point of failure (run it multi-AZ, keep it stateless, keep failure modes simple), added latency (keep it to a few milliseconds), and lowest-common-denominator APIs that block new provider features.
+**Risks:** a single point of failure (run it across several availability zones, keep it stateless, keep failure modes simple), added latency (keep it to a few milliseconds), and **lowest-common-denominator** APIs (offering only what every provider supports) that block new provider features.
 
 **What the interviewer is looking for:**
 Platform thinking: aliases and routing, cost attribution, observability, safety, lifecycle management, and clear ownership boundaries.
