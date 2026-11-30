@@ -6,35 +6,54 @@ tags: [ai, productivity, tooling]
 level: Senior
 estimatedMinutes: 45
 related: [llms-rag-agents, testing-strategy]
-lastReviewed: 2026-11-25
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- AI coding tools range from **autocomplete** to **chat assistants** to **agents** that read the codebase, run commands and make multi-file changes. They accelerate well-specified work; they don't replace judgement, design or accountability.
-- Results depend on **context**: clear tasks, relevant files, conventions, tests and repository instructions. "Context engineering" matters more than clever prompts.
-- **You own the output.** Review AI-generated code like a junior colleague's PR: correctness, edge cases, security, licensing, maintainability — and keep tests as the arbiter.
-- Biggest wins: boilerplate, tests, refactors with clear patterns, exploring unfamiliar code, migrations, documentation, debugging hypotheses. Biggest risks: plausible-but-wrong code, security flaws, hidden complexity, skill atrophy, data leakage.
+- AI coding tools range from **autocomplete** to **chat assistants** to **agents** (tools that work through a task step by step on their own: reading the codebase, running commands and making multi-file changes). They accelerate well-specified work; they don't replace judgement, design or accountability.
+- Results depend on **context** (the information the model is given): clear tasks, relevant files, conventions, tests and repository instructions. **"Context engineering"**, deliberately supplying the right information, matters more than clever prompts.
+- **You own the output.** Review AI-generated code like a junior colleague's pull request: correctness, edge cases, security, licensing, maintainability — and keep tests as the arbiter.
+- Biggest wins: boilerplate, tests, refactors with clear patterns, exploring unfamiliar code, migrations, documentation, debugging hypotheses. Biggest risks: plausible-but-wrong code, security flaws, hidden complexity, **skill atrophy** (people losing skills they no longer practise), data leakage.
 - Organisations should roll out with **policy, guardrails, training and measurement** of outcomes (lead time, quality, developer experience) — not lines of AI-generated code.
 
 ## Core Concepts
+
+### Why this matters
+
+AI coding tools went from novelty to everyday use in about three years. Used well, they take the drudgery out of boilerplate, tests and migrations, and help people find their way around unfamiliar code. Used carelessly, they produce confident, plausible code that's subtly wrong or insecure, and agents with too much access can run commands they shouldn't. The question for senior engineers is no longer whether to use them, but how: which tasks to give them, how to supply context, how to review and verify, and how to keep the codebase and the team healthy.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| LLM | Large language model: the AI model behind coding assistants, which generates text (and code) from its input. |
+| Agent / agentic tool | A tool that loops: the model proposes an action, the tool runs it, and the result feeds the next step. |
+| Harness | The program around the model that runs its actions and enforces permissions. |
+| Context / context window | Everything the model sees for a request; the window is the maximum amount it can take in. |
+| Context engineering | Deliberately supplying the right information: task, files, conventions, tools. |
+| Hallucination | Confidently generated content that's false, such as a function or package that doesn't exist. |
+| Prompt injection | Instructions hidden in content the model reads (a file, an issue, a web page) that hijack its behaviour. |
+| MCP | Model Context Protocol: a standard way to connect AI tools to other tools and data sources. |
+| Slopsquatting | Registering package names that AI tools tend to invent, so that installing them runs an attacker's code. |
+| Sandbox | An isolated environment where an agent's commands can't reach anything important. |
 
 ### The tool spectrum
 
 | Mode | What it does | Good for | Watch out |
 |---|---|---|---|
-| Inline completion | Predicts the next lines as you type | Boilerplate, obvious patterns, tests | Accepting without reading |
-| Chat in IDE | Q&A and edits on selected code | Explaining code, small refactors, regexes, SQL | Missing wider context |
+| Inline completion | Suggests the next lines as you type | Boilerplate, obvious patterns, tests | Accepting without reading |
+| Chat in the IDE (code editor) | Q&A and edits on selected code | Explaining code, small refactors, regexes, SQL | Missing wider context |
 | Agentic coding tools | Plan, read/search the repo, edit many files, run tests/commands, iterate | Multi-step tasks, migrations, bug fixes with reproduction, scaffolding | Scope creep, unsafe commands, large diffs, cost |
 | AI code review | Comments on PRs | Catching bugs, inconsistencies, missing tests | False positives; not a substitute for human review |
-| AI in CI/ops | Triage failures, summarise incidents, propose fixes | Toil reduction | Permissions, trust boundaries |
+| AI in CI and operations | Triage failures, summarise incidents, propose fixes | Reducing **toil** (repetitive manual work) | Permissions, **trust boundaries** (where untrusted input meets privileged actions) |
 
 ### What AI assistants are good and bad at
 
 **Strong:** well-known languages and frameworks, boilerplate, translating between languages/formats, writing tests for clear behaviour, explaining code, generating first drafts of docs, refactoring to a stated pattern, scripting, regexes and queries, summarising large diffs or logs.
 
-**Weak or risky:** novel architecture decisions, subtle concurrency and security, domain rules not written down, very large contexts without guidance, up-to-date APIs released after training, performance tuning without measurement, anything requiring knowledge of production behaviour.
+**Weak or risky:** novel architecture decisions, subtle concurrency and security, domain rules not written down, very large contexts without guidance, APIs released after the model's training data was collected, performance tuning without measurement, anything requiring knowledge of production behaviour.
 
 ### Context engineering
 
@@ -42,13 +61,13 @@ The quality of AI output tracks the quality of context:
 - **Task framing:** goal, constraints, acceptance criteria, what *not* to change.
 - **Relevant code:** point to the files, interfaces and examples to follow.
 - **Repository instructions:** a checked-in instructions file (many tools support one — e.g. `CLAUDE.md`, `AGENTS.md`, `.github/copilot-instructions.md`) describing architecture, conventions, commands to build/test, and do's and don'ts.
-- **Tools and data:** connecting agents to tests, linters, documentation and internal systems (e.g. via the Model Context Protocol, MCP) so they can verify their work.
+- **Tools and data:** connecting agents to tests, linters, documentation and internal systems (for example via the **Model Context Protocol**, MCP, a standard for plugging tools and data sources into AI assistants) so they can verify their work.
 - **Feedback loops:** agents that run tests and type checks produce far better results than ones that can't.
 
 ```markdown
 <!-- Example repository instructions for AI tools -->
 # Project conventions
-- TypeScript strict; no `any`. Validate external input with zod at boundaries.
+- TypeScript strict; no `any`. Validate external input with zod (a validation library) at boundaries.
 - Run `npm run typecheck && npm test` before proposing changes.
 - Domain logic lives in src/domain (no imports from src/infrastructure).
 - Never edit generated files under src/gen/. Never commit secrets or .env files.
@@ -67,14 +86,16 @@ The quality of AI output tracks the quality of context:
 ### Risks
 
 - **Correctness:** plausible code that's subtly wrong; invented APIs ("hallucinated" methods or packages).
-- **Security:** injection, missing authorisation, insecure defaults, secrets in code; dependency confusion with non-existent package names an attacker can register ("slopsquatting").
-- **Licensing and IP:** generated code resembling licensed code; enterprise tools offer filters and indemnities — check terms.
+- **Security:** injection, missing authorisation, insecure defaults, secrets in code. Also **slopsquatting**: AI tools sometimes invent package names, and attackers register those names with malicious code.
+- **Licensing and IP** (intellectual property): generated code resembling licensed code; enterprise tools offer filters and **indemnities** (the vendor covering legal claims) — check terms.
 - **Data protection:** sending proprietary code or customer data to tools without approved agreements.
-- **Prompt injection for agents:** malicious instructions in files, issues or web pages influencing an agent with tool access.
+- **Prompt injection for agents:** malicious instructions hidden in files, issues or web pages that the agent reads and then follows, using its tool access.
 - **Maintainability:** bloated, inconsistent code; duplicated logic; nobody understands it.
 - **Skills:** juniors not learning fundamentals; over-reliance.
 
 ## How It Works
+
+The flowchart shows a safe workflow for an AI-assisted change, from framing the task to review and merge.
 
 ```mermaid
 flowchart TD
@@ -161,7 +182,7 @@ Pair it with an allow-list or an internal registry proxy for stricter environmen
 
 | Task | AI help level | Notes |
 |---|---|---|
-| Boilerplate, CRUD endpoints, DTOs | High | Follow existing patterns; review naming and validation |
+| Boilerplate, **CRUD** endpoints (create, read, update, delete), **DTOs** (data transfer objects) | High | Follow existing patterns; review naming and validation |
 | Unit tests for clear behaviour | High | Check assertions are meaningful, not tautological |
 | Explaining unfamiliar code | High | Verify claims against the code |
 | Large mechanical migrations (API version bumps, framework upgrades) | High with agents + tests | Do in batches; rely on test suite and type checker |
@@ -332,7 +353,7 @@ Test-first use, characterisation tests, edge cases, critical review of test qual
 - Use repository instruction files and tools (test runners, docs, issue trackers via MCP) so the agent has the right context.
 
 **Safety:**
-- Run agents in **sandboxed environments** (dev containers, isolated VMs) with least-privilege credentials — **no production access**, no broad cloud credentials.
+- Run agents in **sandboxed environments** (dev containers, isolated virtual machines) with least-privilege credentials — **no production access**, no broad cloud credentials.
 - Require approval for risky actions (installing dependencies, network calls, destructive commands, pushing to shared branches).
 - Be wary of **prompt injection** from untrusted content the agent reads (issues, web pages, dependencies' files).
 - Normal CI gates and human review still apply; no auto-merge to main without review.
@@ -388,7 +409,7 @@ Guardrails: work incrementally, keep behaviour identical (compare outputs), revi
 Practical uses with verification, combination with codemods and tests, incremental approach.
 
 **Follow-ups:**
-- How would you migrate 300 files from one ORM to another using AI?
+- How would you migrate 300 files from one **ORM** (object-relational mapper, a database library) to another using AI?
 - What could go wrong translating legacy code with AI?
 
 **Red flags:**
@@ -407,7 +428,7 @@ Risks:
 - **Prompt injection** against agents with tool access, causing harmful actions or data exfiltration.
 
 Mitigations:
-- Same security gates as all code: SAST, SCA, secret scanning, code review with security checklists.
+- Same security gates as all code: **SAST** (static analysis of source code for vulnerabilities), **SCA** (software composition analysis: checking dependencies for known vulnerabilities), secret scanning, code review with security checklists.
 - Dependency allow-lists or checks for package age/reputation in CI.
 - Repository instructions encoding secure patterns (validation library, auth middleware).
 - Use secure, vetted libraries for auth and crypto rather than generated implementations.
@@ -487,7 +508,7 @@ Measure outcomes with baselines and comparisons:
 - **Cost:** licences and usage vs time saved.
 
 Methods: before/after with comparable teams, pilot vs control groups, task-level studies; combine quantitative and qualitative data, and watch for confounders (seasonality, team changes). Report honestly — perceived speed-ups often don't match measured outcomes, so measure rather than assume. Two well-known data points:
-- **METR (July 2025):** a randomised controlled trial with experienced open-source developers working in their own mature repositories. They were about **19% slower** with early-2025 AI tools, while *believing* they had been about 20% faster.
+- **METR (July 2025):** a **randomised controlled trial** (RCT: developers randomly assigned to work with or without AI on each task), by the AI research nonprofit METR, with experienced open-source developers working in their own mature repositories. They were about **19% slower** with early-2025 AI tools, while *believing* they had been about 20% faster.
 - **DORA 2024:** higher AI adoption correlated with better self-reported productivity and documentation quality, but also with slightly *lower* delivery throughput and stability. One plausible cause is larger batch sizes.
 
 Neither result means "AI doesn't help". Both mean the benefit depends on the task, the codebase and the workflow, so you have to measure it in your own context.

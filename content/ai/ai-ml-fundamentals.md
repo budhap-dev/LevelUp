@@ -6,19 +6,39 @@ tags: [ml, ai]
 level: Foundation
 estimatedMinutes: 60
 related: [llms-rag-agents, responsible-ai]
-lastReviewed: 2026-11-24
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- **Machine learning** learns patterns from data instead of hand-written rules. Main types: **supervised** (labelled examples → predictions), **unsupervised** (structure without labels), **reinforcement learning** (actions optimised for rewards). Modern **foundation models / LLMs** are large neural networks pre-trained on huge datasets and adapted to many tasks.
-- The workflow: define the problem and metric → collect and prepare data → train → **evaluate on held-out data** → deploy → **monitor for drift** → retrain.
-- Most failures come from **data**, not algorithms: leakage, label quality, unrepresentative samples, class imbalance and drift.
-- Choose metrics that match the business cost of errors — **precision vs recall**, calibration, and fairness across groups — not just accuracy.
-- Production ML is an engineering discipline (**MLOps**): versioned data and models, reproducible pipelines, evaluation gates, monitoring and rollback.
+- **Machine learning (ML)** learns patterns from data instead of following hand-written rules. Main types: **supervised** (learning from **labelled** examples, where each example comes with the right answer, to make predictions), **unsupervised** (finding structure in data without labels) and **reinforcement learning** (learning which actions earn the most reward). Modern **foundation models** and **LLMs** (large language models) are large neural networks **pre-trained** on huge datasets and then adapted to many tasks.
+- The workflow: define the problem and metric → collect and prepare data → train → **evaluate on held-out data** (data the model never saw in training) → deploy → **monitor for drift** (the real world changing away from the training data) → retrain.
+- Most failures come from **data**, not algorithms: **leakage** (training on information that won't be available when predicting), poor label quality, unrepresentative samples, **class imbalance** (the interesting cases being rare) and drift.
+- Choose metrics that match the business cost of errors — **precision vs recall** (how many alarms are real, versus how many real cases are caught), calibration, and fairness across groups — not just accuracy.
+- Production ML is an engineering discipline (**MLOps**, ML operations): versioned data and models, reproducible pipelines, evaluation gates, monitoring and rollback.
 
 ## Core Concepts
+
+### Why this matters
+
+A bank wants to stop fraud. Writing rules by hand ("block payments over £5,000 from new devices") catches some, misses most, and blocks many honest customers. A machine-learning model can learn subtler patterns from millions of past transactions. But it can also look brilliant in testing and fail in production, because the test data leaked the answer, because fraud is rare enough that "never fraud" scores 99% accuracy, or because fraudsters changed tactics. Engineers increasingly build systems that train, serve and monitor models. This topic gives the vocabulary and the failure modes you need to work with them.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Model | A function with adjustable numbers (**parameters**) learned from data, which turns inputs into predictions. |
+| Feature / label | An input the model uses / the answer it learns to predict. |
+| Training / inference | Fitting the model's parameters to data / using the trained model on new data. |
+| Training, validation and test sets | Data for fitting, for tuning choices, and for a final untouched check. |
+| Overfitting | Memorising the training data's noise, so the model does badly on new data. |
+| Precision / recall | Of the cases flagged, how many were right / of the real cases, how many were caught. |
+| Threshold | The probability cut-off above which a prediction triggers an action. |
+| Embedding | A list of numbers representing an item (a word, a product) so that similar items have similar numbers. |
+| Neural network / transformer | Models built from layers of simple units; transformers are the kind behind modern LLMs. |
+| Drift | Changes in production data or behaviour that make a trained model less accurate over time. |
+| MLOps | Engineering practice for versioning, deploying, monitoring and retraining models. |
 
 ### Types of learning
 
@@ -26,15 +46,15 @@ status: complete
 |---|---|---|---|
 | Supervised – classification | Labelled examples | Class/probability | Fraud yes/no, spam, churn risk |
 | Supervised – regression | Labelled examples | Number | Delivery time, demand forecast, price |
-| Unsupervised | Unlabelled data | Clusters, embeddings, anomalies | Customer segments, anomaly detection |
-| Self-supervised | Data generates its own labels (predict the next token / masked word) | Representations | Pre-training language and vision models |
-| Reinforcement learning | Environment + reward | Policy (actions) | Robotics, games, recommendation optimisation, RLHF for LLMs |
+| Unsupervised | Unlabelled data | **Clusters** (groups of similar items), embeddings, **anomalies** (unusual items) | Customer segments, anomaly detection |
+| Self-supervised | Data generates its own labels (predict the next **token**, a word or word piece, or a hidden word) | **Representations** (learned internal descriptions of the data) | Pre-training language and vision models |
+| Reinforcement learning | Environment + reward | **Policy** (a rule for choosing actions) | Robotics, games, recommendation optimisation, **RLHF** (reinforcement learning from human feedback) for LLMs |
 
 ### Core vocabulary
 
-- **Features:** input variables (numeric, categorical, text, embeddings). **Label/target:** what we predict.
-- **Model:** a function with parameters learned from data (linear/logistic regression, decision trees, gradient-boosted trees, neural networks).
-- **Training:** adjusting parameters to minimise a **loss function** on training data (e.g. via gradient descent).
+- **Features:** input variables (numbers, **categories** such as country, text, embeddings). **Label/target:** what we predict.
+- **Model:** a function with parameters learned from data (linear/logistic regression, decision trees, gradient-boosted trees, neural networks, all described under "Common model families" below).
+- **Training:** adjusting parameters to minimise a **loss function** (a measure of how wrong the predictions are) on training data, for example by **gradient descent** (repeatedly nudging each parameter in the direction that reduces the loss).
 - **Inference:** using the trained model to predict on new data.
 - **Hyperparameters:** settings chosen before training (tree depth, learning rate), tuned on validation data.
 
@@ -42,7 +62,7 @@ status: complete
 
 - Split data into **training**, **validation** (tuning) and **test** (final, untouched) sets; for time-dependent data split **by time** (train on the past, test on the future).
 - **Overfitting:** great on training data, poor on new data (memorising noise). **Underfitting:** too simple to capture the pattern.
-- **Bias–variance trade-off:** simple models have high bias; complex models have high variance. Regularisation, more data, cross-validation and early stopping help.
+- **Bias–variance trade-off:** simple models have high **bias** (they consistently miss real patterns); complex models have high **variance** (their results swing with the particular training sample). Helpful techniques: **regularisation** (penalising complexity), more data, **cross-validation** (training and testing on several different splits) and **early stopping** (ending training before the model starts memorising).
 
 ### Evaluation metrics
 
@@ -53,11 +73,11 @@ For classification:
 | Accuracy | % correct | Balanced classes and equal error costs only |
 | Precision | Of predicted positives, % truly positive | False positives are costly (blocking legit payments) |
 | Recall | Of actual positives, % found | Missing positives is costly (fraud, disease) |
-| F1 | Harmonic mean of precision and recall | Need a single balance metric |
-| ROC-AUC / PR-AUC | Ranking quality across thresholds | Comparing models; PR-AUC for imbalanced data |
+| F1 | A combined score of precision and recall (their **harmonic mean**, which is low if either is low) | Need a single balance metric |
+| ROC-AUC / PR-AUC | Area under a curve showing how well the model ranks positives above negatives across all thresholds (1.0 is perfect) | Comparing models; PR-AUC for imbalanced data |
 | Calibration | Predicted probabilities match observed frequencies | Using probabilities for decisions |
 
-Regression: MAE, RMSE, MAPE. Ranking/recommendation: precision@k, NDCG. Always compare with a **baseline** (simple heuristic or current process).
+For regression: **MAE** (mean absolute error: the average size of the error), **RMSE** (root mean squared error, which punishes large errors more) and **MAPE** (mean absolute percentage error). For ranking and recommendation: **precision@k** (how many of the top *k* results are relevant) and **NDCG** (a score that rewards putting the best results first). Always compare with a **baseline** (simple heuristic or current process).
 
 ### Worked example: choosing a threshold by cost, not by F1
 
@@ -86,6 +106,8 @@ function bestThreshold(scored: Scored[]) {
 
 Run on a day of validation data, this typically picks a threshold well below 0.5, because one missed fraud costs as much as fifty reviews. The capacity constraint then caps how low it can go. Two things make this trustworthy: the probabilities must be **calibrated** (see the questions below), and you must choose the threshold on validation data, never on the test set.
 
+A **confusion matrix** counts the four possible outcomes: **true positives** (TP, fraud correctly flagged), **false negatives** (FN, fraud missed), **false positives** (FP, honest transactions flagged) and **true negatives** (TN, honest transactions passed).
+
 ```text
 Confusion matrix (fraud model, 10,000 transactions, 100 frauds)
                 Predicted fraud   Predicted legit
@@ -97,20 +119,22 @@ Accuracy = 98.6% — misleading: "always legit" scores 99%.
 ### Common model families
 
 - **Linear/logistic regression:** simple, interpretable baselines.
-- **Decision trees and ensembles** (random forests, gradient boosting such as XGBoost/LightGBM): often the best choice for **tabular data**.
-- **Neural networks:** excel with unstructured data (images, audio, text). **Transformers** (attention-based) power modern language and vision models.
-- **Embeddings:** dense vector representations of items (text, users, products) used for similarity search, clustering and as features.
-- **Foundation models / LLMs:** pre-trained at scale, adapted via prompting, retrieval (RAG) or fine-tuning.
+- **Decision trees and ensembles:** a decision tree is a learned flowchart of yes/no questions; **ensembles** combine many trees (random forests, or **gradient boosting** libraries such as XGBoost and LightGBM, where each tree corrects the previous ones' errors). Often the best choice for **tabular data** (rows and columns, as in a database).
+- **Neural networks:** layers of simple connected units; they excel with unstructured data (images, audio, text). **Transformers** (built on a mechanism called **attention**, explained in the questions below) power modern language and vision models.
+- **Embeddings:** lists of numbers (vectors) representing items (text, users, products), positioned so that similar items are close together. Used for similarity search, clustering and as features.
+- **Foundation models / LLMs:** pre-trained at scale, then adapted by prompting, by **retrieval** (RAG: retrieval-augmented generation, supplying relevant documents with each request) or by **fine-tuning** (further training on task-specific examples).
 
 ### Data problems that sink projects
 
 - **Data leakage:** information unavailable at prediction time sneaks into training (e.g. a "refund issued" field when predicting fraud at checkout) → unrealistically good offline results.
 - **Label quality:** noisy or biased labels (labels reflect past human decisions and their biases).
-- **Class imbalance:** rare positives — use appropriate metrics, resampling, class weights, threshold tuning.
+- **Class imbalance:** rare positives — use appropriate metrics, **resampling** (changing the mix of examples in training), **class weights** (counting mistakes on the rare class as more costly), and threshold tuning.
 - **Unrepresentative data:** training population differs from production (new markets, seasons).
-- **Drift:** data drift (input distribution changes) and concept drift (relationship between inputs and outcome changes) after deployment.
+- **Drift:** **data drift** (the inputs start to look different, such as a new customer mix) and **concept drift** (the relationship between inputs and outcome changes, such as fraudsters adopting new tactics) after deployment.
 
 ## How It Works
+
+The flowchart shows the machine-learning lifecycle, from business problem to monitoring and retraining.
 
 ```mermaid
 flowchart LR
@@ -128,7 +152,7 @@ flowchart LR
 
 ### One prediction, end to end
 
-The lifecycle above repeats over weeks. The sequence below is one online prediction, and how its label eventually comes back to improve the next model. The important detail is that features are **logged at prediction time** and the label is joined later, which keeps training data point-in-time correct.
+The lifecycle above repeats over weeks. The sequence below is one online prediction, and how its label eventually comes back to improve the next model. The important detail is that features are **logged at prediction time** and the label is joined later, which keeps training data **point-in-time correct** (each example contains only what was known at that moment). A **feature store** is a service that computes and serves features consistently for training and for live predictions.
 
 ```mermaid
 sequenceDiagram
@@ -222,7 +246,7 @@ Overfitting is when a model learns noise and specifics of the training data rath
 
 **Prevent:**
 - More (and more representative) data.
-- Simpler models or regularisation (L1/L2, tree depth limits, dropout in neural networks).
+- Simpler models or regularisation (**L1/L2** penalties on large parameter values, tree depth limits, **dropout** in neural networks, which randomly switches off units during training).
 - Early stopping on validation loss.
 - Feature selection; removing leaky or noisy features.
 - Proper splits: keep the test set untouched; split by time for temporal data; group splits to avoid the same user appearing in train and test.
@@ -320,7 +344,7 @@ Definitions, relationship to complexity, remedies and nuance.
 **Model answer:**
 When positives are rare (fraud 0.1%, failures, churn):
 - **Use appropriate metrics:** precision, recall, PR-AUC, precision@k, cost-weighted metrics — not accuracy.
-- **Resampling:** undersample the majority or oversample the minority (including synthetic methods like SMOTE), applied only to training data.
+- **Resampling:** undersample the majority or oversample the minority (including synthetic methods like **SMOTE**, which creates new artificial minority examples), applied only to training data.
 - **Class weights** in the loss function to penalise minority errors more.
 - **Threshold tuning** based on business costs and capacity.
 - **Better features and more positive examples** (labelling programmes, active learning).
@@ -374,7 +398,7 @@ Types of leakage with examples and concrete prevention practices.
 **Model answer:**
 A **neural network** is layers of simple units that apply weighted sums followed by non-linear activation functions. Training adjusts the weights via **backpropagation** and gradient descent to minimise a loss. Deep networks learn hierarchical representations — edges → shapes → objects in images; characters → words → meaning in text.
 
-**Transformers** (introduced in "Attention Is All You Need", 2017) use **self-attention**: each token's representation is updated by attending to all other tokens, weighted by learned relevance. This captures long-range relationships and parallelises well on GPUs, enabling training on enormous datasets. Transformers underpin modern LLMs (decoder-only models predicting the next token), vision transformers and multimodal models.
+**Transformers** (introduced in "Attention Is All You Need", 2017) use **self-attention**: each token's representation is updated by attending to all other tokens, weighted by learned relevance. This captures long-range relationships and parallelises well on **GPUs** (graphics processors, which do many calculations at once), enabling training on enormous datasets. Transformers underpin modern LLMs (decoder-only models predicting the next token), vision transformers and multimodal models.
 
 **Embeddings** — vectors produced by these models — represent meaning so that similar items are close together, enabling semantic search, clustering and retrieval-augmented generation.
 
@@ -382,7 +406,7 @@ A **neural network** is layers of simple units that apply weighted sums followed
 Intuitive understanding of layers, training, attention and embeddings; connection to LLMs.
 
 **Follow-ups:**
-- Why did transformers replace RNNs for language?
+- Why did transformers replace **RNNs** (recurrent neural networks, which process text one token at a time) for language?
 - What is a context window in terms of attention?
 
 **Red flags:**
@@ -395,17 +419,17 @@ Intuitive understanding of layers, training, attention and embeddings; connectio
 **Model answer:**
 **Deployment patterns:**
 - **Batch scoring** (nightly predictions written to a table) — simple, cheap, when freshness isn't critical.
-- **Online inference** (API/service with latency SLOs) — real-time decisions.
+- **Online inference** (an API or service with latency targets) — real-time decisions.
 - **Streaming** — features and predictions on event streams.
 - Safe rollout: **shadow mode** (predict without acting), canary/A-B tests against the current model or rules.
 
 **Monitoring:**
 - **Operational:** latency, errors, throughput, cost.
-- **Data quality and drift:** input feature distributions vs training (PSI, KS tests), missing values, schema changes.
+- **Data quality and drift:** input feature distributions compared with training, using statistical measures such as **PSI** (population stability index) or **KS tests** (Kolmogorov–Smirnov, which compare two distributions); missing values; schema changes.
 - **Prediction drift:** distribution of outputs over time.
 - **Model performance:** compare predictions with actual outcomes once labels arrive (often delayed), by segment.
 - **Fairness metrics** across groups where relevant.
-- **Business KPIs:** fraud losses, conversion, false-decline rate.
+- **Business KPIs** (key performance indicators): fraud losses, conversion, false-decline rate.
 
 **Response:** alerts with owners, retraining pipelines (scheduled or triggered), model registry with versions for rollback, and documentation of each model (model cards).
 
@@ -456,7 +480,7 @@ Components:
 - **Monitoring:** operational, drift, performance with delayed labels, fairness, cost; alerting and retraining triggers.
 - **Governance:** model cards, documentation, audit logs, approvals for high-risk models, data privacy controls.
 
-Maturity grows from manual notebooks → automated training pipelines → CI/CD for models with continuous training.
+Maturity grows from manual **notebooks** (interactive documents such as Jupyter, mixing code and results) → automated training pipelines → CI/CD for models, with continuous training.
 
 **What the interviewer is looking for:**
 End-to-end components, reproducibility, gates, serving options, monitoring and governance.
@@ -579,7 +603,7 @@ Ordinary k-fold assumes the rows are **independent and identically distributed**
 Preprocessing (scaling, imputation, target encoding) must be fitted **inside** each fold. Fitting it on the full dataset first leaks information.
 
 **What the interviewer is looking for:**
-Mechanics, plus knowing when the IID assumption breaks: time, groups and imbalance.
+Mechanics, plus knowing when the **IID** assumption (that examples are independent and identically distributed) breaks: time, groups and imbalance.
 
 **Follow-ups:**
 - How many folds would you use, and what does it cost?
