@@ -6,7 +6,7 @@ tags: [ethics, governance, ai]
 level: Senior
 estimatedMinutes: 45
 related: [llms-rag-agents, ai-ml-fundamentals]
-lastReviewed: 2026-11-25
+lastReviewed: 2026-11-30
 status: complete
 ---
 
@@ -14,20 +14,39 @@ status: complete
 
 - Responsible AI means building and operating AI systems that are **fair, reliable and safe, private and secure, transparent, accountable and inclusive** — across the whole lifecycle, not as a final checkbox.
 - Risk depends on **use case**, not technology: a model recommending playlists and one screening job applicants need very different controls. Classify use cases by impact and apply proportionate requirements.
-- Key practices: impact assessments, representative data, **evaluation for bias and harmful outputs** (including red-teaming), human oversight for consequential decisions, transparency to users, documentation (model/system cards), monitoring and incident response.
-- Regulation is now real: the **EU AI Act** (risk-based tiers with phased obligations), sector rules (finance, health, employment), data protection law (GDPR), and frameworks such as **NIST AI RMF** and **ISO/IEC 42001**.
-- Engineers and architects own much of this in practice: data pipelines, evaluation, guardrails, logging, access control and the ability to explain and roll back.
+- Key practices: impact assessments, **representative data** (data that reflects the people the system will serve), **evaluation for bias and harmful outputs** (including **red-teaming**: deliberately trying to make the system misbehave), human oversight for consequential decisions, transparency to users, documentation (**model and system cards**, standard summaries of what a model does, how it was tested and its limits), monitoring and incident response.
+- Regulation is now real: the **EU AI Act** (risk-based tiers with phased obligations), sector rules (finance, health, employment), data protection law (GDPR), and frameworks such as the **NIST AI RMF** (the US National Institute of Standards and Technology's AI Risk Management Framework) and **ISO/IEC 42001** (an international standard for managing AI).
+- Engineers and architects own much of this in practice: data pipelines, evaluation, **guardrails** (automatic checks that block unsafe inputs or outputs), logging, access control and the ability to explain and roll back.
 
 ## Core Concepts
+
+### Why this matters
+
+An AI system that screens job applicants learns from ten years of past hiring decisions, and quietly reproduces their biases. A chatbot confidently invents a refund policy, and a court holds the company to it. A model trained on customer data leaks fragments of it in answers. None of these needs bad intent, just an AI system deployed without the checks its impact called for. Responsible AI is the engineering and governance that prevents this: deciding how much control each use case needs, testing for unfairness and harm, keeping humans in the loop where decisions matter, and meeting fast-growing legal requirements.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Bias (in AI) | Systematic differences in how a system treats or performs for different groups. |
+| Protected attribute | A characteristic such as sex, ethnicity, age or disability that law protects from discrimination. |
+| Fairness metric | A specific, measurable definition of fair treatment, such as equal selection rates. |
+| Base rate | How common the real outcome is in each group, such as the share of applicants actually qualified. |
+| Explainability | Being able to say why a system produced a particular output. |
+| Human oversight | A person who can review, override or stop the system's decisions. |
+| Red-teaming | Deliberately attacking a system to find harmful or unsafe behaviour before users do. |
+| Hallucination | A generative model producing confident but false content. |
+| Impact assessment | A documented review of a system's risks to people before it's built or deployed. |
+| EU AI Act | The EU law regulating AI by risk level, from banned uses to transparency duties. |
 
 ### Principles
 
 Most frameworks (OECD, Microsoft, Google, NIST) converge on:
 - **Fairness:** avoid unjustified differences in outcomes or quality of service across groups.
 - **Reliability and safety:** perform as intended, robust to errors and misuse, fail safely.
-- **Privacy and security:** protect personal data, resist attacks (prompt injection, data poisoning, model extraction).
+- **Privacy and security:** protect personal data, resist attacks (**prompt injection**, hidden instructions in content the model reads; **data poisoning**, corrupting training data; **model extraction**, copying a model by querying it).
 - **Transparency and explainability:** people know when AI is used and can understand key factors behind outcomes that affect them.
-- **Accountability:** clear human ownership, governance, audit trails and redress.
+- **Accountability:** clear human ownership, governance, audit trails and **redress** (a way for people to challenge and correct outcomes).
 - **Inclusiveness:** works for diverse users, languages and abilities.
 
 ### Sources of bias
@@ -36,19 +55,19 @@ Most frameworks (OECD, Microsoft, Google, NIST) converge on:
 |---|---|
 | Historical bias | Labels reflect past discriminatory decisions (hiring, lending) |
 | Representation bias | Underrepresented groups in training data (accents in speech recognition) |
-| Measurement bias | Proxies that correlate with protected attributes (postcode for ethnicity) |
-| Aggregation bias | One model for groups with different relationships |
+| Measurement bias | **Proxies** (stand-in measures) that correlate with protected attributes (postcode standing in for ethnicity) |
+| Aggregation bias | One model for groups where the inputs relate to the outcome differently |
 | Evaluation bias | Test sets that don't reflect deployed populations |
 | Deployment/feedback bias | Model decisions shape future data (predictive policing loops) |
 
 ### Fairness metrics (and their tension)
 
 - **Demographic parity:** equal positive-outcome rates across groups.
-- **Equal opportunity:** equal true positive rates (recall) across groups.
-- **Equalised odds:** equal true and false positive rates.
+- **Equal opportunity:** equal **true positive rates** (recall: the share of genuinely qualified people who get the positive outcome) across groups.
+- **Equalised odds:** equal true and **false positive** rates (the share of unqualified people wrongly given the positive outcome).
 - **Calibration within groups:** a score of 0.7 means 70% likelihood for every group.
 
-These generally **cannot all be satisfied at once** when base rates differ (impossibility results), so choosing a fairness definition is a **values and legal decision** made with stakeholders, documented and monitored.
+These generally **cannot all be satisfied at once** when **base rates** (how common the real outcome is in each group) differ — mathematicians have proved this (the "impossibility results") — so choosing a fairness definition is a **values and legal decision** made with stakeholders, documented and monitored.
 
 ### Worked example: the same model, two verdicts
 
@@ -68,7 +87,7 @@ const selectionRate = (x: typeof g.A) => x.selected / x.n; // A 0.30, B 0.18
 const tpr = (x: typeof g.A) => x.tp / x.qualified;          // A 0.60, B 0.75
 const precision = (x: typeof g.A) => x.tp / x.selected;     // A 0.80, B 0.83
 
-selectionRate(g.B) / selectionRate(g.A); // 0.60: fails the four-fifths (0.8) screen
+selectionRate(g.B) / selectionRate(g.A); // 0.60: fails the four-fifths (0.8) screen (the US rule of thumb for adverse impact)
 tpr(g.B) - tpr(g.A);                     // +0.15: qualified B applicants are MORE likely to be shortlisted
 ```
 
@@ -103,23 +122,25 @@ sequenceDiagram
 
 ### Explainability
 
-- **Global:** which features matter overall (feature importance, partial dependence).
-- **Local:** why this decision (SHAP values, counterfactuals: "if income were £5k higher, the loan would be approved").
-- **Inherently interpretable models** (scorecards, small trees) for high-stakes decisions where possible.
-- For LLM systems: cite sources (RAG), show the evidence used, log prompts and tool calls; model internals remain largely opaque.
+- **Global:** which features matter overall (**feature importance**; **partial dependence**, how predictions change as one feature changes).
+- **Local:** why this particular decision (**SHAP values**, which split a prediction into each feature's contribution; **counterfactuals**: "if income were £5k higher, the loan would be approved").
+- **Inherently interpretable models** (scorecards, small decision trees) for high-stakes decisions where possible.
+- For **LLM** (large language model) systems: cite sources (with **RAG**, retrieval-augmented generation), show the evidence used, log prompts and tool calls; model internals remain largely opaque.
 
 ### Generative AI-specific risks
 
-Hallucinations, harmful or biased content, prompt injection and jailbreaks, leakage of sensitive data (training or context), copyright and IP concerns, over-reliance by users, impersonation/deepfakes, and agents taking harmful actions. Mitigations: grounding, output filters and classifiers, red-teaming, evaluation suites, tool permissions in code, human-in-the-loop, user disclosures and content provenance (e.g. C2PA).
+Hallucinations (confident false statements), harmful or biased content, prompt injection and **jailbreaks** (prompts that trick a model past its safety rules), leakage of sensitive data (training or context), copyright and IP concerns, over-reliance by users, impersonation/deepfakes, and agents taking harmful actions. Mitigations: **grounding** (answering from supplied, trusted sources), output filters and classifiers, red-teaming, evaluation suites, tool permissions enforced in code, human-in-the-loop, user disclosures and **content provenance** (verifiable labels on AI-generated media, for example using the C2PA standard).
 
 ### Regulation and frameworks
 
-- **EU AI Act:** risk tiers — **prohibited** practices (e.g. social scoring by public authorities, certain manipulative techniques), **high-risk** systems (e.g. employment, credit scoring, education, critical infrastructure, certain biometrics) with requirements for risk management, data governance, documentation, logging, human oversight, accuracy and robustness; **transparency** obligations (e.g. disclosing chatbots, labelling deepfakes); and obligations for **general-purpose AI** model providers. Obligations phase in: prohibitions and AI literacy from 2 February 2025, general-purpose AI obligations from 2 August 2025, most transparency obligations from 2 August 2026. The 2026 Digital Omnibus on AI delayed high-risk obligations to 2 December 2027 for stand-alone (Annex III) systems and 2 August 2028 for AI in regulated products (Annex I).
-- **GDPR:** lawful basis, data minimisation, rights regarding automated decision-making (Article 22), DPIAs.
+- **EU AI Act:** risk tiers — **prohibited** practices (e.g. social scoring by public authorities, certain manipulative techniques), **high-risk** systems (e.g. employment, credit scoring, education, critical infrastructure, certain biometrics) with requirements for risk management, data governance, documentation, logging, human oversight, accuracy and robustness; **transparency** obligations (e.g. disclosing chatbots, labelling **deepfakes**, realistic AI-generated media of real people); and obligations for **general-purpose AI** (GPAI) model providers, such as the makers of large foundation models. Obligations phase in: prohibitions and AI literacy from 2 February 2025, general-purpose AI obligations from 2 August 2025, most transparency obligations from 2 August 2026. The 2026 Digital Omnibus on AI delayed high-risk obligations to 2 December 2027 for stand-alone systems (listed in the Act's Annex III) and 2 August 2028 for AI in already-regulated products such as medical devices (Annex I).
+- **GDPR:** lawful basis, data minimisation, rights regarding automated decision-making (Article 22), **DPIAs** (data protection impact assessments).
 - **NIST AI Risk Management Framework:** Govern, Map, Measure, Manage.
 - **ISO/IEC 42001:** AI management system standard (certifiable).
 
 ## How It Works
+
+The flowchart shows a risk-proportionate lifecycle: classify each use case, apply heavier controls to high-risk ones, evaluate, document, then monitor in production.
 
 ```mermaid
 flowchart LR
@@ -486,7 +507,7 @@ Structured assessment covering context, classification, harms, data, mitigations
 **Level:** Architect
 
 **Model answer:**
-- **Data handling:** what data is sent, retention, whether it's used for training, sub-processors, residency, encryption, deletion; contractual terms (DPA).
+- **Data handling:** what data is sent, retention, whether it's used for training, **sub-processors** (other companies the vendor passes data to), residency, encryption, deletion; contractual terms (a **DPA**, data processing agreement).
 - **Security:** certifications (SOC 2, ISO 27001), penetration testing, access controls, incident notification commitments, protections against prompt injection and data leakage.
 - **Model information:** documentation (model/system cards), evaluation results, known limitations, bias testing, update cadence and change notification.
 - **Compliance:** support for your regulatory obligations (EU AI Act roles, logging, transparency features), IP indemnification, copyright policies.
@@ -510,7 +531,7 @@ Data, security, model transparency, compliance support, reliability/lock-in and 
 
 **Model answer:**
 - **Proportionality:** most AI use cases are low risk — give them a fast path (approved tools, standard guardrails, self-assessment), and reserve deep review for high-impact uses.
-- **Paved roads:** a shared AI platform (model gateway, logging, evaluation tooling, PII redaction, approved models) makes the safe way the easy way, speeding teams up.
+- **Paved roads:** a shared AI platform (a **model gateway** that all model calls go through, logging, evaluation tooling, **PII** redaction removing personal data, approved models) makes the safe way the easy way, speeding teams up.
 - **Sandboxes:** safe environments with synthetic or approved data for experimentation; promotion criteria to production.
 - **Time-boxed reviews** with clear criteria so governance isn't an indefinite blocker.
 - **Assistive before autonomous:** start with human-in-the-loop designs and expand autonomy as evidence accumulates.
@@ -557,7 +578,7 @@ Impact-based tiers with concrete examples and controls, and awareness that over-
 Not collecting the data doesn't make the model fair. It only makes unfairness invisible. The options, each with trade-offs:
 - **Voluntary, purpose-limited collection** for fairness monitoring only: kept separate from the model's inputs, access-controlled, and with a clear lawful basis. Under GDPR, special-category data needs an Article 9 condition, so involve privacy and legal early.
 - **Audit studies with a consenting panel or a third party** that holds the attributes and runs the analysis, so the product team never sees individual-level demographics.
-- **Proxy estimation**, such as inferring likely group membership from names and geography (BISG is used in US lending audits). It works for aggregate auditing only, is noisy, and must never be used for decisions about individuals.
+- **Proxy estimation**, such as inferring likely group membership from names and geography (BISG, Bayesian Improved Surname Geocoding, is used in US lending audits). It works for aggregate auditing only, is noisy, and must never be used for decisions about individuals.
 - **Outcome-based checks** that need no attributes: error rates by region, language, device, or by accessibility features in use, plus qualitative research with affected communities.
 - **Synthetic or counterfactual tests:** swap names or pronouns in otherwise identical inputs and compare the outputs. This is especially useful for LLM systems.
 
@@ -578,7 +599,7 @@ Recognising that absence of data isn't fairness, legal awareness about special-c
 **Level:** Senior
 
 **Model answer:**
-- **Provider:** develops an AI system (or has one developed) and places it on the market or puts it into service **under its own name**. For high-risk systems, the provider carries the heaviest duties: risk management, data governance, technical documentation, logging capability, instructions for use, conformity assessment, CE marking and registration, and post-market monitoring.
+- **Provider:** develops an AI system (or has one developed) and places it on the market or puts it into service **under its own name**. For high-risk systems, the provider carries the heaviest duties: risk management, data governance, technical documentation, logging capability, instructions for use, **conformity assessment** (checking the system meets the Act's requirements), **CE marking** (the EU conformity mark) and registration, and **post-market monitoring** (tracking performance after release).
 - **Deployer:** uses an AI system under its authority in a professional capacity. Its duties include using the system according to the instructions, assigning competent human oversight, making sure input data is relevant, monitoring and keeping the logs, informing affected workers and people, and (for public bodies and certain credit and insurance uses) carrying out a **fundamental rights impact assessment**.
 
 You can **become the provider** of a high-risk system if you:

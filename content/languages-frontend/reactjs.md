@@ -6,19 +6,39 @@ tags: [frontend, ui, rendering]
 level: Senior
 estimatedMinutes: 75
 related: [state-management, web-performance, typescript]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- React builds UIs from **components**: functions that take **props** and return UI, re-rendering when **state** changes. UI is a function of state.
-- **Hooks** (`useState`, `useEffect`, `useMemo`, `useRef`, `useContext`…) must be called unconditionally at the top level; effects are for **synchronising with external systems**, not for deriving data.
-- React renders, diffs (reconciliation) and commits changes; **keys** identify list items; re-renders are usually cheap — measure before memoising (the React Compiler can automate memoisation).
-- Modern React (18/19) adds **concurrent rendering** (transitions, Suspense), **Server Components**, **Actions** and form helpers (`useActionState`, `useOptimistic`) — mostly used through frameworks such as Next.js or React Router.
-- Architecture at scale: clear separation of **server state** (data fetching libraries) and **client state**, a design system, colocated state, code splitting and good testing with Testing Library.
+- React builds UIs from **components**: functions that take **props** (inputs from the parent) and return UI, re-rendering when **state** (data the component owns and can change) changes. UI is a function of state.
+- **Hooks** (`useState`, `useEffect`, `useMemo`, `useRef`, `useContext`…) are functions that give components state and other React features. They must be called unconditionally at the top level; **effects** are for **synchronising with external systems**, not for deriving data.
+- React renders, compares the result with the previous one (**reconciliation**) and **commits** the changes to the page; **keys** identify list items; re-renders are usually cheap — measure before **memoising** (caching results to skip work). The React Compiler can memoise automatically.
+- Modern React (18/19) adds **concurrent rendering** (rendering that can be interrupted for urgent updates: transitions, Suspense), **Server Components**, **Actions** and form helpers (`useActionState`, `useOptimistic`) — mostly used through frameworks such as Next.js or React Router.
+- Architecture at scale: clear separation of **server state** (data from the backend, handled by data-fetching libraries) and **client state** (UI state that lives only in the browser), a design system, state kept close to where it's used, code splitting and good testing with Testing Library.
 
 ## Core Concepts
+
+### Why this matters
+
+React is the most widely used library for building web interfaces, and React Native brings it to mobile. Its core idea is simple: describe what the UI should look like for the current data, and React works out how to update the page. Most React bugs and performance problems come from fighting that idea: copying data into state that should be calculated, using effects to react to events, using list indexes as keys, or fetching data in effects until requests cascade one after another. This topic covers the mental model, and the features React 18 and 19 added for faster, server-rendered apps.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Component | A function that takes inputs and returns a description of UI. |
+| JSX | The HTML-like syntax used to write that description inside JavaScript. |
+| Props / state | Inputs passed in by the parent / data a component owns and can update. |
+| Render | React calling your components to work out what the UI should be. |
+| Reconciliation / commit | Comparing the new result with the previous one / applying the differences to the page. |
+| Hook | A `use…` function giving a component state, effects or other React features. |
+| Effect | Code that runs after rendering to sync with something outside React, such as a subscription. |
+| Key | A stable identifier telling React which list item is which across renders. |
+| Memoisation | Caching a result so it isn't recalculated when inputs haven't changed. |
+| Hydration | Attaching React's behaviour to HTML that was rendered on the server. |
+| Server Components | Components that run only on the server and send their output, not their code, to the browser. |
 
 ### Components, props and state
 
@@ -42,16 +62,16 @@ export function ProductCard({ product, onAdd }: Props) {
 }
 ```
 
-- **Props** flow down and are read-only; **state** is owned by a component and updated via setters (asynchronously batched).
-- **Lift state up** to the closest common parent when siblings need it; **colocate** state as low as possible otherwise.
+- **Props** flow down and are read-only; **state** is owned by a component and updated via setter functions (updates are **batched**: grouped and applied together on the next render).
+- **Lift state up** to the closest common parent when siblings need it; otherwise **colocate** state (keep it in the lowest component that needs it).
 - **Derive, don't duplicate:** compute values from props/state during render instead of storing copies.
 
 ### Rendering model
 
 1. **Trigger:** initial render or a state/prop/context change.
-2. **Render:** React calls components to produce a new element tree (must be pure — no side effects).
-3. **Reconcile:** compare with the previous tree; **keys** identify list items; element type changes remount subtrees.
-4. **Commit:** apply DOM changes, run layout effects, then (after paint) passive effects.
+2. **Render:** React calls components to produce a new **element tree** (the nested description of the UI). Rendering must be **pure**: no **side effects** such as network calls or changing outside variables.
+3. **Reconcile:** compare with the previous tree; **keys** identify list items; if an element's type changes, React **remounts** that part (throws it away, with its state, and creates it fresh).
+4. **Commit:** apply changes to the **DOM** (the browser's live page), run **layout effects** (`useLayoutEffect`, before the browser paints), then, after paint, **passive effects** (`useEffect`).
 
 A parent re-render re-renders its children by default; usually fine. Optimise with `React.memo`, `useMemo`, `useCallback` only where profiling shows cost — or let the **React Compiler** memoise automatically (stable since React Compiler 1.0 in October 2025, and it can be adopted incrementally).
 
@@ -85,7 +105,7 @@ Rules that follow:
 - Call hooks **at the top level** of components or custom hooks — never in conditions, loops or after early returns — so React can match hook state by call order.
 - `useEffect` synchronises with **external systems** (subscriptions, timers, imperative widgets, non-React code); return a cleanup function. Dependencies must list every reactive value used.
 - `useRef` holds mutable values that don't trigger renders (DOM nodes, timers).
-- `useMemo`/`useCallback` cache expensive computations and stable references.
+- `useMemo`/`useCallback` cache expensive computations and keep **stable references** (the same function or object between renders, so memoised children don't re-render needlessly).
 - **Custom hooks** extract reusable stateful logic (`useOnlineStatus`, `useDebouncedValue`).
 
 ### You might not need an effect
@@ -94,33 +114,35 @@ Effects are often misused. Don't use them to:
 - Derive state from props/state → compute during render (or `useMemo`).
 - Respond to user events → do it in the event handler.
 - Reset state when a prop changes → use a `key` on the component.
-- Fetch data in large apps → use a data-fetching library or framework loaders (effects cause waterfalls, race conditions and no caching).
+- Fetch data in large apps → use a data-fetching library or framework **loaders** (functions that fetch a route's data before rendering it). Effects cause **waterfalls** (each request starting only after the previous one finished), race conditions and no caching.
 
 ### Concurrent features
 
 - **Transitions** (`startTransition`, `useTransition`) mark updates as non-urgent so typing stays responsive while a heavy list re-renders.
 - **`useDeferredValue`** renders a lagging version of a value.
-- **Suspense** shows fallbacks while components wait for code or data (with Suspense-enabled data sources), and enables streaming server rendering.
+- **Suspense** shows **fallbacks** (placeholder UI such as a spinner) while components wait for code or data (with Suspense-enabled data sources), and enables streaming server rendering.
 
 ### React 19 additions (high level)
 
-- **Actions:** async functions passed to forms/transitions with pending and error handling; `useActionState`, `useFormStatus`, `useOptimistic` for optimistic UI.
+- **Actions:** async functions passed to forms or transitions, with pending and error handling built in; `useActionState`, `useFormStatus`, and `useOptimistic` for **optimistic UI** (showing the expected result immediately, before the server confirms).
 - **`use()`** to read promises and context during render (with Suspense).
 - **Server Components and Server Functions** (via frameworks): components that run on the server, send serialised UI to the client and never ship their code to the browser.
 - `ref` as a regular prop for function components; improved hydration error messages; document metadata support.
 - **React 19.2** (October 2025): `<Activity>` hides part of the UI while keeping its state (with effects cleaned up while hidden), and `useEffectEvent` became stable for event-like logic inside effects.
-- **Security note:** in December 2025 a critical remote code execution vulnerability in Server Components handling (CVE-2025-55182) and follow-up issues were fixed. Safe versions are 19.0.3, 19.1.4, 19.2.3 or later, plus the matching framework releases.
+- **Security note:** in December 2025 a critical **remote code execution** vulnerability (one letting attackers run their own code on the server) in Server Components handling (CVE-2025-55182) and follow-up issues were fixed. Safe versions are 19.0.3, 19.1.4, 19.2.3 or later, plus the matching framework releases.
 
 ### Rendering strategies
 
 | Strategy | How | Strengths | Costs |
 |---|---|---|---|
-| CSR (client-side) | Browser downloads JS, renders everything | Simple hosting, rich interactivity | Slow first load, SEO limits, big bundles |
-| SSR (server-side) | Server renders HTML per request, client hydrates | Fast first paint, SEO | Server cost, hydration cost, complexity |
-| SSG / ISR | Pre-render at build or revalidate periodically | Very fast, cacheable on CDN | Stale data, build times |
+| **CSR** (client-side rendering) | Browser downloads JavaScript, renders everything | Simple hosting, rich interactivity | Slow first load, **SEO** (search ranking) limits, big bundles |
+| **SSR** (server-side rendering) | Server renders HTML per request, client hydrates | Fast first paint, SEO | Server cost, hydration cost, complexity |
+| **SSG / ISR** (static site generation / incremental static regeneration) | Pre-render at build, or re-generate pages periodically | Very fast, cacheable on a CDN | Stale data, build times |
 | Streaming SSR + Server Components | Stream HTML progressively; server-only components | Less client JS, data fetching close to data | Framework coupling, new mental model |
 
 ## How It Works
+
+The sequence follows one click through React: the state update, render, reconciliation, commit and effects.
 
 ```mermaid
 sequenceDiagram
@@ -154,7 +176,7 @@ sequenceDiagram
 
 | Choice | Use when | Avoid when | Trade-off |
 |---|---|---|---|
-| Plain React SPA (Vite) | Internal tools, apps behind login, simple hosting | SEO-critical public content, slow devices with heavy pages | Simplicity vs first-load performance |
+| Plain React **SPA** (single-page application, built with Vite) | Internal tools, apps behind login, simple hosting | SEO-critical public content, slow devices with heavy pages | Simplicity vs first-load performance |
 | Framework (Next.js, React Router framework mode, Remix-style) | Public sites, SEO, SSR/streaming, Server Components | Tiny widgets, teams wanting minimal tooling | Capabilities vs framework coupling |
 | Server Components | Data-heavy pages, reducing client JS | Highly interactive client-only apps | Less JS vs new architecture constraints |
 | Local state | UI state used by one component subtree | Widely shared data | Simplicity vs prop drilling |
@@ -171,16 +193,16 @@ sequenceDiagram
 - **Giant contexts** that re-render the whole app on every change.
 - **Premature memoisation everywhere** — complexity without measurable benefit.
 - **Huge components** mixing data fetching, business logic and presentation.
-- **`dangerouslySetInnerHTML` with untrusted HTML** — XSS.
+- **`dangerouslySetInnerHTML` with untrusted HTML** — **XSS** (cross-site scripting: attacker script running in your page).
 - **Hydration mismatches** — rendering differently on server and client (dates, random values, `window` checks).
 
 ## Real-world Scenario
 
-**Context:** A React SPA for a retailer had a 1.8 MB JavaScript bundle, LCP around 4.5 s on mobile and typing lag in the product filter. Data fetching happened in `useEffect` across nested components, causing request waterfalls and occasional stale results.
+**Context:** A React SPA for a retailer had a 1.8 MB JavaScript bundle, **LCP** (Largest Contentful Paint, when the main content appears) around 4.5 s on mobile and typing lag in the product filter. Data fetching happened in `useEffect` across nested components, causing request waterfalls and occasional stale results.
 
 **Decision:** Migrated public pages to a framework with server rendering and Server Components for product listing and detail pages (product data rendered on the server; only the interactive filter, basket and gallery as client components); route-level code splitting; replaced effect-based fetching with framework loaders and a data-fetching library for client interactions; used `useTransition` for filter updates; virtualised long lists; fixed index keys and derived-state effects found by profiling.
 
-**Outcome:** Client JS on product pages dropped by ~60%; mobile LCP improved to ~2.2 s; INP dropped below 200 ms; stale-result bugs disappeared.
+**Outcome:** Client JS on product pages dropped by ~60%; mobile LCP improved to ~2.2 s; **INP** (Interaction to Next Paint, the responsiveness measure) dropped below 200 ms; stale-result bugs disappeared.
 
 **What I'd do differently:** Establish clear server/client component boundaries and a data-fetching standard before migrating — early pages mixed patterns and needed rework.
 
@@ -375,14 +397,14 @@ Urgent vs non-urgent updates, deferred values, Suspense for code/data and stream
 **Model answer:**
 - **Server state is different from UI state:** it's owned remotely, can be stale, needs caching, revalidation, deduplication and error/loading handling.
 - **Framework loaders/Server Components:** fetch on the server or at the route level in parallel, avoiding client waterfalls; stream with Suspense.
-- **Client data libraries** (TanStack Query, SWR, RTK Query, Apollo/Relay for GraphQL): caching by key, background refetching, deduplication, retries, pagination, optimistic updates, cancellation, devtools.
+- **Client data libraries** (TanStack Query, SWR, RTK Query, and Apollo or Relay for GraphQL): caching by key, background refetching, deduplication, retries, pagination, optimistic updates, cancellation, devtools.
 - **Avoid hand-rolled `useEffect` fetching** in large apps — it causes waterfalls (child fetches after parent), race conditions and no caching.
 - **Mutations:** invalidate or update affected queries; optimistic UI with rollback (`useOptimistic` or library support).
 - **Prefetch** on hover/route transitions; **parallelise** independent requests.
 - **Error and loading states** designed per region (Suspense + error boundaries).
 
 **What the interviewer is looking for:**
-Server state concept, loaders/RSC, client libraries' capabilities, avoiding effect-based fetching and mutation handling.
+Server state concept, loaders and **RSC** (React Server Components), client libraries' capabilities, avoiding effect-based fetching and mutation handling.
 
 **Follow-ups:**
 - How do you prevent request waterfalls?
@@ -397,7 +419,7 @@ Server state concept, loaders/RSC, client libraries' capabilities, avoiding effe
 
 **Model answer:**
 - **React Testing Library** with Vitest/Jest: render components and interact like a user — query by role and accessible name (`getByRole('button', { name: 'Save' })`), use `user-event` for realistic interactions, assert on visible output and behaviour, not internal state or implementation details.
-- **Mock at the network boundary** with MSW so data fetching code runs for real; cover loading, empty and error states.
+- **Mock at the network boundary** with **MSW** (Mock Service Worker, which intercepts network requests in tests) so data fetching code runs for real; cover loading, empty and error states.
 - **Test custom hooks** through components or `renderHook` for complex logic; test pure logic (reducers, formatters) as plain functions.
 - **Accessibility checks** (axe) in component tests.
 - **End-to-end tests** (Playwright) for a few critical journeys.
@@ -681,7 +703,7 @@ Server Components and Server Functions blur the line between client and server c
 **Treat every Server Function as a public HTTP endpoint:**
 - Anyone can call it with any arguments, not just your UI. **Authenticate and authorise inside the function**, every time. Don't rely on the button only being shown to admins.
 - **Validate inputs** with a schema, because the arguments come from the network, whatever TypeScript says.
-- Apply **rate limiting**, CSRF protections (frameworks provide some by default, so understand which), and idempotency for side effects.
+- Apply **rate limiting**, **CSRF** (cross-site request forgery) protections (frameworks provide some by default, so understand which), and idempotency for side effects.
 
 **Don't leak server data into the client:**
 - Everything a Server Component passes as props to a Client Component is **serialised and sent to the browser**. Pass the minimal fields, not whole database records with internal or personal data.
@@ -690,7 +712,7 @@ Server Components and Server Functions blur the line between client and server c
 
 **Supply chain and patching:**
 - React, the framework and the bundler integration are now part of your **server's attack surface**. Track their advisories, keep automated dependency updates flowing, and be able to deploy a framework patch the same day.
-- A WAF can provide temporary protection for known exploit patterns while you patch, but it doesn't replace patching.
+- A **WAF** (web application firewall) can provide temporary protection for known exploit patterns while you patch, but it doesn't replace patching.
 
 **What the interviewer is looking for:**
 Server Functions as public endpoints with authorisation and validation, serialisation leaks across the boundary, server-only modules, and awareness of the 2025 RSC vulnerabilities and fast patching.
