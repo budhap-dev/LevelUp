@@ -6,19 +6,38 @@ tags: [gof, patterns]
 level: Senior
 estimatedMinutes: 75
 related: [solid-clean-code, architecture-patterns]
-lastReviewed: 2026-11-25
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
 - Design patterns are **named, reusable solutions to recurring design problems**. Their biggest value is a **shared vocabulary**: "use a strategy here" communicates a whole design in three words.
-- The classic Gang of Four (1994) catalogue groups 23 patterns into **creational** (how objects are made), **structural** (how they're composed) and **behavioural** (how they interact). A handful — strategy, observer, factory, adapter, decorator, facade, command, state — cover most everyday use.
+- The classic **Gang of Four** catalogue (the 1994 book *Design Patterns* by Gamma, Helm, Johnson and Vlissides) groups 23 patterns into **creational** (how objects are made), **structural** (how they're composed) and **behavioural** (how they interact). A handful — strategy, observer, factory, adapter, decorator, facade, command, state — cover most everyday use.
 - In TypeScript and modern languages many patterns collapse into **functions, closures and modules**: a strategy is often just a function parameter.
-- Patterns solve specific forces (variation, coupling, extensibility). Applied without those forces they add indirection and complexity — **refactor towards a pattern when the need appears**.
-- Architecture-level patterns (circuit breaker, saga, outbox, CQRS) apply the same thinking to distributed systems.
+- Patterns respond to specific **forces** (pressures in the design, such as things that vary, coupling, or the need to extend). Applied without those forces they add **indirection** (extra layers to follow) and complexity — **refactor towards a pattern when the need appears**.
+- Architecture-level patterns (circuit breaker, saga, outbox, CQRS, covered in Resilience Patterns and Architecture Patterns) apply the same thinking to distributed systems.
 
 ## Core Concepts
+
+### Why this matters
+
+Every codebase eventually meets the same problems: a `switch` statement that grows with every new payment provider, a third-party SDK whose interface leaks everywhere, caching and retry logic copied into every call. Experienced engineers have names for the standard solutions, so "wrap it in an adapter" or "make it a strategy" communicates a design in a few words. Knowing the patterns also means knowing their costs: applied by reflex, they bury simple code under layers of interfaces and factories. This topic covers the patterns you'll actually meet, how they look in modern TypeScript, and when to leave them out.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Design pattern | A named, reusable solution to a recurring design problem. |
+| Gang of Four (GoF) | The authors of the 1994 book that catalogued 23 classic patterns. |
+| Interface | A contract describing what an object can do, without saying how. |
+| Coupling | How much one piece of code depends on another's details. |
+| Indirection | An extra layer between caller and implementation; useful for flexibility, but harder to follow. |
+| Polymorphism | Different types responding to the same call in their own way. |
+| Composition | Building behaviour by combining objects or functions, rather than through inheritance. |
+| Dependency injection | Passing an object its dependencies instead of letting it create them. |
+| Open–closed principle | Code should be open to extension but closed to modification: add new behaviour without editing what works. |
+| Cross-cutting concern | Behaviour needed in many places, such as logging, caching or retries. |
 
 ### The three families
 
@@ -40,11 +59,11 @@ const strategies: Record<ShippingMethod, ShippingStrategy> = { standard, express
 export const shippingCost = (order: Order) => strategies[order.shippingMethod](order);
 ```
 
-Replaces growing `if/else` or `switch` chains; new variants don't touch existing code (open–closed principle). In TypeScript, a function type is usually enough — no class hierarchy needed.
+Replaces growing `if/else` or `switch` chains; new variants don't touch existing code (the **open–closed principle**: open to extension, closed to modification). In TypeScript, a function type is usually enough — no class hierarchy needed.
 
 ### Observer — notify subscribers of changes
 
-The subject keeps a list of observers and notifies them on change; observers don't know about each other. Modern forms: event emitters, DOM events, RxJS observables, signals, and — at system scale — publish/subscribe messaging.
+The **subject** (the thing being watched) keeps a list of **observers** and notifies them on change; observers don't know about each other. Modern forms: event emitters, DOM events, RxJS observables, **signals** (reactive values in frameworks such as Angular and Solid), and — at system scale — publish/subscribe messaging.
 
 ```ts
 type Listener<T> = (value: T) => void;
@@ -79,10 +98,10 @@ export function createPaymentGateway(cfg: Config): PaymentGateway {
 
 ### Structural patterns: adapter, decorator, facade, proxy
 
-- **Adapter:** converts one interface into another the client expects — wrapping a third-party SDK behind your own port.
+- **Adapter:** converts one interface into another the client expects — wrapping a third-party SDK behind your own **port** (an interface your application defines for what it needs).
 - **Decorator:** wraps an object with the same interface to add behaviour — caching, retries, logging, metrics — composable in layers.
 - **Facade:** a simple interface over a complex subsystem — a `CheckoutService` orchestrating pricing, tax and payments.
-- **Proxy:** same interface, controls access — lazy loading, remote proxies, access control, caching.
+- **Proxy:** same interface, controls access — **lazy loading** (creating the real object only when first used), remote proxies (a local stand-in for an object on another machine), access control, caching.
 
 ```ts
 // Decorator: add caching without changing the underlying repository
@@ -135,13 +154,13 @@ sequenceDiagram
 ### Behavioural patterns: command, state, template method, chain of responsibility
 
 - **Command:** encapsulate a request as an object — queueing, retries, undo/redo, audit logs.
-- **State:** behaviour depends on internal state; each state is an object (or explicit state machine) defining allowed transitions.
-- **Template method:** a fixed algorithm skeleton with overridable steps (in TS often replaced by passing functions).
-- **Chain of responsibility:** pass a request along handlers until one handles it — HTTP middleware pipelines are the everyday example.
+- **State:** behaviour depends on internal state; each state is an object (or an explicit **state machine**, a defined set of states and allowed transitions between them) defining allowed transitions.
+- **Template method:** a fixed algorithm skeleton with steps that subclasses override (in TypeScript often replaced by passing functions).
+- **Chain of responsibility:** pass a request along a chain of handlers until one handles it — HTTP **middleware** pipelines (functions each request passes through, such as authentication then logging) are the everyday example.
 
 ### Worked example: visitor without the boilerplate
 
-The classic visitor lets you add operations over a fixed set of types without editing them, at the cost of double dispatch and `accept` methods everywhere. In TypeScript, a **discriminated union plus an exhaustive switch** gives the same benefit, and the compiler tells you every place to update when you add a variant:
+The classic **visitor** pattern lets you add operations over a fixed set of types without editing them, at the cost of **double dispatch** (two method calls to pick the right code for both the operation and the type) and `accept` methods everywhere. In TypeScript, a **discriminated union** (a union of object types told apart by a shared field, here `kind`) plus an **exhaustive switch** (one the compiler checks covers every case) gives the same benefit, and the compiler tells you every place to update when you add a variant:
 
 ```ts
 type Discount =
@@ -173,17 +192,19 @@ function describe(d: Discount): string {
 }
 ```
 
-The trade-off flips depending on what changes more often. If you add **operations** often, unions and switches are ideal. If you add **types** often (plugins from other teams), polymorphism, where each type implements the interface, scales better. This is the "expression problem".
+The trade-off flips depending on what changes more often. If you add **operations** often, unions and switches are ideal. If you add **types** often (plugins from other teams), polymorphism, where each type implements the interface, scales better. This tension is known as the **"expression problem"**.
 
 ### Singleton — and why it's usually avoided
 
-Ensures one instance with global access. Problems: hidden global state, tight coupling, hard testing, concurrency issues. Prefer creating one instance at the composition root and **injecting** it. In JavaScript, a module-level instance is effectively a singleton — fine for things like a logger, risky for mutable state.
+Ensures one instance with global access. Problems: hidden global state, tight coupling, hard testing, concurrency issues. Prefer creating one instance at the **composition root** (the place where the application is wired together at start-up) and **injecting** it. In JavaScript, a module-level instance is effectively a singleton — fine for things like a logger, risky for mutable state.
 
 ### Dependency injection
 
-Objects receive their dependencies rather than creating them, usually wired at a **composition root** (application start). Enables swapping implementations (fakes in tests, different providers) and makes dependencies explicit. Containers (NestJS, InversifyJS, .NET DI) automate wiring; plain constructor/function parameters are often enough.
+Objects receive their dependencies rather than creating them, usually wired at a **composition root** (application start). Enables swapping implementations (fakes in tests, different providers) and makes dependencies explicit. **DI containers** (frameworks such as NestJS, InversifyJS and .NET's built-in one) automate wiring; plain constructor/function parameters are often enough.
 
 ## How It Works
+
+The flowchart maps common design forces to the pattern that usually addresses each one.
 
 ```mermaid
 flowchart TD
@@ -237,7 +258,7 @@ Start from the concrete problem and the force driving it; reach for a pattern on
 
 **Context:** A checkout service computed shipping, tax and discounts in a 900-line function with nested conditionals for 6 countries and 4 shipping methods. Each new market took two weeks and frequently broke existing countries.
 
-**Decision:** Refactored in small steps under characterisation tests: extracted **strategies** for shipping and tax per country (registered in a map), a **chain of responsibility** for discount rules (each rule decides whether it applies and passes the order on), and an **adapter** around the third-party tax API. A **factory** wired strategies from market configuration. No class hierarchies — functions and small modules.
+**Decision:** Refactored in small steps under **characterisation tests** (tests that pin down the current behaviour before changing it): extracted **strategies** for shipping and tax per country (registered in a map), a **chain of responsibility** for discount rules (each rule decides whether it applies and passes the order on), and an **adapter** around the third-party tax API. A **factory** wired strategies from market configuration. No class hierarchies — functions and small modules.
 
 **Outcome:** Adding a market dropped to two days, mostly configuration plus a strategy; incidents from cross-market regressions stopped; the code read in the domain's language.
 
@@ -519,7 +540,7 @@ Patterns add indirection; they pay off only when the force they address exists:
 Guidance: write the simple version first; refactor towards a pattern when a second or third variant appears (rule of three) or when change becomes painful; keep code in domain language; remove patterns that no longer earn their keep. In reviews, ask "what change does this make easier, and is that change likely?"
 
 **What the interviewer is looking for:**
-Awareness of costs, YAGNI, wrong abstraction, and evidence-driven refactoring.
+Awareness of costs, **YAGNI** ("you aren't gonna need it"), wrong abstraction, and evidence-driven refactoring.
 
 **Follow-ups:**
 - How do you push back on over-engineered designs in code review?
@@ -563,7 +584,7 @@ Extension points, contracts and versioning, isolation for untrusted code, lifecy
 **Model answer:**
 The same design thinking appears at system scale, with new forces — network failures, latency, partial failure, independent deployment:
 - **Observer → publish/subscribe** messaging and event-driven architecture (with delivery guarantees, ordering and idempotency).
-- **Command → message commands and queues** (with retries, DLQs).
+- **Command → message commands and queues** (with retries and **DLQs**, dead-letter queues for messages that keep failing).
 - **Proxy → API gateways, service mesh sidecars**, caching proxies.
 - **Decorator → middleware/interceptors and sidecars** adding retries, auth, telemetry.
 - **Adapter → anticorruption layers** and integration adapters.
@@ -758,8 +779,8 @@ Expected versus unexpected, type-checked domain outcomes, boundary handling, sta
 It depends on **who changes the rules, how often, and how risky a mistake is**:
 - **Code plus strategy or specification patterns:** engineers change the rules and ship through the pipeline. You get type safety, tests, code review and versioning for free. It's the best default when rules change weekly or less and need engineering judgement.
 - **Configuration-driven rules** (tables of thresholds, eligibility matrices in a database with an admin UI): for parameters that change often (prices, limits, regional toggles) while the logic stays the same. Validate configuration changes and keep an audit history.
-- **A rules engine or decision tables** (DMN-based tools, Drools, cloud decision services): when business analysts must author complex logic themselves, at high frequency, under compliance audit. You pay in tooling, testing difficulty, performance and a second "programming language" that's hard to version and debug.
-- **A custom DSL:** rarely worth it. Only when the domain is stable, the authors are expert, and nothing off-the-shelf fits.
+- **A rules engine or decision tables** (tools based on **DMN**, the Decision Model and Notation standard; Drools; cloud decision services): when business analysts must author complex logic themselves, at high frequency, under compliance audit. You pay in tooling, testing difficulty, performance and a second "programming language" that's hard to version and debug.
+- **A custom DSL** (domain-specific language: a small language designed for one kind of problem): rarely worth it. Only when the domain is stable, the authors are expert, and nothing off-the-shelf fits.
 
 Whatever you choose, give rules **tests and an audit trail**: every rule change versioned, with a record of which rule version produced each decision (needed for disputes and regulators). Also provide a **simulation mode** that replays last month's orders against proposed rules before they go live.
 
