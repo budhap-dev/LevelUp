@@ -13,12 +13,30 @@ status: complete
 ## TL;DR
 
 - **A plan is a set of bets with a budget, not a list of tasks.** Annual planning sets direction, headcount and money. Quarterly planning turns that into outcomes per team. Both should be short, explicit about confidence, and cheap to change.
-- **Start from real capacity, not headcount.** After leave, on-call, support, meetings, keeping the lights on (KTLO) and new-hire ramp-up, a team of 8 engineers often has 4–5 people's worth of time for new work. Plans that ignore this fail by design.
-- **OKRs describe outcomes, not activity.** A good key result is a measurable change in something the business cares about. A list of deliverables with "launch" in front of each is a project plan in disguise.
-- **Hiring is slow and new people take months to reach full speed.** A business case for headcount has to show the cost, the timing and what doesn't happen without it.
-- **Communicate plans upward as decisions and risks.** Leaders need to know what you'll deliver with what confidence, what you won't do, and what you need from them. They don't need a Gantt chart.
+- **Start from real capacity, not headcount** (the number of people). After leave, on-call, support, meetings, **keeping the lights on** (KTLO: routine work to keep existing systems running) and the time new hires need to get up to speed, a team of 8 engineers often has 4–5 people's worth of time for new work. Plans that ignore this fail by design.
+- **OKRs** (objectives and key results, a goal-setting method) **describe outcomes, not activity.** A good key result is a measurable change in something the business cares about. A list of deliverables with "launch" in front of each is a project plan in disguise.
+- **Hiring is slow, and new people take months to reach full speed.** A **business case** for more people has to show the cost, the timing and what doesn't happen without them.
+- **Communicate plans upward as decisions and risks.** Leaders need to know what you'll deliver with what confidence, what you won't do, and what you need from them. They don't need a **Gantt chart** (a detailed bar chart of tasks over time).
 
 ## Core Concepts
+
+### Why this matters
+
+A company plans its year as a list of features per team, assumes everyone works full time on them, and counts 25 new hires as productive from January. By June, less than half has shipped and leadership has stopped trusting engineering's dates. The plan didn't fail because people worked slowly. It failed because it ignored how much time teams actually have, how long hiring takes, and how uncertain the work was. This topic covers planning that holds up: outcome-based goals, honest capacity, realistic headcount timing and budgets.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Headcount | The number of people, or approved roles, in a team or budget. |
+| Capacity | The time a team actually has for planned work, after everything else. |
+| KTLO | Keeping the lights on: routine maintenance, incidents, upgrades and small requests that keep existing systems running. |
+| OKR | Objectives and key results: a qualitative goal plus 2–4 measurable results that show whether it was achieved. |
+| Output vs outcome | An **output** is something you produce (a launched feature). An **outcome** is the change it causes (more customers completing checkout). |
+| Ramp-up | The months a new hire needs before they're fully productive. |
+| Fully loaded cost | Everything a person costs the company: salary plus taxes, pension, benefits, equipment and overheads. |
+| Opex / capex | **Operating expenditure** is spending counted as a cost in the year it happens. **Capital expenditure** is spending recorded as an asset and spread over several years. |
+| Run rate | The yearly cost or revenue at the current level, as if it continued all year. |
 
 ### The planning cycle
 
@@ -29,7 +47,7 @@ status: complete
 | **Quarterly plan** | 3 months | Outcomes (OKRs) per team, cross-team bets, capacity allocation | Teams, with their leaders |
 | **Sprint or cycle** | 1–6 weeks | Work items | Teams |
 
-Each level constrains the next, and learning flows back up: a quarter that reveals a bet won't work should change the annual plan, not be hidden. The mechanics of running quarterly planning, allocating capacity across themes, handling mid-quarter requests and sequencing dependencies are covered in Prioritisation (`planning-process`, `portfolio-allocation`, `mid-quarter-changes`, `dependency-sequencing`). This topic covers the inputs those mechanics depend on: OKRs, capacity, headcount and money.
+Each level constrains the next, and learning flows back up: a quarter that reveals a bet won't work should change the annual plan, not be hidden. The mechanics of running quarterly planning, allocating capacity across themes, handling requests that arrive mid-quarter, and sequencing work with dependencies are covered in the Prioritisation topic's interview questions. This topic covers the inputs those mechanics depend on: OKRs, capacity, headcount and money.
 
 ### OKRs
 
@@ -52,7 +70,7 @@ Each level constrains the next, and learning flows back up: a quarter that revea
 |---|---|
 | Gross | 8 people × 13 weeks × 5 days = 520 days |
 | Holidays, leave, training (about 12%) | −62 |
-| Ceremonies, hiring interviews, one-to-ones (about 10%) | −46 |
+| **Ceremonies** (regular team meetings such as planning and retrospectives), hiring interviews, one-to-ones (about 10%) | −46 |
 | On-call and support rota | −40 |
 | **Available** | **about 372 days** |
 | KTLO: incidents, upgrades, security fixes, small requests (measured at 25%) | −93 |
@@ -74,15 +92,15 @@ Then plan to **about 80% of that**, leaving room for the unplanned. Teams that p
 |---|---|---|
 | People | Salaries and on-costs for employees | Engineering, with finance and HR |
 | Contractors and vendors | Day-rate staff, outsourced teams, consultancies | Engineering |
-| Cloud and hosting | Compute, storage, network, managed services | Engineering, often with FinOps |
-| Software and tools | CI/CD, observability, security tools, IDEs, AI coding tools, SaaS seats | Engineering or IT |
+| Cloud and hosting | Compute, storage, network, managed services | Engineering, often with **FinOps** (the practice of managing cloud costs) |
+| Software and tools | CI/CD, observability, security tools, **IDEs** (code editors), AI coding tools, SaaS seats | Engineering or IT |
 | Training, travel, recruitment | Conferences, courses, agency fees | Engineering |
 
-**Opex and capex:** operating expenditure hits the profit and loss account in the year it's spent. Capital expenditure is recorded as an asset and spread over its useful life. Under accounting rules, part of the cost of building new software for internal use or for sale can be **capitalised**, which changes how engineering spend appears in the accounts. The rules (IFRS and US GAAP differ, and US GAAP was updated recently) are finance's call. Engineering's job is to give reliable data on time spent per initiative.
+**Opex and capex:** operating expenditure hits the **profit and loss account** in the year it's spent. Capital expenditure is recorded as an asset and spread over its useful life. Under accounting rules, part of the cost of building new software for internal use or for sale can be **capitalised** (treated as capex), which changes how engineering spend appears in the accounts. The rules are finance's call: the two main accounting standards, **IFRS** (international) and **US GAAP**, differ, and US GAAP was updated recently. Engineering's job is to give reliable data on time spent per initiative.
 
 ### Worked example: a business case for three more engineers
 
-The payments team (6 engineers) owns checkout and payment methods. Product wants to add two local payment methods in Germany and the Netherlands, which sales says will lift conversion there by about 4%. The team's capacity is consumed by KTLO and a PCI DSS upgrade.
+The payments team (6 engineers) owns checkout and payment methods. Product wants to add two local payment methods in Germany and the Netherlands, which sales says will lift **conversion** (the share of visitors who complete a purchase) there by about 4%. The team's capacity is consumed by KTLO and an upgrade for **PCI DSS** (the card-payment industry's security standard).
 
 **Current capacity (per quarter):** 6 engineers have about 280 available days after leave, ceremonies and on-call. KTLO measures 35% because of an ageing payment-provider integration, leaving about 180 days, all taken by the compliance upgrade until Q3.
 
@@ -105,7 +123,7 @@ export function addedDays(startQuarter: number, quarters = 4): number[] {
 // Q1 0, Q2 18, Q3 54, Q4 89 planned days. About 160 days in the year, not 3 × 4 × 37 = 444.
 ```
 
-**Value:** Germany and the Netherlands process £40M a year through checkout. A 4% conversion lift is about £1.6M more revenue, roughly £300k of gross margin a year. With the extra capacity, both payment methods ship by Q4 instead of the following Q3, about 3 quarters earlier, worth roughly £225k of margin brought forward. Separately, one of the new engineers replaces the ageing integration, cutting KTLO from 35% to about 20%, which gives back about 40 days a quarter permanently.
+**Value:** Germany and the Netherlands process £40M a year through checkout. A 4% conversion lift is about £1.6M more revenue, roughly £300k of **gross margin** (revenue minus the direct cost of providing it) a year. With the extra capacity, both payment methods ship by Q4 instead of the following Q3, about 3 quarters earlier, worth roughly £225k of margin brought forward. Separately, one of the new engineers replaces the ageing integration, cutting KTLO from 35% to about 20%, which gives back about 40 days a quarter permanently.
 
 **What the numbers show:**
 - The case is weaker in year one (£220k cost against £225k brought forward) than over 2 years, when the KTLO saving and the run-rate revenue dominate. Presenting both years honestly is what makes it credible.
@@ -113,6 +131,8 @@ export function addedDays(startQuarter: number, quarters = 4): number[] {
 - **The alternative** of not hiring isn't "nothing happens": the payment methods slip a year, and KTLO stays at 35%. Showing what doesn't happen is often the most persuasive part of a headcount case.
 
 ## How It Works
+
+How the planning levels connect: strategy and annual goals set the frame, capacity and headcount set the limits, and quarterly OKRs turn them into team outcomes, with progress reviewed and fed back.
 
 ### An annual planning round, from strategy to team plans
 
@@ -181,7 +201,7 @@ flowchart TD
 
 ## Real-world Scenario
 
-**Context:** a 90-engineer scale-up planned its year with each of 11 teams submitting a list of features. The plan assumed 90 engineers' full capacity plus 25 new hires from January. By June, 40% of the planned features had shipped, the board had lost confidence in engineering's forecasts, and the CFO froze hiring.
+**Context:** a 90-engineer **scale-up** (a fast-growing company past the start-up stage) planned its year with each of 11 teams submitting a list of features. The plan assumed 90 engineers' full capacity plus 25 new hires from January. By June, 40% of the planned features had shipped, the board had lost confidence in engineering's forecasts, and the CFO froze hiring.
 
 **Constraints:** the CTO had to rebuild trust before the next budget round in 5 months, without a big new process.
 
@@ -282,7 +302,7 @@ They answer different questions:
 - Quarterly results flow **back**: if a bet is failing or a market shifts, the annual plan is revised rather than defended.
 - Headcount in the annual plan is turned into **capacity by quarter**, allowing for hiring lag and ramp-up.
 
-**Keeping it light:** the annual round should take weeks, not months, and focus on decisions (what's funded, what isn't). Quarterly planning should take days (see `planning-process` in Prioritisation for a lean process).
+**Keeping it light:** the annual round should take weeks, not months, and focus on decisions (what's funded, what isn't). Quarterly planning should take days (the Prioritisation topic describes a lean quarterly process).
 
 **What the interviewer is looking for:**
 The different purposes and outputs, the envelope relationship, feedback from quarters to the year, and keeping both light.
@@ -550,7 +570,7 @@ Plans fail to build trust when every item looks equally certain. Separate them e
 **Rules that make it work:**
 - Committed work must fit **within measured capacity**, using people already in the team, with dependencies agreed by the teams involved.
 - **State the conditions** for targets: "if the new hire starts in April", "if the vendor delivers the API by May".
-- Express uncertainty as **ranges** for dates where useful ("June to August"), narrowing as work progresses (see `communicating-uncertainty` in Estimation).
+- Express uncertainty as **ranges** for dates where useful ("June to August"), narrowing as work progresses (the Estimation topic covers communicating uncertainty to executives).
 - **Track the hit rate:** committed items delivered as a share of committed items. Over time this calibrates the team's confidence and earns trust.
 - **Leadership must respect the levels:** if targets are treated as promises, teams stop offering them.
 
@@ -583,7 +603,7 @@ Distinct levels with meanings and capacity shares, explicit conditions, ranges, 
 - A monthly review per area looks only at what's off track and decides: adjust scope, move capacity, accept the miss, or escalate.
 - The quarterly retrospective looks at **say/do** (committed versus delivered) and causes, and feeds the next plan.
 
-**When to re-plan:** when the assumptions behind a commitment no longer hold (a key person left, a dependency slipped by a month, priorities changed), make the trade-off explicitly and tell stakeholders (see `mid-quarter-changes` in Prioritisation). Don't wait for the end of the quarter to report a miss everyone saw coming.
+**When to re-plan:** when the assumptions behind a commitment no longer hold (a key person left, a dependency slipped by a month, priorities changed), make the trade-off explicitly and tell stakeholders (the Prioritisation topic covers handling mid-quarter changes in detail). Don't wait for the end of the quarter to report a miss everyone saw coming.
 
 **What the interviewer is looking for:**
 Outcome and confidence tracking, leading indicators, capacity and dependency monitoring, a light review rhythm, say/do measurement, and early re-planning.
@@ -607,7 +627,7 @@ Outcome and confidence tracking, leading indicators, capacity and dependency mon
 - Known commitments: compliance deadlines, contract renewals, end-of-life systems.
 
 **Engineering's draft (weeks 2–4):**
-1. **Investment by theme:** for example 50% growth bets, 20% core product, 15% platform and technical health, 15% KTLO, compared with the measured split today, with reasons for changes (see `portfolio-allocation` in Prioritisation).
+1. **Investment by theme:** for example 50% growth bets, 20% core product, 15% platform and technical health, 15% KTLO, compared with the measured split today, with reasons for changes (the Prioritisation topic covers allocating capacity across themes).
 2. **Bets and options:** for each company bet, the teams involved, a rough size, and what each level of investment would deliver ("with 2 teams: launch in one market by Q3. With 3: two markets").
 3. **Headcount plan:** hires by team and quarter, backfill for expected attrition (often 10–15% a year), and capacity by quarter with ramp-up. Show base, plus and minus scenarios.
 4. **Organisation changes** needed for the bets: new teams, changed ownership, leadership roles.
@@ -699,7 +719,7 @@ The strengths and risks of each, owning the core, knowledge transfer, comparing 
 **Model answer:**
 **Forecast from drivers, not last year plus a percentage:**
 - Find the **business drivers** for each major cost: active customers, transactions, data stored, models served.
-- Measure **unit costs**: cost per 1,000 transactions, per customer, per GB stored.
+- Measure **unit costs** (cost per unit of business activity): cost per 1,000 transactions, per customer, per GB stored.
 - Forecast drivers with the business plan, multiply by unit costs, and add **step changes**: a new region, a migration (with double running), a new product, planned savings.
 - Show a **range** for uncertain drivers.
 
@@ -802,7 +822,7 @@ A factual, blameless diagnosis across capacity, scope, dependencies and prioriti
 **Level:** Architect
 
 **Model answer:**
-**Be careful with headline productivity claims.** Speed-ups on individual coding tasks don't translate directly into delivered outcomes: coding is only part of the work, and review, testing, integration, decisions and waiting often dominate lead time (see `faster-but-not-faster` in AI-assisted Development).
+**Be careful with headline productivity claims.** Speed-ups on individual coding tasks don't translate directly into delivered outcomes: coding is only part of the work, and review, testing, integration, decisions and waiting often dominate lead time (the AI-assisted Development topic explores why faster coding doesn't always mean faster delivery).
 
 **A sensible approach:**
 1. **Measure your own baseline** before assuming gains: lead time, throughput of completed work items, and the split of time.
