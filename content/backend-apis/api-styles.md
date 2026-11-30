@@ -6,34 +6,53 @@ tags: [api, rest, graphql, grpc]
 level: Senior
 estimatedMinutes: 60
 related: [system-design, authentication-authorisation, nodejs]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- **REST over HTTP** is the default for public and cross-organisation APIs: universal tooling, caching, simple mental model. Use HTTP semantics properly (methods, status codes, caching, conditional requests).
-- **GraphQL** shines when **many clients need different shapes of related data** (mobile + web + partners) and you want one flexible endpoint; it moves complexity to the server (N+1, query cost limits, caching, authorisation per field).
-- **gRPC** fits **internal service-to-service** calls: strongly typed contracts (Protobuf), efficient binary encoding over HTTP/2, streaming and deadlines; browsers need gRPC-Web or Connect.
-- Whatever the style: **contract-first**, backward-compatible evolution, consistent errors, pagination, idempotency for retries, and auth on every call.
-- The hard parts are **evolution and governance** across many teams and consumers, not the syntax.
+- An **API** (application programming interface) is how one program asks another to do something. **REST** over HTTP is the default for public APIs and APIs between organisations: tooling is universal, responses can be cached, and the model is simple. Use HTTP's own features properly: methods, status codes, caching and conditional requests.
+- **GraphQL** shines when **many clients need different shapes of related data** (mobile, web and partners) and you want one flexible endpoint where clients ask for exactly the fields they need. It moves complexity to the server: the **N+1 problem**, limiting expensive queries, caching, and authorisation per field.
+- **gRPC** fits calls **between internal services**: strongly typed contracts (written in **Protobuf**), compact binary messages over HTTP/2, streaming and **deadlines** (time limits that pass along the call chain). Browsers need an adapter (gRPC-Web or Connect).
+- Whatever the style: design the **contract first**, change it in **backward-compatible** ways, and use consistent errors, pagination, **idempotency** (safe retries) and authentication on every call.
+- The hard parts are **evolving and governing** APIs across many teams and consumers, not the syntax.
 
 ## Core Concepts
 
+### Why this matters
+
+An API is a promise to everyone who calls it. A mobile app, three partner integrations and twenty internal services may all depend on the same endpoint. A careless change breaks them, a confusing design multiplies support requests, and an endpoint that isn't safe to retry can charge a customer twice. Choosing the right style (REST, GraphQL or gRPC) matters, but the habits that apply to all of them (clear contracts, safe evolution, consistent errors, idempotency) matter more.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| API | A defined way for one program to request data or actions from another. |
+| REST | An architectural style for APIs built around resources (orders, customers) identified by URLs, and acted on with HTTP methods. |
+| HTTP method | The verb of a request: GET (read), POST (create or act), PUT (replace), PATCH (partly update), DELETE (remove). |
+| Status code | A three-digit result: 2xx success, 4xx the caller's mistake, 5xx a server problem. |
+| GraphQL | A query language for APIs, where the client specifies exactly which fields it wants. |
+| gRPC / Protobuf | A fast remote-call framework from Google. **Protobuf** is its schema language and compact binary format. |
+| Contract / schema | The formal description of an API (OpenAPI for REST, `.proto` files for gRPC, an SDL schema for GraphQL). |
+| Idempotent | Safe to repeat: doing it twice has the same effect as once. |
+| Pagination | Returning a large list in pages, with a way to ask for the next page. |
+| Backward compatible | A change that doesn't break existing clients. |
+
 ### REST essentials
 
-REST (Roy Fielding, 2000) is an architectural style: resources identified by URIs, manipulated through a uniform interface, stateless requests, cacheable responses. In practice "RESTful" means using HTTP well:
+REST (described by Roy Fielding in 2000) is an architectural style: **resources** identified by **URIs** (addresses such as `/orders/42`), changed through a uniform set of operations, **stateless** requests (each request carries everything needed, with no memory of previous ones on the server) and cacheable responses. In practice, "RESTful" means using HTTP well. A method is **safe** if it changes nothing, and **idempotent** if repeating it has the same effect as doing it once:
 
 | Method | Safe | Idempotent | Typical use |
 |---|---|---|---|
 | GET | ✓ | ✓ | Read a resource or collection |
-| HEAD / OPTIONS | ✓ | ✓ | Metadata / CORS preflight |
+| HEAD / OPTIONS | ✓ | ✓ | Metadata, and the **CORS preflight** (the check a browser makes before calling an API on another domain) |
 | PUT | ✗ | ✓ | Replace a resource at a known URI |
 | DELETE | ✗ | ✓ | Remove (repeat → same end state) |
 | POST | ✗ | ✗ | Create in a collection, or trigger an action |
 | PATCH | ✗ | not guaranteed | Partial update (JSON Merge Patch / JSON Patch) |
 
-Status codes carry meaning: `200/201/204`, `400` (malformed), `401` (not authenticated), `403` (authenticated but not allowed), `404`, `409` (conflict), `412` (precondition failed), `422` (validation), `429` (rate limited, with `Retry-After`), `500/502/503/504`. Errors in a consistent machine-readable format: **Problem Details** (RFC 9457, which obsoleted RFC 7807).
+Status codes carry meaning: `200/201/204` (OK, created, no content), `400` (malformed request), `401` (not authenticated), `403` (authenticated but not allowed), `404` (not found), `409` (conflict), `412` (precondition failed), `422` (validation failed), `429` (rate limited, with `Retry-After`) and `500/502/503/504` (server-side failures). Return errors in one consistent, machine-readable format: **Problem Details** (the standard RFC 9457, which replaced RFC 7807):
 
 ```http
 HTTP/1.1 422 Unprocessable Content
@@ -49,11 +68,11 @@ Content-Type: application/problem+json
 }
 ```
 
-Resource design: nouns and collections (`/orders`, `/orders/{id}/lines`), filtering via query parameters, actions that don't map to CRUD as sub-resources or explicit action endpoints (`POST /orders/{id}/cancellation`). Describe the contract with **OpenAPI** and generate docs, clients and mocks from it.
+Resource design: nouns and collections (`/orders`, `/orders/{id}/lines`), filtering through query parameters, and actions that don't fit create/read/update/delete as sub-resources or explicit action endpoints (`POST /orders/{id}/cancellation`). Describe the contract with **OpenAPI** (the standard format for describing REST APIs), and generate documentation, client libraries and mock servers from it.
 
 ### GraphQL essentials
 
-A single endpoint where clients send a query describing exactly the fields they need, validated against a typed schema:
+**The problem GraphQL solves:** a mobile screen needs an order, its customer's name and its first ten lines. With REST that's three or more requests, each returning fields the screen doesn't need. GraphQL offers a single endpoint where clients send a query describing exactly the fields they need, checked against a typed **schema**:
 
 ```graphql
 type Query { order(id: ID!): Order }
@@ -66,16 +85,16 @@ query OrderPage($id: ID!) {
 ```
 
 Server realities:
-- **Resolvers** per field → the **N+1 problem** (resolving `customer` for each of 50 orders = 50 DB calls). Fix with batching (**DataLoader**) and query planning.
-- **Cost control:** depth/complexity limits, pagination limits, timeouts; **persisted queries** (allow-listed operations by hash) for first-party apps.
-- **Caching:** HTTP caching is harder (usually POST to one URL); rely on persisted GET queries, CDN with operation hashes, client caches (normalised by id), and server-side data loaders.
+- Each field is filled in by a function called a **resolver**, which leads to the **N+1 problem**: resolving `customer` for each of 50 orders makes 50 separate database calls. Fix it with batching (the **DataLoader** pattern collects the 50 lookups into one query) and query planning.
+- **Cost control:** a client can write a hugely expensive query, so set depth and complexity limits, pagination limits and timeouts. For your own apps, use **persisted queries**: only pre-registered queries (identified by a hash) are allowed.
+- **Caching:** HTTP caching is harder, because requests are usually POSTs to one URL. Rely on persisted queries sent as GETs, a CDN keyed by the query's hash, client-side caches (stored by object id), and server-side data loaders.
 - **Authorisation** must be enforced per field/type in resolvers or a policy layer — not just at the endpoint.
 - **Errors** return HTTP 200 with an `errors` array; partial data is normal. Monitoring must look inside responses.
-- **Federation** (e.g. Apollo Federation) composes subgraphs owned by different teams into one supergraph.
+- **Federation** (for example Apollo Federation) combines **subgraphs** owned by different teams into one **supergraph** that clients see as a single API.
 
 ### gRPC essentials
 
-Contract in Protobuf; code generated for client and server; runs over HTTP/2 with multiplexing.
+The contract is written in Protobuf, code for both client and server is generated from it, and calls run over HTTP/2 with **multiplexing** (many calls in parallel over one connection). Each field has a number, which is what's sent on the wire, so numbers must never be reused:
 
 ```proto
 syntax = "proto3";
@@ -96,25 +115,25 @@ message Order {
 }
 ```
 
-- Four call types: unary, server streaming, client streaming, bidirectional streaming.
-- **Deadlines** propagate across calls; always set them. Status codes (`DEADLINE_EXCEEDED`, `UNAVAILABLE`, `RESOURCE_EXHAUSTED`…) guide retries.
-- Binary Protobuf is compact and fast; schema evolution rules: add fields with new numbers, never change types or reuse numbers.
-- **Browsers** can't use raw gRPC (no HTTP/2 trailer access): use gRPC-Web via a proxy, or the Connect protocol, or a REST/JSON gateway (gRPC-Gateway, transcoding).
-- Load balancing needs care: long-lived HTTP/2 connections defeat L4 load balancers → use L7 (Envoy, service mesh) or client-side balancing.
+- Four call types: **unary** (one request, one response), **server streaming**, **client streaming** and **bidirectional streaming**.
+- **Deadlines** pass along the chain of calls, so always set them. gRPC status codes (`DEADLINE_EXCEEDED`, `UNAVAILABLE`, `RESOURCE_EXHAUSTED`…) tell the caller whether a retry makes sense.
+- Binary Protobuf is compact and fast. Its rules for evolving a schema: add fields with new numbers, and never change a field's type or reuse a number.
+- **Browsers** can't use raw gRPC, because they can't read HTTP/2 **trailers** (headers sent after the body, which gRPC uses for status). Use gRPC-Web through a proxy, the Connect protocol, or a REST/JSON gateway that translates (gRPC-Gateway, **transcoding**).
+- Load balancing needs care: gRPC keeps long-lived HTTP/2 connections, so a **layer 4** load balancer (which balances connections, not requests) sends everything from one client to one server. Use a **layer 7** balancer that understands requests (Envoy, a service mesh) or client-side balancing.
 
 ### Cross-cutting API concerns
 
-- **Pagination:** cursor-based (opaque `next` token, stable under inserts) over offset for large or changing collections.
-- **Idempotency:** `Idempotency-Key` header on POSTs that create or charge; server stores key → result for a window and replays it on retry.
-- **Concurrency:** `ETag` + `If-Match` → `412 Precondition Failed` on conflicting updates (optimistic locking).
-- **Versioning and evolution:** additive changes only within a version; tolerant readers (ignore unknown fields); deprecation with `Deprecation`/`Sunset` headers and timelines.
-- **Rate limiting** with clear headers and `429`.
-- **Security:** OAuth 2.0 / OIDC access tokens, scopes, object-level authorisation on every request (OWASP API Security Top 10's #1 is broken object-level authorisation).
-- **Observability:** correlation/trace headers, per-endpoint RED metrics.
+- **Pagination:** prefer **cursor-based** pagination (an opaque "next page" token that stays correct even when new items are inserted) over **offset** pagination ("skip 200, take 50") for large or changing collections.
+- **Idempotency:** an `Idempotency-Key` header on POSTs that create something or charge money. The server stores each key with its result for a period, and returns the stored result if the same key arrives again.
+- **Concurrency:** `ETag` (a version id for the resource) with `If-Match` gives `412 Precondition Failed` when someone else changed the resource first (**optimistic locking**).
+- **Versioning and evolution:** only additive changes within a version; **tolerant readers** (clients ignore fields they don't recognise); and deprecation with the `Deprecation` and `Sunset` headers and published timelines.
+- **Rate limiting** with clear headers, and `429` when the limit is reached.
+- **Security:** OAuth 2.0 / OIDC access tokens with **scopes** (named permissions), and **object-level authorisation** on every request: checking that this caller may access *this* order, not just orders in general. Its absence (broken object-level authorisation) is number 1 in the OWASP API Security Top 10.
+- **Observability:** correlation and trace headers, and per-endpoint **RED metrics** (rate, errors, duration).
 
 ### Worked example: implementing idempotency keys
 
-A `POST /payments` endpoint that clients can retry safely. The key's lifecycle is stored in PostgreSQL:
+**The problem:** a client sends `POST /payments`, the network drops, and the client doesn't know whether the payment happened. If it retries, the customer might be charged twice. An **idempotency key** (a unique id the client generates for each payment and sends with every attempt) lets the server recognise a retry and return the original result. The key's lifecycle is stored in PostgreSQL:
 
 ```sql
 CREATE TABLE idempotency_keys (
@@ -154,7 +173,7 @@ export async function createPayment(req: ApiRequest): Promise<ApiResponse> {
     return { status: row.response_code, body: row.response_body, headers: { 'Idempotent-Replayed': 'true' } };
   }
 
-  // Pass a key downstream too: the provider deduplicates if we call it twice.
+  // Pass a key downstream too: the payment provider (PSP) deduplicates if we call it twice.
   const charge = await psp.charges.create(
     { amountMinor: req.body.amountMinor, currency: req.body.currency },
     { idempotencyKey: `${req.clientId}:${key}` },
@@ -177,6 +196,8 @@ What each piece protects against:
 - **Expire keys** after a window such as 24 hours, with a scheduled delete.
 
 ## How It Works
+
+A decision flow for choosing an API style, starting from who the consumers are.
 
 ```mermaid
 flowchart TD
@@ -229,16 +250,16 @@ sequenceDiagram
 |---|---|---|---|
 | REST/JSON | Universal, HTTP caching, simple, great tooling (OpenAPI) | Over/under-fetching, many round-trips for nested data, loose typing without discipline | Public APIs, CRUD-ish resources, cross-org integration |
 | GraphQL | Client-shaped responses, one round-trip, strong schema, introspection, federation | Server complexity, N+1, caching and rate limiting harder, field-level authz, query cost attacks | Multiple first-party clients over rich, connected data |
-| gRPC | Strong contracts, compact binary, streaming, deadlines, codegen in many languages | Browser support needs proxies, harder to debug by hand, LB considerations | Internal microservices, high-throughput or streaming |
+| gRPC | Strong contracts, compact binary, streaming, deadlines, code generation in many languages | Browser support needs proxies, harder to debug by hand, load-balancing considerations | Internal microservices, high-throughput or streaming |
 | Webhooks | Push notifications to third parties, simple for consumers | Delivery guarantees, security (signing), retries, consumer downtime | Partner integrations, event notification |
 | Async messaging | Decoupling, buffering, fan-out | Eventual consistency, ops complexity | Internal events between domains |
 
 ## Common Pitfalls & Anti-patterns
 
-- **RPC over REST in disguise** — `POST /getOrder`, `POST /updateOrderStatus` for everything; loses caching and HTTP semantics.
+- **RPC over REST in disguise** — `POST /getOrder`, `POST /updateOrderStatus` for everything (**RPC**, remote procedure call style, using HTTP as a pipe). It loses caching and HTTP's meaning.
 - **200 OK with an error body** in REST — breaks clients, monitoring and retries.
 - **Leaking the database schema** as the API — every column change becomes a breaking change.
-- **Chatty APIs** — clients making 30 calls per screen; fix with resource design, BFFs or GraphQL.
+- **Chatty APIs** — clients making 30 calls per screen. Fix it with better resource design, **BFFs** (backends for frontends: an API layer built for one client app) or GraphQL.
 - **No pagination limits** — `GET /orders` returning 2 million rows.
 - **GraphQL without cost limits** — deeply nested queries take down the database.
 - **Authorising only at the gateway** — missing object-level checks (`GET /orders/123` for someone else's order).
@@ -271,7 +292,7 @@ REST is an architectural style (Fielding): resources with stable identifiers, a 
 - Uses **HTTP features**: caching headers (`Cache-Control`, `ETag`), conditional requests, content negotiation.
 - Has a documented contract (OpenAPI).
 
-Few APIs implement full HATEOAS; that's fine, but consistency and correct HTTP semantics matter.
+Few APIs implement full **HATEOAS** (responses include links telling the client what it can do next); that's fine, but consistency and correct HTTP semantics matter.
 
 **What the interviewer is looking for:**
 Resources, method semantics, status codes, statelessness, caching — pragmatic rather than dogmatic.
@@ -387,7 +408,7 @@ Additive evolution first, trade-offs between mechanisms, and a deprecation polic
 
 **Model answer:**
 - **Offset/limit** (`?offset=200&limit=50`): simple, supports jumping to page N, but slow at high offsets (DB scans and discards rows) and **unstable** when items are inserted/deleted (duplicates or skips).
-- **Cursor/keyset** pagination: the server returns an opaque cursor encoding the sort key of the last item (`created_at, id`); the next query is `WHERE (created_at, id) < (:ts, :id) ORDER BY created_at DESC, id DESC LIMIT 50`. Fast with an index at any depth and stable under concurrent inserts. Can't jump to arbitrary pages — usually fine for feeds and APIs.
+- **Cursor or keyset** pagination: the server returns an opaque cursor encoding the sort key of the last item (`created_at, id`), and the next query continues from that point: `WHERE (created_at, id) < (:ts, :id) ORDER BY created_at DESC, id DESC LIMIT 50`. Fast with an index at any depth and stable under concurrent inserts. Can't jump to arbitrary pages — usually fine for feeds and APIs.
 
 Design details:
 - Opaque cursors (base64 of the key) so you can change implementation.
@@ -521,8 +542,8 @@ ETag/If-Match mechanics, the conditional update in the DB, 412/428, and alternat
 
 **Model answer:**
 Aim for **consistency and safety without a review bottleneck**:
-- **API guidelines** (short, opinionated): naming, resource design, error format (Problem Details), pagination, versioning and deprecation policy, auth scopes, idempotency, date/money formats. Borrow from published guides (Zalando, Microsoft, Google AIP).
-- **Design-first with contracts in the repo:** OpenAPI/Protobuf/GraphQL schemas reviewed in PRs; **automated linting** (Spectral for OpenAPI, `buf lint` for Protobuf, GraphQL schema linting) enforces the guidelines in CI.
+- **API guidelines** (short, opinionated): naming, resource design, error format (Problem Details), pagination, versioning and deprecation policy, auth scopes, idempotency, date and money formats. Borrow from published guides (Zalando, Microsoft, Google AIP).
+- **Design-first, with contracts in the repository:** OpenAPI, Protobuf and GraphQL schemas reviewed in pull requests, and **automated linting** (Spectral for OpenAPI, `buf lint` for Protobuf, GraphQL schema linting) enforcing the guidelines in CI.
 - **Breaking-change detection** in CI (`oasdiff`, `buf breaking`, GraphQL schema diff) blocks unintended breaks; intentional breaks require the versioning/deprecation process.
 - **API catalogue** (Backstage, an API portal) listing every API, owner, lifecycle stage, docs and consumers.
 - **Gateway / platform capabilities:** authentication, rate limiting, analytics, and consumer identification — so usage per client is visible before deprecating anything.
@@ -547,10 +568,10 @@ Guidelines + automation (lint, breaking-change detection), a catalogue, gateway-
 **Model answer:**
 - **Style:** REST + JSON with an OpenAPI spec (lowest barrier for partners), plus **webhooks** for events; consider a GraphQL API later if partners need flexible queries.
 - **Resource model** based on stable business concepts, not internal services or tables; consistent naming and formats (ISO 8601 times in UTC, money as minor units + currency, opaque string ids with prefixes like `ord_`).
-- **Auth:** OAuth 2.0 (client credentials for server-to-server, authorisation code + PKCE for user-delegated access), granular scopes, short-lived tokens; API keys only for low-risk cases.
+- **Auth:** OAuth 2.0 (the **client credentials** flow for server-to-server calls, and **authorisation code with PKCE** when a user grants an app access), granular scopes, and short-lived tokens. API keys only for low-risk cases.
 - **Reliability features:** idempotency keys on creates, cursor pagination, ETags, rate limits with headers, Problem Details errors with stable `type`s, correlation ids.
 - **Versioning:** a published compatibility and deprecation policy (e.g. 12 months), dated or URI versions, changelog, `Sunset` headers, usage tracking per client.
-- **Webhooks:** signed (HMAC with timestamp to prevent replay), retries with backoff, idempotent event ids, event catalogue, a way to replay missed events.
+- **Webhooks** (HTTP calls you make to the partner's system when events happen): signed with **HMAC** (a keyed hash the partner can verify), including a timestamp to prevent **replay** (an attacker resending an old message); retries with backoff; idempotent event ids; an event catalogue; and a way to replay missed events.
 - **Developer experience:** sandbox environment, interactive docs, SDKs generated from the spec, quickstarts, status page.
 - **Security and abuse:** object-level authorisation on every request, input validation, per-client quotas, anomaly monitoring, audit logs.
 
@@ -627,7 +648,7 @@ Expand-and-contract, consumer visibility, generous communication, migration supp
 - **At-least-once delivery** with exponential backoff + jitter over hours/days (e.g. up to 3 days), per-endpoint queues so one slow consumer doesn't block others, and circuit breaking for endpoints that keep failing (with notifications to the owner).
 - **Signing:** HMAC-SHA256 over timestamp + body with a per-endpoint secret; include the timestamp header and reject old timestamps to prevent replay; support secret rotation (two valid secrets during rotation).
 - **Payload design:** event id (for idempotency), type, created time, API version, and either a thin payload (consumer fetches details via API) or a full snapshot; document ordering is not guaranteed — include versions/timestamps.
-- **Security:** HTTPS only, verify endpoint ownership, block private IP ranges to avoid SSRF from your infrastructure, limit payload size.
+- **Security:** HTTPS only, verify that the customer owns the endpoint, block private IP ranges to avoid **SSRF** (server-side request forgery: tricking your servers into calling internal systems), and limit payload size.
 - **Operability:** delivery logs visible to customers, manual and automatic **replay** of missed events, a test-event button, metrics per endpoint, and a dead-letter state.
 
 **Consumer guidance:** verify signatures, respond 2xx fast and process asynchronously, de-duplicate by event id, tolerate out-of-order delivery.
@@ -750,7 +771,7 @@ Each option puts the operational burden in a different place:
 |---|---|---|---|
 | **Webhooks** | You POST each event to the partner's endpoint | Most partners. Simple to consume, near real time | You run delivery: retries, backoff, signing, per-endpoint isolation, replay. Partners need a public endpoint |
 | **Event feed (polling)** | `GET /events?after=cursor` returns events in order | Partners behind firewalls, batch integrations, recovery after outages | Polling load and latency. You keep a durable, ordered event log per tenant |
-| **Streaming** (SSE, WebSockets, gRPC streams) | Partner holds a connection and receives events | Low-latency dashboards and trading-style use cases | Long-lived connections at scale, reconnection and resume logic |
+| **Streaming** (**SSE**, server-sent events; WebSockets; gRPC streams) | Partner holds a connection open and receives events | Low-latency dashboards and trading-style use cases | Long-lived connections at scale, reconnection and resume logic |
 | **Cloud event bus** (for example, partner event sources on a cloud provider) | Events delivered into the partner's own cloud account | Partners already on that cloud | Ties integration to one provider |
 
 My default is **webhooks plus an event feed behind them**:

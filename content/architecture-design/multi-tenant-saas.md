@@ -6,19 +6,39 @@ tags: [saas, multi-tenancy, isolation, architecture]
 level: Architect
 estimatedMinutes: 75
 related: [architecture-patterns, data-modelling, authentication-authorisation, finops]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Multi-tenancy is a set of **isolation choices made per layer**: compute, data, network, identity and operations. Each layer can be **silo** (dedicated per tenant), **pool** (shared) or a **bridge** mix. The right answer is usually *pooled by default, siloed where a tier, regulation or noisy neighbour demands it*.
-- **Tenant context** must flow through every request, job, event, log line and metric, and be **enforced at the data layer**, for example with PostgreSQL row-level security. A missing `WHERE tenant_id = …` is a data breach, not a bug.
-- Separate the **control plane** (onboarding, tiers, billing, configuration, tenant lifecycle) from the **application plane** (the product). Automate tenant provisioning end to end.
-- **Noisy neighbours** are the main pooled-model risk. Use per-tenant quotas and rate limits, workload isolation for heavy jobs, and cells or dedicated capacity for the largest tenants.
-- Make everything **tenant-aware**: cost per tenant, SLOs per tier, per-tenant migrations and deployments, data residency, and offboarding with provable deletion.
+- A **multi-tenant SaaS** product serves many customer organisations (**tenants**) from one system. Multi-tenancy is a set of **isolation choices made per layer**: compute, data, network, identity and operations. Each layer can be **silo** (dedicated to one tenant), **pool** (shared by all) or a **bridge** (a mix). The right answer is usually *pooled by default, siloed where a pricing tier, a regulation or a **noisy neighbour** (one tenant hogging shared resources) demands it*.
+- **Tenant context** (which tenant a request belongs to) must flow through every request, job, event, log line and metric, and be **enforced at the data layer**, for example with PostgreSQL **row-level security**. A missing `WHERE tenant_id = …` is a data breach, not a bug.
+- Separate the **control plane** (onboarding, tiers, billing, configuration, the tenant's lifecycle) from the **application plane** (the product itself). Automate setting up new tenants end to end.
+- **Noisy neighbours** are the main risk of pooling. Use per-tenant quotas and rate limits, separate capacity for heavy jobs, and **cells** or dedicated capacity for the largest tenants.
+- Make everything **tenant-aware**: cost per tenant, **SLOs** (reliability targets) per tier, per-tenant migrations and deployments, **data residency** (keeping data in a required country), and offboarding with provable deletion.
 
 ## Core Concepts
+
+### Why this matters
+
+An HR software company serves 1,800 customer companies from one shared database. A developer ships a new report endpoint and forgets one filter. For 40 minutes, customers can see other companies' payroll data. Separately, one large customer's nightly import slows the product down for everyone else every evening. Both are classic multi-tenancy failures. Multi-tenant architecture is about getting the economics of sharing without these risks: strong isolation, fairness between tenants, and operations that work across thousands of them.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Tenant | One customer organisation using a shared SaaS product. |
+| Multi-tenant | One system serving many tenants, rather than a separate copy per customer. |
+| Silo / pool / bridge | **Silo**: dedicated resources per tenant. **Pool**: shared resources. **Bridge**: a mix by layer or by tier. |
+| Tenant context | The identity of the tenant a request or job belongs to, carried through the whole system. |
+| Row-level security (RLS) | A database feature that filters every query automatically so each tenant only sees its own rows. |
+| Noisy neighbour | A tenant whose heavy usage slows down others on shared infrastructure. |
+| Control plane / application plane | The **control plane** manages tenants (sign-up, plans, billing). The **application plane** is the product that serves them. |
+| Cell | A complete, isolated copy of the application serving a subset of tenants, which limits how many one failure affects. |
+| Tier / entitlement | A **tier** is a pricing plan. **Entitlements** are the features and limits that plan includes. |
+| Data residency | A requirement that a tenant's data stays in a particular country or region. |
+| Offboarding | Removing a departing tenant, including exporting and provably deleting its data. |
 
 ### Isolation models
 
@@ -36,9 +56,13 @@ Choose per layer. A common shape: pooled compute and pooled databases with row-l
 - The **control plane** owns tenants as entities: sign-up and onboarding, tier and plan, feature entitlements, identity provider configuration, provisioning of tenant resources, metering and billing, suspension and offboarding. It's built once and serves every tenant.
 - The **application plane** is the product itself, which reads tenant context and entitlements and enforces isolation.
 
-Tenant onboarding should be one automated workflow (often a Step Functions or Durable Functions orchestration), not a runbook: create the tenant record, set up identity, provision siloed resources if the tier needs them, seed configuration, register billing, and send the welcome email.
+Tenant onboarding should be one automated workflow (often orchestrated with AWS Step Functions or Azure Durable Functions), not a **runbook** of manual steps: create the tenant record, set up identity, create siloed resources if the tier needs them, seed configuration, register billing, and send the welcome email.
 
 ### Tenant context
+
+**The problem:** every query, message and log line must know which tenant it's for. If any piece of code has to work that out for itself, one of them will eventually get it wrong.
+
+The solution is to establish the tenant once, at the edge of each request, from the verified login token, and carry it automatically everywhere. In Node.js, **`AsyncLocalStorage`** holds a value for the duration of one request, across all the asynchronous calls it makes:
 
 ```ts
 // Resolve tenant once at the edge of the request, then carry it everywhere.
@@ -63,11 +87,11 @@ export const currentTenant = () => {
 };
 ```
 
-Propagate it in message headers and job payloads, and add `tenant_id` to every log line, trace span and metric (as a log and trace attribute; as a metric label only if tenant count is small enough for your metrics cardinality budget).
+Propagate it in message headers and job payloads, and add `tenant_id` to every log line, trace span and metric. Add it to metrics as a label only if the number of tenants is small enough: each distinct label value creates a separate time series, which drives monitoring cost (its **cardinality**).
 
 ### Enforcing isolation in the data layer
 
-Application-level filtering alone relies on every query being written correctly. Add a second layer:
+Application-level filtering alone relies on every query being written correctly. Add a second layer: **row-level security** makes the database itself apply the tenant filter to every query, so a forgotten `WHERE` clause can't leak data.
 
 ```sql
 -- PostgreSQL row-level security: the database enforces the tenant filter.
@@ -90,9 +114,9 @@ export async function withTenantTx<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
 }
 ```
 
-The application connects with a role that doesn't have `BYPASSRLS` and isn't a superuser. Admin and cross-tenant jobs use a separate, audited role.
+The second snippet sets the tenant for one transaction only (`true` means "local to this transaction"), which is safe even when database connections are shared between requests through a **connection pool**. The application connects with a database role that doesn't have `BYPASSRLS` and isn't a superuser, so it can't skip the policy. Admin and cross-tenant jobs use a separate, audited role.
 
-Other stores: partition keys that start with the tenant id (DynamoDB, Cosmos DB), per-tenant prefixes with IAM conditions on object storage (`s3:prefix` matching `${aws:PrincipalTag/tenant}`), and per-tenant encryption keys where customers require them.
+Other stores: **partition keys** that start with the tenant id (DynamoDB, Cosmos DB), per-tenant folder prefixes in object storage with IAM conditions that match the caller's tenant (`s3:prefix` matching `${aws:PrincipalTag/tenant}`), and per-tenant encryption keys where customers require them.
 
 ### Worked example: what RLS does on one pooled connection
 
@@ -113,7 +137,7 @@ Compare this with a session-level `SET app.tenant_id = '<globex>'`. The setting 
 ### Noisy neighbours and fairness
 
 - **Rate limits and quotas per tenant** (and per tier) at the API gateway, plus concurrency limits for expensive operations.
-- **Fair queuing for background work**: per-tenant queues or weighted scheduling, so one tenant's 2-million-row import doesn't delay everyone else's jobs.
+- **Fair queuing for background work**: per-tenant queues, or **weighted scheduling** (taking jobs from each tenant in turn, in proportion to its share), so one tenant's 2-million-row import doesn't delay everyone else's jobs.
 - **Separate pools** for heavy workloads (reporting, exports), and read replicas for analytics.
 - **Placement**: move tenants that outgrow the pool to a dedicated cell or silo, which needs tenant migration tooling.
 - **Visibility**: per-tenant resource usage, so you know who the neighbours are.
@@ -121,22 +145,24 @@ Compare this with a session-level `SET app.tenant_id = '<globex>'`. The setting 
 ### Tiers, metering and cost
 
 - **Tiers** combine entitlements (features), limits (users, storage, API calls) and isolation (pooled or dedicated). Store entitlements in the control plane and check them through a single service or library, not scattered `if (tier === 'enterprise')` checks.
-- **Metering**: record billable usage events per tenant (API calls, storage, compute minutes) reliably and idempotently, feeding billing.
+- **Metering**: record billable usage events per tenant (API calls, storage, compute minutes) reliably and **idempotently** (so a retried event isn't counted twice), feeding billing.
 - **Cost per tenant**: allocate shared infrastructure costs using usage signals (requests, storage, CPU time) plus direct costs of siloed resources. It tells you whether each tier is profitable and which tenants need repricing or optimisation.
 
 ### Operating a multi-tenant fleet
 
-- **Deployments**: the same version everywhere if possible. Roll out progressively by cell or tenant cohort (internal tenants first, then small tenants, then enterprise).
-- **Migrations**: in pooled databases, schema changes affect everyone at once, so use expand/contract. In siloed databases, run them across hundreds of databases with orchestration, tracking per-tenant status and retrying failures.
+- **Deployments**: the same version everywhere if possible. Roll out progressively by cell or **cohort** (group) of tenants: internal tenants first, then small tenants, then enterprise.
+- **Migrations**: in pooled databases, schema changes affect everyone at once, so use **expand and contract** (add the new structure, migrate, then remove the old one, so old and new code both work throughout). In siloed databases, run them across hundreds of databases with orchestration, tracking each tenant's status and retrying failures.
 - **SLOs per tier**, and tenant-aware alerting: an outage for one large tenant can be invisible in fleet-wide averages.
 - **Support tooling**: safe, audited ways to view a tenant's configuration and data (with consent and logging) instead of ad-hoc database access.
-- **Offboarding**: export data, then delete it across databases, object stores, search indexes, caches, logs and backups (or crypto-shred per-tenant keys), and produce evidence of deletion.
+- **Offboarding**: export the tenant's data, then delete it across databases, object stores, search indexes, caches, logs and backups (or **crypto-shred** it by destroying the tenant's own encryption key, which makes all its encrypted data unreadable), and produce evidence of deletion.
 
 ### Data residency
 
-Tenants in regulated markets may require data to stay in a region. That usually means **regional stamps** (a full deployment of the application plane per region) with a global control plane that holds minimal metadata, and routing tenants to their home region at login. Cross-region features (global search, analytics) must respect residency.
+Tenants in regulated markets may require their data to stay in a region. That usually means **regional stamps** (a full deployment of the application plane in each region), with a global control plane that holds only minimal metadata, and routing each tenant to its home region at login. Features that span regions (global search, analytics) must respect residency.
 
 ## How It Works
+
+The overall shape: a global control plane managing tenants, and application planes per region and cell serving them. The sequence follows one request from login token to tenant-filtered database query.
 
 ### Control plane and pooled application plane
 
@@ -216,7 +242,7 @@ sequenceDiagram
 | Compute | Pooled services | Default | Fairness controls needed |
 | Compute | Dedicated deployment per tenant | Contractual isolation, custom versions (avoid if possible) | Operational sprawl, version drift |
 | Scale-out | Cells | Large fleets where blast radius matters | Routing, placement and migration tooling |
-| Keys | Per-tenant encryption keys (BYOK) | Enterprise demands, crypto-shredding on offboarding | Key management complexity and cost |
+| Keys | Per-tenant encryption keys (**BYOK**: bring your own key, where the customer controls the key) | Enterprise demands, crypto-shredding on offboarding | Key management complexity and cost |
 
 ## Common Pitfalls & Anti-patterns
 
@@ -476,7 +502,7 @@ Full coverage of copies, the backup problem and crypto-shredding, evidence, and 
 - **Enterprise**: pooled compute by default, dedicated databases (or a dedicated cell) for tenants with contractual isolation, residency or extreme scale, and bring-your-own-key encryption as an option.
 
 **Structure:**
-1. **Global control plane**: tenant registry (tier, region, cell, status), onboarding orchestration, entitlements, metering and billing, and identity configuration (per-tenant SSO via SAML or OIDC, and SCIM provisioning for enterprises).
+1. **Global control plane**: tenant registry (tier, region, cell, status), onboarding orchestration, entitlements, metering and billing, and identity configuration (per-tenant **SSO**, single sign-on with the customer's own login system, via the SAML or OIDC protocols, and **SCIM** provisioning, which creates and removes user accounts automatically, for enterprises).
 2. **Regional stamps** (EU, US, others as needed for residency), each containing **cells**. A cell is a complete copy of the application plane serving a few thousand small tenants or one or two large ones. A thin routing layer maps tenants to their cell.
 3. **Application plane**: stateless services with tenant context resolved at the gateway, per-tenant rate limits, fair job queues, and RLS in shared databases.
 4. **Data**: pooled databases per cell, dedicated databases for siloed tenants, tenant-prefixed object storage, and tenant-aware search (shared indexes with routing; dedicated for large tenants).
@@ -529,7 +555,7 @@ Replication filtered by tenant, verification, a short controlled cutover via the
 **Respond (as a SEV1 security incident):**
 1. Confirm and **contain**: disable the affected endpoint or feature (feature flag or gateway rule), flush any shared caches involved.
 2. **Scope**: which tenants' data was exposed, to whom, what data, and for how long? Use access logs, traces with tenant ids, and audit logs. Preserve evidence.
-3. **Legal and privacy**: involve the DPO and legal immediately. If personal data was exposed, GDPR's 72-hour notification clock may have started, and customer contracts usually require prompt notice.
+3. **Legal and privacy**: involve the **DPO** (data protection officer) and legal immediately. If personal data was exposed, **GDPR**'s 72-hour clock for notifying the regulator may have started, and customer contracts usually require prompt notice.
 4. **Communicate** honestly and promptly with affected customers.
 5. **Fix** the root defect and verify it.
 
@@ -753,8 +779,8 @@ No standing access, just-in-time grants with approval and expiry, impersonation 
 Work through options from cheapest to most expensive:
 1. **Configuration.** Workflows, fields, notifications and branding as per-tenant settings.
 2. **A product feature behind an entitlement.** The request often reveals a gap other customers have too. Build it properly and sell it as a tier or an add-on.
-3. **Custom fields.** Per-tenant field definitions stored as validated JSON (a JSONB column in PostgreSQL), with GIN or expression indexes for the few that need fast queries.
-4. **Extension points.** Webhooks, events, a public API, embedded app frameworks, or sandboxed scripts (for example WebAssembly or V8 isolates with time and memory limits).
+3. **Custom fields.** Per-tenant field definitions stored as validated JSON (a **JSONB** column in PostgreSQL, which stores JSON in a queryable binary form), with **GIN** indexes (a PostgreSQL index type for searching inside JSON) or expression indexes for the few fields that need fast queries.
+4. **Extension points.** **Webhooks** (HTTP calls to the customer's system when something happens), events, a public API, embedded app frameworks, or **sandboxed** scripts that can't harm the rest of the system (for example WebAssembly, or V8 isolates with time and memory limits).
 5. **Integrations outside the core.** Professional services build on the public API, so nothing tenant-specific lives in the product.
 
 **On versions:** offer **rollout rings** instead of pinning. Enterprise tenants can sit in a later ring (getting each release a week or two after everyone else), get advance notice of visible changes behind flags, and have change freezes around their critical periods. Every ring converges on the same version within a bounded lag.
