@@ -6,35 +6,66 @@ tags: [cloud, iaas, paas]
 level: Foundation
 estimatedMinutes: 45
 related: [azure, finops]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- Cloud is **on-demand, self-service, elastic infrastructure and services paid for by use**. The value isn't cheaper servers — it's speed, managed capabilities and elasticity.
-- Service models trade control for convenience: **IaaS → containers → PaaS → serverless → SaaS**. Move up the stack unless you have a reason not to.
-- Under the **shared responsibility model** the provider secures the cloud; you secure what you put in it (identity, data, configuration, code). Most cloud breaches are customer misconfigurations.
-- Design for failure using **regions and availability zones**: spread across AZs for high availability; use multiple regions for disaster recovery or latency, when justified.
-- Cost, security and reliability are architecture concerns from day one: landing zones, identity-first security, tagging, and the Well-Architected pillars.
+- **Cloud computing** means renting computing resources (servers, storage, databases, networks and ready-made services) from a provider such as AWS, Azure or Google Cloud. You get them **on demand**, set them up yourself, scale them up and down as needed, and **pay for what you use**. The real value isn't cheaper servers: it's speed, ready-made managed services, and **elasticity** (adding or removing capacity in minutes).
+- **Service models** trade control for convenience. From most control to least: **IaaS** (rented virtual machines) → containers → **PaaS** (a platform that runs your code) → **serverless** (functions that run on demand) → **SaaS** (complete applications). Move up the stack unless you have a reason not to.
+- Under the **shared responsibility model**, the provider secures the cloud itself, and you secure what you put in it: identities, data, configuration and code. Most cloud breaches come from customers' own misconfigurations.
+- Design for failure using **regions** (geographic locations) and **availability zones** (separate data centres within a region). Spread across zones for high availability. Use several regions for disaster recovery or to be close to users worldwide, when it's justified.
+- Cost, security and reliability are architecture concerns from day one: **landing zones** (pre-built, secure account setups), identity-first security, **tagging** resources by owner and purpose, and the **Well-Architected** review frameworks.
 
 ## Core Concepts
 
-### Essential characteristics (NIST definition)
+### Why this matters
 
-On-demand self-service, broad network access, resource pooling, rapid elasticity, measured service. The consequence for architects: infrastructure becomes **software** (APIs, infrastructure as code), capacity becomes a **variable cost**, and failure of individual components is **expected**.
+Before the cloud, getting a new server meant a purchase order, weeks of delivery and someone racking it in a data centre. Now a developer can create a database, a cluster of servers and a global content network in minutes, from code. That speed is the point. But it also means a single misconfigured setting can expose data to the internet, and a forgotten resource can quietly cost thousands a month. This topic covers the core building blocks and the decisions every cloud design starts with.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Virtual machine (VM) | A software-based computer running on shared physical hardware. |
+| IaaS / PaaS / SaaS | Infrastructure, Platform and Software "as a service": renting VMs, renting a platform that runs your code, or using a complete application. |
+| Serverless / FaaS | Running code as functions that start on demand, with no servers to manage (**FaaS**: functions as a service). |
+| Container | A lightweight, portable package of an application and everything it needs to run. |
+| Managed service | A service the provider operates for you, such as a managed database that's patched and backed up automatically. |
+| Region / availability zone (AZ) | A **region** is a geographic area with several data centres. An **AZ** is one of those data centres (or a group), with its own power and network. |
+| IAM | Identity and access management: who (people or software) may do what to which resources. |
+| Virtual network (VPC / VNet) | Your own private network inside the cloud, split into **subnets**. |
+| Egress | Data leaving the provider's network, such as downloads by users. Usually charged per GB. |
+| SLA | Service level agreement: the provider's availability promise, backed by service credits if missed. |
+| Infrastructure as code (IaC) | Defining cloud resources in version-controlled files (Terraform, Bicep, CloudFormation) instead of clicking in a console. |
+
+### Essential characteristics (the NIST definition)
+
+The US National Institute of Standards and Technology (NIST) defines cloud computing by five characteristics:
+- **On-demand self-service:** you create resources yourself, without asking anyone.
+- **Broad network access:** everything is reachable over the network.
+- **Resource pooling:** many customers share the same physical hardware.
+- **Rapid elasticity:** capacity grows and shrinks quickly with demand.
+- **Measured service:** usage is metered and billed.
+
+The consequences for architects: infrastructure becomes **software** (controlled through APIs and infrastructure as code), capacity becomes a **variable cost**, and individual components failing is **expected**, not exceptional.
 
 ### Service models
 
+Each model hands more of the work to the provider:
+
 | Model | You manage | Provider manages | Examples |
 |---|---|---|---|
-| IaaS | OS, runtime, app, data, scaling, patching | Hardware, virtualisation, network fabric | VMs (EC2, Azure VMs, Compute Engine) |
-| Containers (CaaS) | Container images, app, (cluster config) | Control plane, nodes (partly) | AKS, EKS, GKE, ECS, Azure Container Apps, Cloud Run |
-| PaaS | App and data | OS, runtime, scaling, patching | App Service, Elastic Beanstalk, managed DBs |
-| Serverless / FaaS | Functions and config | Everything else, scales to zero | Lambda, Azure Functions, Cloud Functions |
-| SaaS | Configuration and data | The whole application | Microsoft 365, Salesforce, Stripe |
+| **IaaS** (infrastructure as a service) | Operating system, runtime, app, data, scaling, patching | Hardware, virtualisation, network | VMs (AWS EC2, Azure VMs, Google Compute Engine) |
+| **Containers** (CaaS, containers as a service) | Container images, the app, and some cluster configuration | The **control plane** (the cluster's management layer), and partly the **nodes** (worker machines) | AKS, EKS, GKE (managed Kubernetes on Azure, AWS and Google), ECS, Azure Container Apps, Cloud Run |
+| **PaaS** (platform as a service) | The app and its data | Operating system, runtime, scaling, patching | Azure App Service, AWS Elastic Beanstalk, managed databases |
+| **Serverless / FaaS** | Functions and their configuration | Everything else. Scales to zero when idle | AWS Lambda, Azure Functions, Google Cloud Functions |
+| **SaaS** (software as a service) | Configuration and data | The whole application | Microsoft 365, Salesforce, Stripe |
 
 ### Shared responsibility
+
+**The problem:** when something goes wrong in the cloud, is it the provider's job or yours? The **shared responsibility model** draws the line:
 
 ```text
 Customer:  data • identities & access • application code • OS/runtime (IaaS) • network config • encryption choices
@@ -42,40 +73,42 @@ Shared:    patching (depends on model) • configuration of managed services •
 Provider:  physical data centres • hardware • hypervisor • global network • managed service internals
 ```
 
-The higher up the stack, the less you manage — but **identity, data and configuration are always yours**. Public storage buckets, over-privileged IAM roles and leaked access keys are the classic customer-side failures.
+(The **hypervisor** is the software that runs virtual machines on physical hardware.)
+
+The higher up the stack, the less you manage, but **identity, data and configuration are always yours**. The classic customer-side failures are storage left publicly readable, **over-privileged IAM roles** (identities allowed to do far more than they need) and leaked access keys.
 
 ### Global infrastructure
 
-- **Region:** a geographic area with multiple data centres (e.g. UK South, us-east-1). Choose by latency to users, data residency, service availability and price.
-- **Availability zone (AZ):** physically separate data centre(s) within a region with independent power, cooling and networking, connected by low-latency links. Deploying across AZs survives a data-centre failure.
-- **Edge locations / CDN PoPs:** cache content and terminate connections close to users.
-- **Paired regions** (Azure) or provider guidance on DR region choice.
+- **Region:** a geographic area with multiple data centres (for example "UK South" on Azure, or `us-east-1` on AWS). Choose by latency to users, **data residency** (laws on where data may be stored), which services are available there, and price.
+- **Availability zone (AZ):** one or more physically separate data centres within a region, each with independent power, cooling and networking, connected by fast links. Deploying across AZs survives the loss of a data centre.
+- **Edge locations**, also called CDN **points of presence (PoPs)**: smaller sites around the world that cache content and handle connections close to users.
+- **Paired regions** (Azure's term for a region's designated disaster-recovery partner), or the provider's guidance on choosing a second region.
 
 ### Storage types
 
-- **Block storage** (EBS, Managed Disks): a virtual disk attached to one VM; low latency; for databases and OS disks.
-- **File storage** (EFS, Azure Files): shared POSIX/SMB file systems mounted by many machines; for lift-and-shift apps needing shared files.
-- **Object storage** (S3, Blob Storage, GCS): HTTP-accessible objects in buckets/containers; virtually unlimited, cheap, durable (designed for very high durability across devices/AZs), tiered (hot, cool, archive); for static assets, backups, data lakes.
+- **Block storage** (AWS EBS, Azure Managed Disks): a virtual hard disk attached to one VM. Low latency. Used for databases and operating system disks.
+- **File storage** (AWS EFS, Azure Files): a shared network file system (using the **NFS** or **SMB** protocols) mounted by many machines. Used for older applications that need shared files.
+- **Object storage** (AWS S3, Azure Blob Storage, Google Cloud Storage): files ("objects") stored in **buckets** and accessed over HTTP. Practically unlimited, cheap and extremely durable (copies kept across devices and zones), with **tiers** from hot (frequently read) to archive (rarely read, cheapest). Used for images, backups and **data lakes** (large stores of raw data for analysis).
 
 ### Networking basics
 
-- **Virtual network (VPC/VNet)** with subnets (public/private), route tables, NAT gateways for outbound internet from private subnets.
-- **Security groups / NSGs:** stateful rules per resource or subnet, with inbound denied by default. AWS security groups are allow-only; Azure NSGs also support deny rules.
-- **Private endpoints / PrivateLink:** reach managed services (databases, storage) over private IPs instead of the public internet.
-- **Load balancers:** L4 (TCP) and L7 (HTTP with path routing, TLS termination, WAF).
-- **Hybrid connectivity:** site-to-site VPN or dedicated links (ExpressRoute, Direct Connect).
+- **Virtual network (VPC on AWS and Google, VNet on Azure):** your private network, divided into **subnets**. **Public** subnets hold things reachable from the internet (load balancers); **private** subnets hold applications and databases. **Route tables** decide where traffic goes, and a **NAT gateway** lets machines in private subnets reach the internet for outbound calls without being reachable from it.
+- **Security groups** (AWS) **and NSGs** (network security groups, Azure): firewall rules per resource or subnet, with incoming traffic denied unless allowed. They're **stateful**: replies to allowed traffic are let back in automatically. AWS security groups can only allow; Azure NSGs can also deny.
+- **Private endpoints / PrivateLink:** reach managed services (databases, storage) over private addresses inside your network instead of over the public internet.
+- **Load balancers** spread traffic across instances. **L4** load balancers work on network connections (TCP). **L7** load balancers understand HTTP, so they can route by URL path, decrypt HTTPS (**TLS termination**) and apply a **WAF** (web application firewall, which blocks common attacks).
+- **Hybrid connectivity** links the cloud to your own data centres: a **site-to-site VPN** over the internet, or a dedicated private line (Azure ExpressRoute, AWS Direct Connect).
 
 ### Pricing models
 
-- **On-demand / pay-as-you-go:** most flexible, highest unit price.
-- **Commitments:** reserved instances or savings plans for 1–3 years — significant discounts for steady baseline usage.
-- **Spot / preemptible:** deep discounts for interruptible capacity — batch jobs, CI runners, stateless workers with graceful shutdown.
-- **Serverless/per-request:** pay per invocation, GB-second or request — cheap at low/variable volume, can be expensive at sustained high volume.
-- Hidden costs: **data egress**, cross-AZ/cross-region traffic, NAT gateway processing, log ingestion, idle resources.
+- **On-demand / pay-as-you-go:** the most flexible, and the highest price per unit.
+- **Commitments:** **reserved instances** or **savings plans** commit you to a level of use for 1–3 years, in exchange for large discounts. Good for steady, predictable baseline usage.
+- **Spot / preemptible:** spare capacity at deep discounts, which the provider can take back at short notice. Good for batch jobs, CI build machines, and workers that can stop cleanly.
+- **Serverless / per-request:** pay per call, per request or per "GB-second" (memory multiplied by run time). Cheap at low or bursty volume, and can become expensive at constant high volume.
+- **Hidden costs:** **data egress**, traffic between zones and regions, NAT gateway processing fees, log storage, and idle resources nobody turned off.
 
 ### Well-Architected pillars
 
-AWS, Azure and Google publish similar frameworks: **operational excellence, security, reliability, performance efficiency, cost optimisation** (AWS and Google also have a **sustainability** pillar). Use them as review checklists for workloads.
+AWS, Azure and Google each publish a **Well-Architected Framework**: a checklist for reviewing a workload. The common pillars are **operational excellence, security, reliability, performance efficiency and cost optimisation**. AWS and Google also have a **sustainability** pillar. Use them as review checklists for each workload.
 
 ### Worked example: what does the SLA chain add up to?
 
@@ -99,11 +132,13 @@ Two design moves change the answer:
 2. **Add redundancy in parallel.** Two independent regions, each with load balancer, app and database (≈ 99.93% each), fail together only if both fail: 1 − (0.0007)² ≈ 99.99995%. But the CDN or global DNS in front is still one serial component, so the total is capped near **99.99%**. The global entry point becomes the limit.
 
 What this doesn't tell you:
-- **An SLA isn't a prediction.** It's a promise backed by service credits, usually a fraction of that service's bill, and it says nothing about your business's losses. Real availability is often better, sometimes worse.
+- **An SLA isn't a prediction.** It's a promise backed by **service credits** (a refund of part of that service's bill), and it says nothing about your business's losses. Real availability is often better, sometimes worse.
 - **Failures aren't independent.** A bad deploy, an expired certificate or a shared identity provider takes out "redundant" copies together. Most outages come from your own changes, which no provider SLA covers.
 - **Parallel redundancy only counts if failover works.** It has to be automatic, or at least tested, and the surviving side needs the capacity to take the full load.
 
 ## How It Works
+
+A highly available deployment in one region: a CDN and a load balancer in front, application instances in three availability zones, a database with a synchronous standby in a second zone, and backups copied to another region. The sequence shows what happens when one zone fails.
 
 High-availability web workload in one region across three AZs:
 
@@ -359,11 +394,11 @@ Knowledge of models, an ordered optimisation approach (rightsize before committi
 **Level:** Senior
 
 **Model answer:**
-- **Virtual network (VPC/VNet):** your private IP space in a region, split into **subnets** (public for load balancers/gateways, private for apps and data). Plan CIDR ranges to avoid overlaps with on-premises and other networks.
+- **Virtual network (VPC/VNet):** your private IP address space in a region, split into **subnets** (public for load balancers and gateways, private for apps and data). Plan the **CIDR ranges** (the blocks of addresses, written like `10.0.0.0/16`) so they don't overlap with your on-premises and other networks.
 - **Routing:** route tables; **NAT gateways** for outbound internet from private subnets; internet gateway for public subnets.
 - **Security:** security groups/NSGs (stateful rules, inbound denied by default; AWS security groups are allow-only, Azure NSGs also allow deny rules), network ACLs, firewalls in a hub; **WAF** on internet-facing L7 endpoints.
 - **Private access to services:** private endpoints/PrivateLink so databases, storage and other PaaS are reachable only from inside your network; disable public endpoints.
-- **Connectivity:** peering between VNets/VPCs, **hub-and-spoke** or transit gateways for many networks; VPN or dedicated circuits (ExpressRoute, Direct Connect) to on-premises.
+- **Connectivity:** **peering** (directly connecting two virtual networks), **hub-and-spoke** designs (a central "hub" network with shared services, connected to many "spoke" networks) or transit gateways for many networks; VPN or dedicated circuits (ExpressRoute, Direct Connect) to on-premises.
 - **DNS:** private DNS zones for internal names and private endpoints.
 - **Load balancing:** L4 and L7, regional and global (front doors/global accelerators).
 
@@ -436,10 +471,10 @@ Knowledge of the strategies, criteria for choosing per application, and portfoli
 **Level:** Senior
 
 **Model answer:**
-- **Human access via SSO** from the corporate IdP with MFA; no local cloud users; group-based role assignments.
+- **Human access via SSO** (single sign-on) from the corporate **IdP** (identity provider) with **MFA** (multi-factor authentication); no separate cloud user accounts; permissions assigned to groups.
 - **Least privilege:** start from minimal built-in roles, custom roles where needed; scope assignments to the smallest resource scope (resource group/project/account) rather than the whole organisation.
-- **Just-in-time privileged access:** admin rights requested, approved, time-bound and audited (e.g. Entra PIM, AWS IAM Identity Center with temporary elevation).
-- **Workload identities, not keys:** managed identities, IAM roles for service accounts, workload identity federation for CI/CD (OIDC from GitHub Actions to the cloud) — no long-lived secrets in code or pipelines.
+- **Just-in-time privileged access:** admin rights requested, approved, time-limited and audited (for example Microsoft Entra **PIM**, Privileged Identity Management, or AWS IAM Identity Center with temporary elevation).
+- **Workload identities, not keys:** software gets an identity from the platform instead of a stored password: managed identities on Azure, IAM roles for service accounts, and **workload identity federation** for CI/CD (short-lived **OIDC** tokens from GitHub Actions exchanged for cloud credentials). No long-lived secrets in code or pipelines.
 - **Secrets** that must exist live in a vault (Key Vault, Secrets Manager) with rotation.
 - **Guardrails:** organisation policies (deny public storage, restrict regions, require encryption), and separation of environments (prod in separate subscriptions/accounts).
 - **Detection:** audit logs centralised, alerts on risky actions (new admin assignments, key creation, policy changes), periodic access reviews.
@@ -489,14 +524,14 @@ A landing zone is the **pre-configured, governed foundation** into which workloa
 Components:
 - **Resource hierarchy:** management groups/organisational units → subscriptions/accounts per workload and environment (isolation, blast radius, cost separation).
 - **Identity:** SSO integration, role model, privileged access management, break-glass accounts.
-- **Policy guardrails:** deny public storage/databases, allowed regions, required encryption and tags, required diagnostic settings, approved SKUs — enforced by Azure Policy/AWS SCPs/Organisation Policies.
+- **Policy guardrails:** deny public storage and databases, restrict regions, require encryption, tags and diagnostic settings, and allow only approved **SKUs** (the provider's product sizes and tiers), enforced by Azure Policy, AWS **SCPs** (service control policies) or Google Organisation Policies.
 - **Networking:** hub-and-spoke or transit, central egress/firewall, private DNS, hybrid connectivity, IP address management.
 - **Security tooling:** central logging (activity, audit, flow logs) to a protected account, threat detection (Defender, GuardDuty, Security Command Center), vulnerability management.
 - **Cost management:** budgets, tagging, cost allocation, anomaly alerts.
 - **Automation:** everything defined in IaC; **subscription vending** — teams request a new environment and get a compliant one in minutes.
 - **Operations:** backup policies, monitoring baselines, patch management for IaaS.
 
-Use the provider's reference implementations (Azure Landing Zones/CAF, AWS Control Tower/Landing Zone Accelerator) as a starting point, adapted to your compliance needs.
+Use the provider's reference implementations (Azure Landing Zones and the **CAF**, Microsoft's Cloud Adoption Framework; AWS Control Tower and the Landing Zone Accelerator) as a starting point, adapted to your compliance needs.
 
 **What the interviewer is looking for:**
 The purpose (secure-by-default foundation), the key components, automation/vending, and use of reference implementations.
@@ -674,7 +709,7 @@ SLAs as credit-backed contracts, serial and parallel composition, the independen
 |---|---|---|
 | Provider-managed keys | The provider, invisibly | The default for most data |
 | **Customer-managed keys** (KMS, Key Vault) | You: rotation, key policy, disabling or deleting it | Regulatory requirements, separation of duties, the ability to revoke access ("crypto-shredding") |
-| Customer-provided or external keys (BYOK, HYOK, external key stores) | You, partly outside the provider | Strict sovereignty requirements, at a real cost in availability and complexity |
+| Customer-provided or external keys (**BYOK**, bring your own key; **HYOK**, hold your own key; external key stores) | You, partly outside the provider | Strict sovereignty requirements, at a real cost in availability and complexity |
 
 **How it works underneath:** **envelope encryption**. Data is encrypted with a data key, and the data key is encrypted with a key-encryption key that never leaves the KMS or HSM. That's why encrypting terabytes doesn't mean sending them to the KMS, and why disabling one key makes everything under it unreadable.
 
@@ -722,7 +757,7 @@ Repatriation can be right for some workloads, but the decision needs an honest c
 Record the analysis, its assumptions and the review date in an ADR, and revisit it, because both prices and the business change.
 
 **What the interviewer is looking for:**
-Workload-level analysis, a fair TCO including people and migration, optimised cloud baselines, and openness to a hybrid outcome.
+Workload-level analysis, a fair **TCO** (total cost of ownership) including people and migration, optimised cloud baselines, and openness to a hybrid outcome.
 
 **Follow-ups:**
 - Which three numbers would you need first?
