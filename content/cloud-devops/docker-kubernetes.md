@@ -6,19 +6,40 @@ tags: [containers, kubernetes]
 level: Senior
 estimatedMinutes: 90
 related: [cloud-fundamentals, observability-sre]
-lastReviewed: 2026-11-26
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
-- **Containers** package an application with its dependencies and run it as an isolated process using Linux namespaces and cgroups — lightweight compared with VMs, but sharing the host kernel.
-- Good images are **small, reproducible, non-root, multi-stage builds** with pinned bases, rebuilt regularly for patches.
-- **Kubernetes** is a declarative orchestrator: you describe desired state (Deployments, Services, ConfigMaps…) and controllers continuously reconcile reality towards it.
-- Production readiness depends on details: **resource requests/limits**, **readiness/liveness/startup probes**, **graceful shutdown**, PodDisruptionBudgets, autoscaling, network policies and security contexts.
-- Kubernetes is powerful but **operationally expensive**. Use managed services, a paved-road platform, or simpler container platforms unless you need its flexibility.
+- **Containers** package an application with its dependencies and run it as an isolated process, using Linux **namespaces** (which give the process its own view of files, network and processes) and **cgroups** (which cap its CPU and memory). They're lightweight compared with **VMs** (virtual machines), but share the host's operating-system **kernel**.
+- Good **images** (the packaged, read-only templates containers start from) are **small, reproducible, non-root** (not running as the all-powerful root user) and built in **multiple stages**, with pinned base images, rebuilt regularly for security patches.
+- **Kubernetes** is a declarative **orchestrator** (it runs and manages containers across many machines): you describe the desired state (Deployments, Services, ConfigMaps…) and **controllers** continuously **reconcile** reality towards it.
+- Production readiness depends on details: **resource requests and limits**, **probes** (health checks: readiness, liveness, startup), **graceful shutdown**, PodDisruptionBudgets, autoscaling, network policies and security contexts.
+- Kubernetes is powerful but **operationally expensive**. Use managed services, a **paved-road** platform (a supported, ready-made way of doing things), or simpler container platforms unless you need its flexibility.
 
 ## Core Concepts
+
+### Why this matters
+
+"It works on my machine" used to be the most common deployment problem: the server had a different library version, operating system or configuration. Containers fixed that by shipping the application together with everything it needs. Once a company runs hundreds of containers across dozens of machines, something has to decide where each one runs, restart it when it crashes, route traffic to it and roll out new versions safely. That's Kubernetes. It's now the default platform for many organisations, and most of its production incidents come from a handful of misunderstood settings, which this topic explains.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Container / image | A running, isolated process with its own files / the packaged template it starts from. |
+| Registry | A server that stores images, such as Docker Hub or a cloud registry. |
+| Kubernetes (K8s) | An orchestrator that runs containers across a cluster of machines and keeps them in the desired state. |
+| Cluster / node | A group of machines managed together / one machine in it. |
+| Control plane | The cluster's management components: API server, scheduler, controllers and the etcd database. |
+| Pod | The smallest unit Kubernetes runs: one or more containers sharing a network address. |
+| Deployment | An object that keeps a set number of identical pods running and rolls out new versions. |
+| Service | A stable address that routes traffic to the current healthy pods. |
+| Request / limit | The CPU and memory reserved for a container / the most it may use. |
+| Probe | A health check Kubernetes runs against a container (readiness, liveness, startup). |
+| Manifest | A YAML file describing Kubernetes objects. |
+| Controller / reconciliation | A loop that compares desired and actual state / the act of making them match. |
 
 ### Containers vs virtual machines
 
@@ -28,9 +49,9 @@ status: complete
 | Startup | Milliseconds–seconds | Seconds–minutes |
 | Size | MBs | GBs |
 | Density | High | Lower |
-| Security boundary | Weaker (kernel shared); harden or use sandboxed runtimes (gVisor, Kata) for untrusted code | Stronger |
+| Security boundary | Weaker (kernel shared); harden or use **sandboxed runtimes** (gVisor, Kata Containers, which add an extra isolation layer) for untrusted code | Stronger |
 
-Images follow the **OCI** standard: layered filesystems plus metadata, stored in registries and identified by immutable digests.
+Images follow the **OCI** (Open Container Initiative) standard: **layered** filesystems (each build step adds a layer, and unchanged layers are reused) plus metadata, stored in registries and identified by immutable **digests** (content hashes such as `sha256:3f1c…`).
 
 ### Dockerfile best practices
 
@@ -54,34 +75,36 @@ CMD ["dist/server.js"]
 
 - **Multi-stage builds** keep build tools out of runtime images.
 - **Order layers** from least to most frequently changing for cache efficiency.
-- **Minimal bases** (distroless, slim) — fewer CVEs; pin by digest in production.
-- **Non-root user**, no secrets in layers (use build secrets), `.dockerignore`.
-- **One process per container**; log to stdout/stderr; handle SIGTERM.
+- **Minimal bases** (**distroless** images, containing only the runtime and no shell or package manager, or **slim** variants) — fewer known vulnerabilities (CVEs); pin by digest in production.
+- **Non-root user**, no secrets in layers (use build secrets), and a `.dockerignore` file to keep local files out of the build.
+- **One process per container**; log to stdout/stderr; handle **SIGTERM** (the signal asking a process to shut down).
 
 ### Kubernetes architecture
 
-- **Control plane:** API server (all interactions), etcd (state), scheduler (places pods on nodes), controller manager (reconciliation loops); managed by the cloud in AKS/EKS/GKE.
-- **Nodes:** kubelet (runs pods), container runtime (containerd/CRI-O — Docker Engine's dockershim was removed in v1.24), kube-proxy or eBPF data plane (networking), CNI plugin (pod networking), CSI drivers (storage).
+- **Control plane:** the **API server** (every interaction goes through it), **etcd** (the key-value database holding cluster state), the **scheduler** (places pods on nodes) and the **controller manager** (runs the reconciliation loops). Cloud providers manage it for you in **AKS, EKS and GKE** (Azure's, AWS's and Google's managed Kubernetes).
+- **Nodes:** the **kubelet** (the agent that runs pods on each node), a **container runtime** (containerd or CRI-O; Docker Engine's dockershim was removed in v1.24), **kube-proxy** or an **eBPF** data plane (in-kernel networking programs) for service networking, a **CNI** plugin (Container Network Interface, for pod networking) and **CSI** drivers (Container Storage Interface, for storage).
 
 ### Core objects
 
 | Object | Purpose |
 |---|---|
-| Pod | One or more containers sharing network/storage; the scheduling unit; ephemeral |
-| Deployment → ReplicaSet | Stateless workloads; rolling updates and rollbacks |
-| StatefulSet | Stable identities and persistent volumes per replica (databases, brokers) |
+| Pod | One or more containers sharing network and storage; the unit the scheduler places; **ephemeral** (replaced, not repaired) |
+| Deployment → ReplicaSet | **Stateless** workloads (keeping no data locally); rolling updates and rollbacks. A Deployment manages ReplicaSets, which keep the right number of **replicas** (identical pods) running |
+| StatefulSet | Stable identities and **persistent volumes** (storage that outlives the pod) per replica (databases, message brokers) |
 | DaemonSet | One pod per node (log shippers, agents) |
 | Job / CronJob | Run-to-completion and scheduled tasks |
-| Service | Stable virtual IP/DNS for a set of pods (ClusterIP, NodePort, LoadBalancer) |
+| Service | Stable virtual IP address and DNS name for a set of pods (types: ClusterIP for inside the cluster, NodePort and LoadBalancer for outside traffic) |
 | Ingress / Gateway API | HTTP routing from outside the cluster; Gateway API is the newer, more expressive standard (the Ingress API is frozen, and the popular Ingress NGINX controller was retired in March 2026) |
-| ConfigMap / Secret | Configuration and sensitive values (Secrets are only base64-encoded by default — enable encryption at rest or use external stores) |
+| ConfigMap / Secret | Configuration and sensitive values (Secrets are only **base64-encoded** by default, which is not encryption — enable encryption at rest or use external stores) |
 | PersistentVolumeClaim | Request for storage |
 | HorizontalPodAutoscaler | Scale replicas on metrics |
-| PodDisruptionBudget | Limit voluntary disruptions (drains, upgrades) |
+| PodDisruptionBudget | Limit **voluntary disruptions** (planned ones, such as **draining** a node for an upgrade) so enough pods stay up |
 | NetworkPolicy | Allowed traffic between pods |
-| CustomResourceDefinition + Operator | Extend the API with your own resources and controllers |
+| CustomResourceDefinition + Operator | Extend the API with your own resources and controllers; an **operator** encodes how to run a specific system, such as a database |
 
 ### Example deployment (production-minded)
+
+The manifest below shows the settings this topic discusses: rolling updates that never reduce capacity, spreading pods across **zones** (separate data centres), a pinned image digest, resource requests and limits, the three probes, a locked-down security context, and a short pause before shutdown. In resource values, `250m` means 250 **millicores** (a quarter of a CPU) and `256Mi` means 256 **mebibytes** of memory.
 
 ```yaml
 apiVersion: apps/v1
@@ -123,13 +146,13 @@ spec:
 
 ### Resources, QoS and scheduling
 
-- **Requests** reserve capacity for scheduling; **limits** cap usage. CPU over the limit is **throttled**; memory over the limit is **OOM-killed**.
-- **QoS classes:** Guaranteed (requests = limits), Burstable, BestEffort (none) — affects eviction order under node pressure.
-- Over-requesting wastes money (nodes look full but idle); under-requesting causes noisy neighbours and evictions. Right-size from metrics (VPA recommendations).
+- **Requests** reserve capacity for scheduling; **limits** cap usage. CPU over the limit is **throttled** (slowed down); memory over the limit is **OOM-killed** (terminated for running out of memory).
+- **QoS classes** (quality of service): Guaranteed (requests = limits), Burstable (requests below limits), BestEffort (none set) — this decides which pods are **evicted** (removed) first when a node runs short.
+- Over-requesting wastes money (nodes look full but idle); under-requesting causes **noisy neighbours** (pods slowing each other down) and evictions. Right-size from metrics, for example with recommendations from the **VPA** (Vertical Pod Autoscaler).
 
 ### Worked example: right-sizing requests from metrics
 
-A service runs 60 replicas, each requesting **1 CPU and 2 GiB**. Its nodes have 4 vCPUs and 16 GiB, of which about **3.8 vCPU and 14 GiB are allocatable** after system reservations. Two weeks of metrics per pod show:
+A service runs 60 replicas, each requesting **1 CPU and 2 GiB**. Its nodes have 4 **vCPUs** (virtual CPUs) and 16 GiB, of which about **3.8 vCPU and 14 GiB are allocatable** (available to pods) after system reservations. Two weeks of metrics per pod show:
 
 | | Typical (p95) | Highest seen |
 |---|---|---|
@@ -145,18 +168,20 @@ A service runs 60 replicas, each requesting **1 CPU and 2 GiB**. Its nodes have 
 Now CPU allows 15 pods per node (3.8 ÷ 0.25) and memory 14 (14 ÷ 1), so **14 pods per node**. 60 replicas fit on **5 nodes instead of 20**.
 
 Check the new packing before celebrating:
-- **Correlated peaks.** If all 14 pods on a node hit 450m at once, they want 6.3 vCPU of 3.8. Without CPU limits they share by request weight and slow down rather than fail. Check whether peaks really coincide, and let the HPA add replicas on sustained load.
+- **Correlated peaks.** If all 14 pods on a node hit 450m at once, they want 6.3 vCPU of 3.8. Without CPU limits they share by request weight and slow down rather than fail. Check whether peaks really coincide, and let the **HPA** (Horizontal Pod Autoscaler) add replicas on sustained load.
 - **Blast radius.** A node now holds 14 replicas instead of 3, so losing one node removes almost a quarter of the service. Keep topology spread across zones and a PodDisruptionBudget, and keep enough replicas to lose a node.
 - **Keep measuring.** Usage drifts with features and traffic. Use VPA in recommendation mode, or a cost tool, and review requests every quarter.
 
 ### Probes and graceful shutdown
 
-- **Readiness:** "can I receive traffic?" — failing removes the pod from Service endpoints.
+- **Readiness:** "can I receive traffic?" — failing removes the pod from the Service's **endpoints** (the list of pods that receive traffic).
 - **Liveness:** "am I stuck?" — failing restarts the container. Keep it simple; never check dependencies (a database blip would restart every pod).
 - **Startup:** protects slow-starting apps from liveness kills during boot.
-- **Shutdown:** on termination, the pod receives SIGTERM; it should stop accepting new work, finish in-flight requests and exit before `terminationGracePeriodSeconds`. A short preStop delay helps because endpoint removal is asynchronous.
+- **Shutdown:** on termination, the pod receives SIGTERM; it should stop accepting new work, finish in-flight requests and exit before `terminationGracePeriodSeconds`. A short **preStop** delay (a pause before SIGTERM is sent) helps, because removing the pod from endpoints happens asynchronously and traffic may keep arriving for a moment.
 
 ## How It Works
+
+The first sequence shows what happens when you apply a Deployment: the API server stores it, and controllers, the scheduler and the kubelet each do their part. The second shows a pod shutting down without dropping requests.
 
 ```mermaid
 sequenceDiagram
@@ -196,7 +221,7 @@ sequenceDiagram
   %% step: The preStop hook finishes, and the kubelet sends SIGTERM to the container.
   %% step: The app stops accepting connections, finishes in-flight requests, closes keep-alive connections and flushes telemetry.
   %% step: It exits cleanly, well within terminationGracePeriodSeconds, which counts from the start of the preStop hook.
-  %% step: Had it still been running when the grace period ran out, the kubelet would have sent SIGKILL, and any requests still in flight would have failed.
+  %% step: Had it still been running when the grace period ran out, the kubelet would have sent SIGKILL (an immediate, forced stop), and any requests still in flight would have failed.
   API->>EP: Pod terminating
   API->>KL: Pod terminating
   KL->>C: Run preStop, sleep 5 s
@@ -228,7 +253,7 @@ sequenceDiagram
 - **No PodDisruptionBudgets** — node upgrades take down all replicas at once.
 - **All replicas in one zone** — zone failure is a full outage.
 - **Secrets in plain manifests in Git.**
-- **Huge YAML copy-paste per service** — instead of Helm/Kustomize templates or platform abstractions.
+- **Huge YAML copy-paste per service** — instead of **Helm** or **Kustomize** templates (tools for generating manifests from shared templates) or platform abstractions.
 - **Kubernetes for a single small app** — operational cost far exceeds benefit.
 - **Never upgrading** — clusters fall out of support (minor versions are supported for roughly a year upstream; managed providers vary).
 
@@ -249,7 +274,7 @@ sequenceDiagram
 **Level:** Foundation
 
 **Model answer:**
-- **VMs** virtualise hardware; each VM runs its own guest OS kernel on a hypervisor. Strong isolation, larger footprint, slower startup.
+- **VMs** virtualise hardware; each VM runs its own guest operating-system kernel on a **hypervisor** (the software that runs VMs). Strong isolation, larger footprint, slower startup.
 - **Containers** virtualise the OS: they're isolated processes on a shared host kernel, using **namespaces** (isolated view of processes, network, filesystem, users) and **cgroups** (resource limits). They're lightweight (MBs), start in milliseconds to seconds, and allow high density.
 
 Trade-offs: containers give portability and fast, consistent deployments; but the shared kernel means a weaker security boundary — mitigate with hardening (non-root, seccomp, dropped capabilities) or sandboxed runtimes (gVisor, Kata Containers) for untrusted workloads. In the cloud, containers usually run inside VMs anyway (nodes).
@@ -329,7 +354,7 @@ Accurate purposes and the declarative/reconciliation model.
   - **NodePort:** exposes a port on every node.
   - **LoadBalancer:** provisions a cloud load balancer.
   - **Headless:** DNS records per pod (for StatefulSets).
-- **Ingress / Gateway API:** L7 routing (host/path), TLS termination via an ingress controller or gateway implementation (NGINX, Envoy-based, cloud gateways). Gateway API is the newer standard with richer, role-oriented resources.
+- **Ingress / Gateway API:** **L7** (HTTP-level) routing by host and path, **TLS termination** (decrypting HTTPS) via an ingress controller or gateway implementation (NGINX, Envoy-based, cloud gateways). Gateway API is the newer standard with richer, role-oriented resources.
 - **Service mesh** (optional): mTLS, traffic splitting, retries, observability between services.
 
 **What the interviewer is looking for:**
@@ -354,7 +379,7 @@ Flat pod network, NetworkPolicies, Service types, DNS, Ingress/Gateway API and m
 Common mistakes:
 - **Liveness checking dependencies** (database, downstream APIs): a dependency outage restarts every pod, making things worse.
 - Same endpoint for liveness and readiness with heavy logic.
-- Aggressive timeouts/thresholds causing restarts under load (GC pauses).
+- Aggressive timeouts or thresholds causing restarts under load (for example during **GC pauses**, when the runtime's garbage collector briefly stops the program).
 - No readiness probe → traffic to pods still starting → errors during deploys.
 - Probes that are expensive and add load.
 
@@ -408,7 +433,7 @@ When a pod is terminated (deploy, scale-down, node drain):
 To avoid dropped requests:
 - **Handle SIGTERM:** stop accepting new connections, finish in-flight requests, close DB connections and flush buffers, then exit.
 - **Short preStop delay** (a few seconds) so load balancers and kube-proxy stop sending traffic before the app stops listening.
-- Ensure the app is **PID 1 or receives signals** (exec form CMD, or an init process).
+- Ensure the app is **PID 1** (the container's first process, which receives signals) **or receives signals** some other way (the exec form of `CMD`, or a small init process).
 - Set grace periods to cover the longest in-flight work; for long jobs, make work resumable/idempotent.
 - For consumers: stop polling, finish or release current messages, commit offsets.
 - Rolling update settings (`maxUnavailable: 0`, readiness probes) and PDBs complement this.
@@ -431,7 +456,7 @@ The termination sequence, endpoint-removal race, SIGTERM handling, preStop delay
 Kubernetes supports stateful workloads via **StatefulSets** (stable identities, ordered rollout, per-replica PersistentVolumeClaims) and **operators** that encode operational knowledge (failover, backups, upgrades) — e.g. mature Postgres, Kafka and Redis operators.
 
 Considerations:
-- **Managed cloud databases** usually win in the cloud: backups, HA, patching, PITR and support handled for you — lower risk for most teams.
+- **Managed cloud databases** usually win in the cloud: backups, **HA** (high availability), patching, **PITR** (point-in-time recovery) and support handled for you — lower risk for most teams.
 - Run on Kubernetes when: on-prem/air-gapped, portability is essential, you have strong expertise and a mature operator, or for ephemeral environments (dev/test, per-PR databases).
 - Requirements if you do: storage classes with appropriate performance and replication, zone-aware scheduling, PDBs, tested backup/restore, monitoring, careful upgrade procedures, anti-affinity across nodes/zones.
 
@@ -451,11 +476,11 @@ Understanding of StatefulSets and operators, and a pragmatic default to managed 
 
 **Model answer:**
 - **Horizontal Pod Autoscaler (HPA):** adjusts replica counts based on metrics (CPU/memory utilisation relative to requests, or custom/external metrics like requests per second or queue length). Requires correct requests; tune stabilisation windows to avoid flapping.
-- **KEDA:** event-driven autoscaling on external sources (Kafka lag, queue depth, cron), including scale to zero.
+- **KEDA** (Kubernetes Event-Driven Autoscaling): autoscaling on external sources (Kafka lag, queue depth, cron), including scale to zero.
 - **Vertical Pod Autoscaler (VPA):** recommends or sets requests/limits based on usage; often used in recommendation mode alongside HPA (avoid both acting on CPU simultaneously).
 - **Cluster Autoscaler / node auto-provisioning (e.g. Karpenter):** adds nodes when pods can't be scheduled, removes underused nodes; Karpenter-style provisioners pick instance types dynamically.
 
-Practical points: scale on the metric that represents load (queue lag for consumers, RPS for APIs), keep minimum replicas for availability, account for node provisioning time (minutes) with headroom or overprovisioning pods, and ensure PDBs allow scale-down.
+Practical points: scale on the metric that represents load (queue lag for consumers, requests per second for APIs), keep minimum replicas for availability, account for node provisioning time (minutes) with headroom or overprovisioning pods, and ensure PDBs allow scale-down.
 
 **What the interviewer is looking for:**
 HPA, KEDA, VPA, cluster/node autoscaling, metric choice and timing considerations.
@@ -624,7 +649,7 @@ Clear reasons, fleet management, global routing, regional independence, data con
 Marking a ConfigMap or Secret **immutable** protects against accidental edits, and reduces load on the API server in big clusters.
 
 **Secrets aren't secret by default.** They're base64-encoded, not encrypted, and anyone who can read Secrets in a namespace (or create pods there) can read them. To make them safe:
-- **Encrypt them at rest in etcd** with a KMS provider. Managed services offer envelope encryption with the cloud's KMS.
+- **Encrypt them at rest in etcd** with a **KMS** (key management service) provider. Managed services offer **envelope encryption** (data encrypted with a key that is itself encrypted by the KMS) with the cloud's KMS.
 - **Lock down RBAC**: few people and service accounts may `get` or `list` Secrets, and audit those reads.
 - **Keep the source of truth in a vault** (AWS Secrets Manager, Azure Key Vault, HashiCorp Vault) and sync it in with the **External Secrets Operator**, or mount it with the **Secrets Store CSI driver**.
 - **Never commit plaintext Secrets to Git.** With GitOps, commit encrypted ones (Sealed Secrets, SOPS) or only the external-secret references.
@@ -689,7 +714,7 @@ By default every pod can reach every other pod. A **NetworkPolicy** selects pods
 1. **Observe real traffic first** with flow logs: Cilium Hubble, Calico flow logs or cloud flow logs. Build the dependency map from data, not memory.
 2. **Fix labels.** Policies are only as good as the labels they select on, so agree standard `app` and `team` labels and namespace labels.
 3. **Start per namespace**: allow traffic within the namespace, from the ingress gateway, and from monitoring. Then add a default-deny for ingress.
-4. **Egress is harder.** Always allow DNS to the cluster DNS service (UDP and TCP port 53), then the specific dependencies. Use CNI-specific FQDN policies for external APIs where available.
+4. **Egress is harder.** Always allow DNS to the cluster DNS service (UDP and TCP port 53), then the specific dependencies. Use CNI-specific **FQDN** policies (rules by domain name rather than IP address) for external APIs where available.
 5. **Roll out namespace by namespace**, watching dropped-flow metrics, and with a quick way to revert.
 6. **Make it the default**: new namespaces get the baseline policies from the platform's templates, and admission policies (Kyverno or Gatekeeper) require them.
 
@@ -714,8 +739,8 @@ Allow-list semantics, CNI enforcement, observing before denying, the DNS egress 
 **Getting GPUs to pods:**
 - The **NVIDIA GPU Operator** (or the cloud's managed equivalent) installs drivers, the device plugin and the DCGM metrics exporter on GPU nodes.
 - The device plugin exposes GPUs as an extended resource (`nvidia.com/gpu: 1`). They're whole devices: no fractions, no overcommit.
-- **Dynamic Resource Allocation**, GA since Kubernetes 1.34, lets pods request devices by attributes (model, memory), and supports sharing and partitions. It's the long-term replacement for simple counts.
-- **Sharing** for small inference models: MIG partitions on supported GPUs (hardware isolation), or time-slicing (no isolation, so only for trusted workloads).
+- **Dynamic Resource Allocation** (DRA), **GA** (generally available, meaning stable) since Kubernetes 1.34, lets pods request devices by attributes (model, memory), and supports sharing and partitions. It's the long-term replacement for simple counts.
+- **Sharing** for small inference models: **MIG** (Multi-Instance GPU) partitions on supported GPUs (hardware isolation), or time-slicing (no isolation, so only for trusted workloads).
 
 **Isolating expensive nodes:** GPU node pools with a **taint**, so only pods that tolerate it and request GPUs land there. Several pools by GPU type, labelled for affinity.
 
@@ -750,7 +775,7 @@ Device plugin versus DRA, sharing options, taints, inference scaling signals, mo
 Arm instances (AWS Graviton, Azure Cobalt, Google Axion) often give noticeably better price-performance for typical services, but the migration is mostly about images and dependencies, not Kubernetes.
 
 **1. Make images multi-architecture:**
-- Build an **OCI image index** (a multi-arch manifest) with `docker buildx` for `linux/amd64` and `linux/arm64`. Native Arm CI runners are much faster than QEMU emulation.
+- Build an **OCI image index** (a multi-arch manifest) with `docker buildx` for `linux/amd64` and `linux/arm64`. Native Arm CI runners are much faster than emulating Arm with **QEMU**.
 - Check base images and **native dependencies**: Node.js modules with compiled add-ons, Python wheels, JNI libraries, and downloaded binaries in Dockerfiles (`curl .../linux-amd64/...` is a common trap).
 - Check everything else that runs on the nodes: **DaemonSets** (log agents, security agents, CNI and CSI components), sidecars, and operators. One amd64-only DaemonSet blocks the whole node pool.
 

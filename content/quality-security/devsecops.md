@@ -6,42 +6,62 @@ tags: [security, ci-cd, supply-chain]
 level: Senior
 estimatedMinutes: 60
 related: [ci-cd-pipelines, owasp-threat-modelling]
-lastReviewed: 2026-11-28
+lastReviewed: 2026-11-30
 status: complete
 ---
 
 ## TL;DR
 
 - DevSecOps makes **security a shared responsibility built into the delivery flow** — automated, continuous and owned by the teams who build and run software — instead of a gate at the end.
-- **Shift left** (threat modelling, secure defaults, SAST/SCA/secret/IaC scanning in PRs) *and* **shift right** (runtime protection, cloud posture management, detection and response, bug bounties).
-- Tools are easy to add and hard to make useful: **tune for signal**, route findings to owners with context, prioritise by real risk, and automate fixes (dependency updates, base-image rebuilds).
+- **Shift left** (move security earlier: threat modelling, secure defaults, and scanning code, dependencies, secrets and infrastructure code in pull requests) *and* **shift right** (protect what's running: runtime protection, cloud posture management, detection and response, **bug bounties** that pay outside researchers for reported flaws).
+- Tools are easy to add and hard to make useful: **tune for signal** (cut false alarms so real issues stand out), route **findings** (reported issues) to owners with context, prioritise by real risk, and automate fixes (dependency updates, base-image rebuilds).
 - Prefer **guardrails** (secure paved roads, policy as code, safe defaults) over **gates** that block delivery; block only on high-confidence, high-risk findings.
-- Scale through people: **security champions** in teams, clear SLAs, and metrics like time to remediate and coverage — not finding counts.
+- Scale through people: **security champions** (engineers in each team with extra security training), clear deadlines for fixing issues by severity, and metrics like time to fix and coverage — not finding counts.
 
 ## Core Concepts
+
+### Why this matters
+
+Traditionally, a security team reviewed software just before release, found a pile of problems, and either blocked the launch or accepted the risk under pressure. With teams deploying many times a day, that model can't keep up. DevSecOps builds security checks into the pipeline and platform, so most issues are caught automatically within minutes, by the people who wrote the code. The hard part isn't buying scanners; it's making their output trustworthy enough that teams act on it, rather than drowning in thousands of findings they learn to ignore.
+
+### Words you'll meet in this topic
+
+| Term | Plain meaning |
+|---|---|
+| Shift left / shift right | Moving security checks earlier into design and coding / protecting and monitoring software in production. |
+| SAST | Static application security testing: scanning source code for vulnerable patterns without running it. |
+| SCA | Software composition analysis: listing your dependencies and flagging known vulnerabilities. |
+| DAST | Dynamic application security testing: probing the running application from outside, like an attacker. |
+| CVE / CVSS | A public id for a known vulnerability / its 0–10 severity score. |
+| False positive | A finding that isn't a real problem. |
+| Reachability | Whether your code actually calls the vulnerable part of a dependency. |
+| Gate / guardrail | A check that blocks delivery / a safe default or warning that steers without blocking. |
+| SBOM | Software bill of materials: a list of every component in a build. |
+| CSPM | Cloud security posture management: continuously checking cloud configuration for risky settings. |
+| Security champion | An engineer in a delivery team who leads on security, with links to the security team. |
 
 ### Security across the lifecycle
 
 | Phase | Practices | Tools/examples |
 |---|---|---|
-| Plan/design | Threat modelling, security requirements (ASVS), privacy review | STRIDE, OWASP Threat Dragon |
+| Plan/design | Threat modelling, security requirements (**ASVS**, OWASP's Application Security Verification Standard), privacy review | STRIDE (a threat checklist), OWASP Threat Dragon |
 | Code | Secure libraries and frameworks, IDE plugins, pre-commit secret scanning | Linters, secret scanners |
-| Build (CI) | SAST, SCA (dependencies), IaC scanning, container image scanning, SBOM | Semgrep/CodeQL, Dependabot/Renovate + SCA, Checkov/Trivy, Syft |
-| Test | DAST, API security testing, fuzzing | OWASP ZAP, API fuzzers |
-| Release | Artefact signing, provenance, policy checks, approvals | Sigstore/cosign, SLSA provenance, OPA |
-| Deploy | Admission control, secure configuration | Kyverno/Gatekeeper, cloud policies |
-| Operate | CSPM/CNAPP, runtime detection, WAF, logging, incident response | Defender for Cloud, Falco, SIEM |
-| Learn | Postmortems, pen tests, bug bounty, metrics | — |
+| Build (CI) | SAST, SCA (dependencies), **IaC** (infrastructure-as-code) scanning, container image scanning, SBOM | Semgrep/CodeQL, Dependabot/Renovate + SCA, Checkov/Trivy, Syft |
+| Test | DAST, API security testing, **fuzzing** | OWASP ZAP, API fuzzers |
+| Release | Artefact signing, **provenance** (a verifiable record of how an artefact was built), policy checks, approvals | Sigstore/cosign, SLSA provenance, OPA |
+| Deploy | **Admission control** (Kubernetes rejecting deployments that break policy), secure configuration | Kyverno/Gatekeeper, cloud policies |
+| Operate | CSPM/CNAPP, runtime detection, **WAF** (web application firewall), logging, incident response | Defender for Cloud, Falco, **SIEM** (security information and event management: central security log analysis) |
+| Learn | Postmortems, **pen tests** (penetration tests: authorised simulated attacks), bug bounty, metrics | — |
 
 ### Security testing types
 
 - **SAST (static analysis):** scans source code for vulnerable patterns (injection, unsafe deserialisation). Fast, early, but false positives and no runtime context.
-- **SCA (software composition analysis):** identifies third-party dependencies and known vulnerabilities/licences. Most application code is dependencies; reachability analysis reduces noise.
-- **Secret scanning:** detects credentials in code, history and CI logs; push protection blocks commits with secrets.
+- **SCA (software composition analysis):** identifies third-party dependencies and their known vulnerabilities and licences. Most application code is dependencies; **reachability analysis** (checking whether your code actually calls the vulnerable function) reduces noise.
+- **Secret scanning:** detects credentials in code, history and CI logs; **push protection** blocks commits containing secrets before they reach the server.
 - **IaC scanning:** misconfigurations in Terraform/Bicep/Kubernetes manifests before deployment.
 - **Container scanning:** OS packages and libraries in images; base image hygiene.
 - **DAST (dynamic analysis):** tests the running application from outside (like an attacker) — finds runtime issues (headers, auth flaws, injection) but later and slower.
-- **IAST/RASP:** instrumentation inside the running app for testing (IAST) or blocking attacks at runtime (RASP).
+- **IAST/RASP:** **instrumentation** (monitoring code added) inside the running app, either for testing (**IAST**, interactive application security testing) or for blocking attacks at runtime (**RASP**, runtime application self-protection).
 - **Fuzzing:** feeds malformed inputs to find crashes and parsing bugs.
 
 ### Guardrails vs gates
@@ -52,20 +72,20 @@ status: complete
 
 ### Supply chain and artefacts
 
-- **SBOM** (SPDX or CycloneDX) for every artefact; stored and queryable to answer "where do we use library X?" within minutes.
-- **Provenance and signing** (SLSA, Sigstore) to verify that artefacts were built by trusted pipelines from reviewed source.
-- **Dependency hygiene:** lockfiles, automated updates, curated registries, policies on new packages.
+- **SBOM** (in one of the two standard formats, SPDX or CycloneDX) for every artefact; stored and queryable to answer "where do we use library X?" within minutes.
+- **Provenance and signing** (**SLSA**, Supply-chain Levels for Software Artifacts; **Sigstore**, a free signing service) to verify that artefacts were built by trusted pipelines from reviewed source.
+- **Dependency hygiene:** **lockfiles** (pinning exact dependency versions), automated updates, curated **registries** (approved package mirrors), policies on new packages.
 
 ### Cloud and Kubernetes security
 
-- **CSPM/CNAPP:** continuous assessment of cloud configuration against benchmarks (CIS), with prioritised findings and attack-path analysis.
-- **Kubernetes:** Pod Security Standards (restricted profile), non-root containers, read-only root filesystems, network policies (default deny), RBAC least privilege, admission control, secrets via external stores, image signature verification, regular cluster upgrades.
-- **Runtime detection:** syscall/behaviour monitoring (Falco, cloud defenders) for unexpected shells, crypto-miners, privilege escalation.
+- **CSPM/CNAPP** (cloud security posture management; cloud-native application protection platforms, which combine several such tools): continuous assessment of cloud configuration against benchmarks (such as the **CIS** benchmarks from the Center for Internet Security), with prioritised findings and **attack-path analysis** (how an attacker could chain issues together).
+- **Kubernetes:** Pod Security Standards (restricted profile), non-root containers, read-only root filesystems, network policies (default deny), **RBAC** (role-based access control) with least privilege, admission control, secrets via external stores, image signature verification, regular cluster upgrades.
+- **Runtime detection:** monitoring **syscalls** (requests a program makes to the operating system) and behaviour (Falco, cloud defenders) for unexpected shells, **crypto-miners** (malware using your compute to mine cryptocurrency) and **privilege escalation** (gaining more access than granted).
 
 ### People and process
 
 - **Security champions** in each team: trained, connected to the security team, facilitating threat modelling and triage.
-- **SLAs** for remediation by risk tier; ownership routed to service owners.
+- **Remediation deadlines** (often called SLAs) by risk tier; ownership routed to service owners.
 - **Blameless security incident reviews** that improve the paved road.
 
 ### Worked example: from 1,240 findings to 3 blocked builds
@@ -75,7 +95,7 @@ A company with 40 repositories runs SAST, dependency scanning (SCA), secret scan
 | Finding | Action |
 |---|---|
 | A **verified** live secret | **Block**, revoke automatically through the provider's API where possible, and notify the owner |
-| A critical or high vulnerability that is **in CISA's KEV catalogue or has a high EPSS score, and is reachable** | **Block** if newly introduced; existing ones get a 7-day remediation ticket |
+| A critical or high vulnerability that is **in CISA's KEV catalogue** (the US agency's list of known exploited vulnerabilities) **or has a high EPSS score** (the Exploit Prediction Scoring System's estimate of exploitation likelihood), **and is reachable** | **Block** if newly introduced; existing ones get a 7-day remediation ticket |
 | IaC that makes production storage public or opens admin ports to the internet | **Block** |
 | Other high-severity vulnerabilities | Pull request comment plus a ticket with a 30-day target |
 | Medium and low | Dashboard only; automated dependency updates handle most of them |
@@ -86,7 +106,7 @@ A company with 40 repositories runs SAST, dependency scanning (SCA), secret scan
 | Stage | Findings left |
 |---|---|
 | Raw output from five scanners | 1,240 |
-| After removing duplicates (the same CVE reported by SCA and the container scanner) | 410 |
+| After removing duplicates (the same **CVE**, the public vulnerability id, reported by SCA and the container scanner) | 410 |
 | After reachability analysis (vulnerable function actually called) | 160 |
 | Meeting the high-priority ticket criteria | 21 |
 | Blocking a build | **3**: two secrets and one public bucket |
@@ -94,6 +114,8 @@ A company with 40 repositories runs SAST, dependency scanning (SCA), secret scan
 Every block was real, so teams trusted them. The 21 tickets went to owning teams through the service catalogue, with deadlines they could meet.
 
 ## How It Works
+
+The flowchart shows security checks at each stage of delivery, with findings routed back to the owning team. The sequence shows the response when a secret slips past push protection.
 
 ```mermaid
 flowchart LR
@@ -151,7 +173,7 @@ sequenceDiagram
 - **Tool sprawl without triage** — five scanners, 20,000 findings, nobody fixing anything.
 - **Blocking on everything** — teams disable checks or route around them.
 - **Security as a separate team's job** — "throw it to security" at the end.
-- **CVSS-only prioritisation** — critical scores on unreachable code while exploited, internet-facing issues wait.
+- **CVSS-only prioritisation** (ranking purely by the 0–10 severity score) — critical scores on unreachable code get fixed first while exploited, internet-facing issues wait.
 - **No ownership routing** — findings in a central dashboard nobody looks at.
 - **Ignoring base images and transitive dependencies.**
 - **Secrets removed from code but not rotated.**
@@ -266,7 +288,7 @@ Prevention plus detection across locations, rotate-first response, reducing secr
 - **Fast and in-workflow:** results as PR comments with clear explanations and fix suggestions, not in a separate portal.
 - **Block only on high-confidence, high-impact issues;** warn on the rest.
 - **Prioritise by real risk:** exploitability (KEV, EPSS), reachability, exposure, data sensitivity — not raw CVSS.
-- **Deduplicate and route:** aggregate findings (ASPM tools or a central pipeline), map to owners via the service catalogue, set SLAs per tier.
+- **Deduplicate and route:** aggregate findings (**ASPM**, application security posture management, tools or a central pipeline), map to owners via the service catalogue, set SLAs per tier.
 - **Automate fixes:** dependency updates with tests, base-image rebuilds, autofix suggestions.
 - **Baseline legacy findings:** don't block new work on old debt; track it separately with a burn-down plan, and fail only on **new** issues.
 - **Feedback loop:** let developers mark false positives easily; review and improve rules.
@@ -314,7 +336,7 @@ Minimal/hardened bases, rebuild cadence, continuous scanning, least privilege, n
 - **Cluster access:** SSO for humans with RBAC least privilege; no shared admin kubeconfigs; audit logging enabled; private API server endpoint where possible.
 - **Workload security:** Pod Security Standards (restricted) via Pod Security Admission or policy engines (Kyverno/Gatekeeper): non-root, no privileged containers, no host namespaces/paths, drop capabilities, read-only filesystems, seccomp profiles.
 - **Network:** default-deny network policies, explicit allows; ingress with TLS and WAF; mTLS between services (mesh) where needed.
-- **Secrets:** external secret stores (vault/cloud) via CSI or operators; encryption at rest for etcd; avoid plain env vars where possible.
+- **Secrets:** external secret stores (vault/cloud) via the **CSI** (Container Storage Interface) driver or operators; encryption at rest for **etcd** (Kubernetes' internal database); avoid plain env vars where possible.
 - **Supply chain:** only signed images from approved registries (admission verification).
 - **Workload identity:** pods get cloud identities via workload identity, not node-level credentials.
 - **Upgrades and patching:** keep clusters and nodes on supported versions; managed node images.
@@ -345,7 +367,7 @@ Uses:
 - **Customer and regulatory requirements:** many customers and regulations increasingly ask for SBOMs (for example US federal software attestation following Executive Order 14028, and the EU Cyber Resilience Act, which requires manufacturers to produce an SBOM; its vulnerability reporting duties apply from 11 September 2026 and its main obligations from 11 December 2027).
 - **Supply chain trust:** combined with signatures and provenance.
 
-Practice: generate SBOMs automatically at build (Syft, build tools), attach them to artefacts (attestations), store them centrally with deployment metadata, and use VEX statements to communicate whether known vulnerabilities actually affect a product.
+Practice: generate SBOMs automatically at build (Syft, build tools), attach them to artefacts (attestations), store them centrally with deployment metadata, and use **VEX** (Vulnerability Exploitability eXchange) statements to communicate whether known vulnerabilities actually affect a product.
 
 **What the interviewer is looking for:**
 Definition, formats, concrete uses especially incident response, automation and VEX.
@@ -362,7 +384,7 @@ Definition, formats, concrete uses especially incident response, automation and 
 **Level:** Senior
 
 **Model answer:**
-CSPM continuously assesses cloud resources against security best practices and benchmarks (CIS, provider benchmarks, compliance frameworks) — finding misconfigurations like public storage, open management ports, unencrypted databases, over-privileged identities, disabled logging. CNAPP platforms combine CSPM with workload protection, identity analysis (CIEM) and attack-path analysis.
+CSPM continuously assesses cloud resources against security best practices and benchmarks (CIS, provider benchmarks, compliance frameworks) — finding misconfigurations like public storage, open management ports, unencrypted databases, over-privileged identities, disabled logging. CNAPP platforms combine CSPM with workload protection, identity analysis (**CIEM**, cloud infrastructure entitlement management) and attack-path analysis.
 
 Acting on it:
 - **Prioritise by exposure and impact:** internet-facing + sensitive data + exploitable paths first (attack-path analysis helps).
@@ -423,7 +445,7 @@ End-to-end flow with enrichment, ownership, SLAs, automation, verification, exce
 
 **Phase 3 (scale and mature, 9–18 months):**
 - Policy as code at deploy (admission, cloud policies); signature verification.
-- Runtime detection and response integrated with the SOC.
+- Runtime detection and response integrated with the **SOC** (security operations centre).
 - DAST/pen testing for critical apps; bug bounty when ready.
 - Metrics dashboard and quarterly reviews with engineering leadership.
 
@@ -446,7 +468,7 @@ Phased, prioritised roadmap, quick wins, paved roads, people programme, runtime 
 **Model answer:**
 - **Purpose:** scale security expertise by having a trained engineer in each team who brings a security mindset, facilitates threat modelling, triages findings and connects the team with the security group.
 - **Selection:** volunteers with interest, supported by their managers; ~1 per team; time allocation agreed (e.g. 10%).
-- **Enablement:** onboarding training (OWASP Top 10, threat modelling, tool triage), monthly community sessions, CTFs/hands-on labs, early access to new tools and rules, direct line to AppSec engineers.
+- **Enablement:** onboarding training (OWASP Top 10, threat modelling, tool triage), monthly community sessions, **CTFs** (capture-the-flag hacking exercises) and hands-on labs, early access to new tools and rules, direct line to AppSec engineers.
 - **Responsibilities:** facilitate threat models, review security-sensitive PRs, help prioritise findings, share learnings, give feedback on tooling and paved roads.
 - **Recognition:** count it in career frameworks and performance reviews; visibility with leadership; certifications or conference budget.
 - **Measure:** coverage (teams with champions), threat models done for high-risk changes, remediation times in champion teams, champion retention and satisfaction.
@@ -521,8 +543,8 @@ Risk-focused, outcome-oriented metrics balanced with coverage and developer expe
 **Model answer:**
 - **Telemetry:** cloud audit logs (control plane), Kubernetes audit logs, workload runtime events (process, file, network — e.g. Falco/eBPF-based sensors, cloud workload protection), application security logs (auth failures, privilege changes), WAF logs, identity provider logs.
 - **Detection:** rules and anomaly detection for suspicious behaviour — unexpected shells in containers, crypto-mining, privilege escalation, access from unusual locations, mass data access, new admin role assignments, disabled logging.
-- **Central analysis:** SIEM/XDR correlating signals with asset and identity context; attack-path context from CSPM.
-- **Response:** playbooks (SOAR) for common scenarios — isolate a pod/node, revoke credentials, block IPs, snapshot for forensics; clear on-call ownership between security operations and service teams.
+- **Central analysis:** SIEM or **XDR** (extended detection and response) correlating signals with asset and identity context; attack-path context from CSPM.
+- **Response:** playbooks (automated with **SOAR**, security orchestration, automation and response) for common scenarios — isolate a pod/node, revoke credentials, block IPs, snapshot for forensics; clear on-call ownership between security operations and service teams.
 - **Prepare:** incident response plans, regular exercises (tabletops, purple teaming), logging retention meeting investigation needs.
 - **Feedback:** each incident improves detections and preventive guardrails.
 
