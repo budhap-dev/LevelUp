@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLoaderData, useNavigate } from 'react-router';
 import { getTopicMeta } from '@/lib/content';
+import { challengePaths } from '@/lib/paths';
 import type { ChallengeBrief } from '@/lib/content/schema';
 import { ApiError, challengesApi } from '@/lib/challenges/client';
 import type { AttemptMode, AttemptSummary } from '@/lib/challenges/types';
@@ -106,9 +107,35 @@ export function ChallengePage() {
               ))}
             </ul>
           </Card>
+          <PathsCard brief={brief} />
         </aside>
       </div>
     </div>
+  );
+}
+
+/** The learning paths this challenge fits, with the ones it caps off first. */
+function PathsCard({ brief }: { brief: ChallengeBrief }) {
+  const fits = challengePaths(brief.meta);
+  if (!fits.length) return null;
+  return (
+    <Card className="p-5">
+      <Eyebrow>Learning paths</Eyebrow>
+      <ul className="mt-3 space-y-1">
+        {fits.map(({ path, capstone }) => (
+          <li key={path.id}>
+            <Link
+              to={`/paths/${path.id}`}
+              className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-sm font-medium text-fg-soft transition-colors hover:bg-subtle hover:text-accent-ink"
+            >
+              <Icon name={NAV.paths.icon} className="size-4 shrink-0 text-info" />
+              <span className="min-w-0 flex-1">{path.title}</span>
+              {capstone && <Badge tone="warning">Capstone</Badge>}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 

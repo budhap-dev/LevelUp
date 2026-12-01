@@ -130,6 +130,17 @@ export async function buildContent(contentDir: string): Promise<ContentBuild> {
     for (const q of meta.relatedQuestions) if (!questionRefs.has(q)) diag.error(file, `related question "${q}" does not exist`);
     for (const p of meta.paths) if (!pathIds.has(p)) diag.error(file, `path "${p}" does not exist`);
   }
+  const challengeById = new Map(challenges.map((c) => [c.brief.meta.id, c.brief.meta]));
+  for (const p of paths) {
+    const seen = new Set<string>();
+    for (const { challengeId } of p.capstones) {
+      const meta = challengeById.get(challengeId);
+      if (!meta) diag.error('paths.json', `path "${p.id}" has unknown capstone challenge "${challengeId}"`);
+      else if (!meta.paths.includes(p.id)) diag.error('paths.json', `capstone "${challengeId}" doesn't list path "${p.id}" in its frontmatter paths`);
+      if (seen.has(challengeId)) diag.error('paths.json', `path "${p.id}" lists capstone "${challengeId}" twice`);
+      seen.add(challengeId);
+    }
+  }
 
   const seenTerms = new Map<string, string>();
   for (const g of glossary) {

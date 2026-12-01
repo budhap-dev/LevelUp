@@ -1,5 +1,5 @@
-import type { LearningPath, TopicMeta } from '@/lib/content/schema';
-import { getTopicMeta } from '@/lib/content';
+import type { ChallengeMeta, LearningPath, TopicMeta } from '@/lib/content/schema';
+import { getChallengeMeta, getTopicMeta, paths } from '@/lib/content';
 import type { TopicProgress } from '@/lib/progress/types';
 
 export interface PathStepView {
@@ -32,4 +32,26 @@ export function pathProgress(path: LearningPath, progress: Readonly<Record<strin
     learned: required.filter((s) => s.learned).length,
     next: required.find((s) => !s.learned) ?? steps.find((s) => !s.learned),
   };
+}
+
+export interface CapstoneView {
+  meta: ChallengeMeta;
+  note?: string;
+}
+
+/** A path's capstone challenges, in order, joined with their metadata. */
+export function pathCapstones(path: LearningPath): CapstoneView[] {
+  return path.capstones.flatMap((c) => {
+    const meta = getChallengeMeta(c.challengeId);
+    // The pipeline already rejects unknown ids; this only guards stale generated data.
+    return meta ? [{ meta, note: c.note }] : [];
+  });
+}
+
+/** The paths a challenge fits (its frontmatter `paths`), flagging those it's a capstone of. */
+export function challengePaths(challenge: ChallengeMeta): { path: LearningPath; capstone: boolean }[] {
+  return paths
+    .filter((p) => challenge.paths.includes(p.id))
+    .map((path) => ({ path, capstone: path.capstones.some((c) => c.challengeId === challenge.id) }))
+    .sort((a, b) => Number(b.capstone) - Number(a.capstone));
 }

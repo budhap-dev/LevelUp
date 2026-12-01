@@ -170,7 +170,7 @@ export function DashboardPage() {
                 <span className="min-w-0 flex-1">
                   <span className="block font-display font-bold text-fg">{p.title}</span>
                   <span className="mt-1 block text-sm text-muted">
-                    {pp.learned}/{pp.required} steps · {pp.next ? `next: ${pp.next.meta.title}` : 'complete'}
+                    {pp.learned}/{pp.required} steps · {pp.next ? `next: ${pp.next.meta.title}` : p.capstones.length ? 'complete, try a capstone challenge' : 'complete'}
                   </span>
                 </span>
                 <Icon name="chevron" className="size-5 shrink-0 text-muted transition-transform duration-200 group-hover:translate-x-1 group-hover:text-accent-ink" />
