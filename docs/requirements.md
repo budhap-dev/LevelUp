@@ -270,7 +270,7 @@ Every challenge follows section 2.3 and the standard in 5.2. Several briefs have
 ### 6.2 Later, if wanted
 
 - In-app "Get feedback" button calling the Claude API. It needs an Anthropic API key and is billed per review.
-- Challenge-level learning-path steps (a challenge as a capstone at the end of a path).
+- ~~Challenge-level learning-path steps (a challenge as a capstone at the end of a path).~~ Done in #115: each path lists `capstones` in `content/paths.json`, shown after the steps on the path page and as a "Learning paths" card on the brief. The pipeline checks each capstone exists and lists the path in its `paths` frontmatter.
 - Exporting an attempt as Markdown or PDF to share with a mentor.
 
 ### 6.3 Open

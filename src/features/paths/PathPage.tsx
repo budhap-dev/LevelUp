@@ -49,7 +49,12 @@ export function PathPage() {
           </p>
         </div>
         {pp.next && (
-          <ButtonLink to={`/topics/${pp.next.meta.id}`} size="lg" className="mt-6 max-sm:w-full" leading={<Icon name="play" className="size-4" />}>
+          <ButtonLink
+            to={`/topics/${pp.next.meta.id}`}
+            size="lg"
+            className="mt-6 max-sm:h-auto max-sm:min-h-12 max-sm:w-full max-sm:py-3 max-sm:text-center max-sm:whitespace-normal"
+            leading={<Icon name="play" className="size-4 shrink-0" />}
+          >
             {pp.learned === 0 ? 'Start' : 'Continue'} with {pp.next.meta.title}
           </ButtonLink>
         )}
