@@ -26,11 +26,11 @@ lastReviewed: 2026-11-30
 
 Kestrel Market is an online marketplace for electronics and homeware in six European countries, with 9 million customers and 4,000 third-party sellers. Customer support handles **150,000 contacts a month** by chat and email, through an outsourced team that costs about **€6.50 per contact**.
 
-A decision-tree chatbot launched three years ago resolves only 9% of chats, and customers rate it poorly. Leadership wants an LLM-based assistant that can answer questions **and** do simple tasks, and wants to know it's working before trusting it with customers.
+A decision-tree chatbot launched three years ago resolves only 9% of chats, and customers rate it poorly. Leadership wants an assistant built on a large language model (LLM, a model like GPT or Claude that writes text) that that can answer questions **and** do simple tasks, and wants to know it's working before trusting it with customers.
 
 What exists:
 
-- **Help centre**: about **20,000 articles**: 3,400 core articles in 6 languages (English, German, French, Spanish, Italian and Dutch), with country-specific versions where consumer law differs. The content team updates about 200 a week in a headless CMS.
+- **Help centre**: about **20,000 articles**: 3,400 core articles in 6 languages (English, German, French, Spanish, Italian and Dutch), with country-specific versions where consumer law differs. The content team updates about 200 a week in a headless CMS (content management system: the editors' tool for writing articles, which publishes them through an API rather than its own web pages).
 - **Seller policies**: each seller has its own return window and conditions, stored as structured data in the seller service.
 - **Order API**: orders, items, delivery status and tracking, for the logged-in customer.
 - **Returns API**: checks eligibility with a policy engine (marketplace rules, the seller's policy, consumer law per country) and creates returns.
@@ -51,13 +51,13 @@ What exists:
 **Non-functional**
 
 - **Containment**: 35% of contacts resolved by the assistant within 6 months of launch. A contact only counts as resolved if the customer doesn't contact support again about the same issue within 7 days.
-- **Quality**: wrong policy answers below 2% of answered policy questions, measured by the support quality team. CSAT for assistant conversations no lower than human chat (4.2 out of 5).
+- **Quality**: wrong policy answers below 2% of answered policy questions, measured by the support quality team. CSAT (customer satisfaction: the 1–5 rating customers give after a conversation) for assistant conversations no lower than human chat (4.2 out of 5).
 - **Safety**: no action on another customer's data, no return or address change outside policy, and no promises of refunds or compensation the business hasn't approved.
 - **Languages**: quality in every language within 5 points of English before that language launches.
-- **Latency**: first visible response within 2 seconds (p95), and a complete answer within 8 seconds (p95).
+- **Latency**: first visible response within 2 seconds (p95, meaning 95% of conversations are at least this fast), and a complete answer within 8 seconds (p95).
 - **Cost**: average model and retrieval cost below €0.15 per conversation.
 - **Availability**: 99.9%. If the assistant fails, customers reach a human without starting again.
-- **Compliance**: EU data residency, GDPR, transcripts kept for 90 days, and customers told clearly that they're talking to an AI system, as the EU AI Act's transparency rules require.
+- **Compliance**: EU data residency, GDPR (the EU's General Data Protection Regulation), transcripts kept for 90 days, and customers told clearly that they're talking to an AI system, as the EU AI Act's transparency rules require.
 
 ## Constraints
 
@@ -105,7 +105,7 @@ Does the answer turn the targets into measurable definitions and spot the hidden
 Is the architecture right for policy answers and actions?
 
 - **1:** One prompt with all the articles, or a free-roaming agent with broad API access.
-- **2:** RAG for answers, but tools that trust the model's arguments.
+- **2:** RAG (retrieval-augmented generation: search the help centre, then have the model answer from what it found) for answers, but tools that trust the model's arguments.
 - **3:** Routing by intent, hybrid retrieval filtered by language and country with citations, narrow tools that act as the authenticated customer, and eligibility decided by the policy engine, not the model.
 - **4:** As 3, plus index freshness from the CMS, an "I don't know, here's a human" path when retrieval is weak, structured seller policies through a tool, and a deterministic workflow around the model for actions.
 
@@ -114,7 +114,7 @@ Is the architecture right for policy answers and actions?
 Would the evals catch the failures that matter, and do they decide releases?
 
 - **1:** "Test it with some questions."
-- **2:** A golden set and an LLM judge, with no calibration or gates.
+- **2:** A golden set (fixed test conversations with known good answers) and an LLM judge (a model that grades answers), with no calibration or gates.
 - **3:** A dataset from real transcripts sliced by intent, language and country, code checks for tools and citations, calibrated judges, multi-turn task tests, and hard and statistical gates.
 - **4:** As 3, plus an adversarial suite (injection through seller notes, other customers' data), per-language gates for each launch, online sampled grading and quality-team review feeding the dataset.
 
@@ -183,7 +183,7 @@ flowchart TD
 **2. Intent router.** A small, fast model (or a classifier) labels each turn: policy or how-to question, order status, return, address change, complaint or sensitive topic, request for a human, or out of scope. Sensitive topics (legal threats, safety issues with a product, signs of a vulnerable customer, fraud) go **straight to a human**. A request for a human is **always honoured**.
 
 **3. Policy answers with retrieval.**
-- **Index:** articles split by section, with metadata for language, country, article id, product category and last update. A CMS webhook re-indexes changed articles within 15 minutes and removes unpublished ones (see `index-freshness`).
+- **Index:** articles split by section, with metadata for language, country, article id, product category and last update. A CMS webhook re-indexes changed articles within 15 minutes and removes unpublished ones (the LLMs, RAG and agents topic covers keeping an index fresh).
 - **Retrieval:** hybrid search (keywords plus embeddings), **filtered to the customer's language and country**, then a reranker keeps the top 5 passages. Country filtering is essential: return rights differ between countries.
 - **Seller policies** come from the seller service through a tool, as structured data, not from documents. The model reads "return window: 14 days" from the tool result rather than guessing from general articles.
 - **Answering:** the model answers only from the passages and tool results, with citations to article ids. If the reranker's best score is below a threshold, or the model says the passages don't answer the question, the assistant says so and offers a human.

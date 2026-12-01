@@ -19,21 +19,21 @@ lastReviewed: 2026-11-29
 
 ## Scenario
 
-Pennant Pay processes card payments for about 1,800 online merchants in the UK and Ireland. Merchants call its payments API to authorise, capture and refund payments. Pennant Pay calls a card acquirer, which talks to the card schemes.
+Pennant Pay processes card payments for about 1,800 online merchants in the UK and Ireland. Merchants call its payments API to authorise (reserve the money on the card), capture (take it) and refund payments. Pennant Pay calls a card acquirer, the bank that processes card payments for merchants, which talks to the card schemes such as Visa and Mastercard.
 
-Everything runs in AWS `eu-west-2` (London) across three availability zones. Last spring a regional problem with a managed service took the API down for 3 hours 40 minutes. Merchants lost sales, two large merchants moved part of their traffic to a competitor, and the regulator asked for a report.
+Everything runs in Amazon Web Services (AWS) region `eu-west-2` (London) across three availability zones (separate data centres within the region). Last spring a regional problem with a managed service took the API down for 3 hours 40 minutes. Merchants lost sales, two large merchants moved part of their traffic to a competitor, and the regulator asked for a report.
 
 The board has now set targets for the payments service: it must be serving traffic again within **15 minutes** of a regional failure, and no more than **1 minute** of committed payments may be lost. You're the principal architect asked to design the second region and the way the company will run it.
 
 The current stack:
 
-- **API and services**: about 25 services on ECS Fargate behind an Application Load Balancer. Merchants call `api.pennantpay.example`.
+- **API and services**: about 25 services on ECS Fargate (AWS's service for running containers without managing servers) behind an Application Load Balancer (ALB). Merchants call `api.pennantpay.example`.
 - **Payments and ledger data**: Aurora PostgreSQL, about 6 TB, one writer and two readers.
 - **Idempotency keys and rate limits**: DynamoDB.
-- **Events**: Amazon MSK (Kafka), consumed by settlement, merchant webhooks, fraud scoring and reporting.
+- **Events**: Amazon MSK (managed Kafka, an event-streaming platform), consumed by settlement, merchant webhooks, fraud scoring and reporting.
 - **Sessions and tokens**: ElastiCache for Redis.
 - **Settlement files**: generated nightly and stored in S3, then sent to the acquirer.
-- **Acquirer connection**: outbound HTTPS from NAT gateways whose Elastic IPs are on the acquirer's allowlist.
+- **Acquirer connection**: outbound HTTPS from NAT gateways (which give private services a public address for outgoing traffic) whose Elastic IPs (fixed public IP addresses) are on the acquirer's allowlist.
 
 ## Requirements
 
@@ -52,15 +52,15 @@ The current stack:
 - Data-loss window (RPO): 1 minute for committed payments and ledger entries.
 - Data residency: data may be stored in the UK or the EU.
 - Testing: a real failover must be exercised in production at least twice a year, which the regulator will ask to see.
-- Cost: today's infrastructure costs about £110k a month. DR may add at most 40% (about £44k a month).
+- Cost: today's infrastructure costs about £110k a month. Disaster recovery (DR) may add at most 40% (about £44k a month).
 
 ## Constraints
 
-- There are 4 SREs and about 30 product engineers. The work must be done in 9 months.
+- There are 4 SREs (site reliability engineers) and about 30 product engineers. The work must be done in 9 months.
 - The finance team won't accept a ledger that accepts writes in two regions at once.
 - The acquirer allowlists source IP addresses, and a change takes 10 working days.
 - 15 merchants have firewall rules that allow only Pennant Pay's current ingress IP addresses.
-- Deployments currently go through a single CI/CD pipeline that runs in `eu-west-2`.
+- Deployments currently go through a single CI/CD pipeline (the automated build, test and deploy process) that runs in `eu-west-2`.
 - Engineering prefers managed AWS services over running its own replication tooling.
 
 ## Deliverables
@@ -103,7 +103,7 @@ Are the pattern and replication choices right for each data store?
 - **1:** Backup and restore, or active-active writes to the ledger.
 - **2:** Warm standby, but one replication approach for every store.
 - **3:** Warm standby with Aurora Global Database, DynamoDB global tables and MSK replication, each matched to the RPO.
-- **4:** As 3, plus a statically stable second region (it doesn't depend on London to start), a way to enforce the RPO rather than just hope for it, and a clear view of which data is derived and can be rebuilt.
+- **4:** As 3, plus a statically stable second region (it doesn't depend on London, or on any change being made, to start serving), a way to enforce the RPO rather than just hope for it, and a clear view of which data is derived and can be rebuilt.
 
 ### Correctness under failure
 
@@ -120,7 +120,7 @@ Does the answer name real alternatives and their costs?
 
 - **1:** No alternatives.
 - **2:** Lists alternatives without choosing.
-- **3:** Compares warm standby with pilot light and active-active, and DNS failover with anycast, with reasons.
+- **3:** Compares warm standby (a smaller copy of the system always running in the second region) with pilot light (only data replicated, compute started on failover) and active-active (both regions serving traffic), and DNS failover with anycast (one IP address announced from many locations), with reasons.
 - **4:** As 3, and says what it would change for a tighter target (for example an RTO of 1 minute) and what risk the business is accepting.
 
 ### Operability and testing
@@ -174,7 +174,7 @@ flowchart LR
 
 **Pattern: warm standby.** The full stack runs in Ireland, scaled down, with data replicated continuously. Failover means promoting the database, scaling up and switching traffic, not building anything.
 
-- **Pilot light** (data replicated, compute off) can't reliably start 25 services and scale to 2,000 TPS inside 15 minutes, especially if many customers are doing the same thing during a regional event.
+- **Pilot light** (data replicated, compute off) can't reliably start 25 services and scale to 2,000 TPS (transactions per second) inside 15 minutes, especially if many customers are doing the same thing during a regional event.
 - **Active-active** is ruled out for the ledger by finance, and would need conflict handling for payment state. It also costs close to double.
 
 **Targets defined:**
@@ -196,9 +196,9 @@ flowchart LR
 | MSK (events) | **MSK Replicator** to an Ireland cluster, with consumer group offsets synchronised. | Seconds, but offsets don't translate exactly. Consumers deduplicate by event id. |
 | ElastiCache (sessions, tokens) | **Not replicated.** Treated as a cache. | Merchants re-authenticate with their API keys, and tokens are re-issued. |
 | S3 (settlement files) | Cross-region replication, but the files are **derived**: they can be regenerated from the ledger. | Not on the 1-minute path. |
-| Secrets and keys | Multi-region KMS keys, Secrets Manager replication, and container images in ECR replicated to Ireland. | Changes rarely. Ready before failover. |
+| Secrets and keys | Multi-region KMS (Key Management Service) keys, Secrets Manager replication, and container images in ECR (the container registry) replicated to Ireland. | Changes rarely. Ready before failover. |
 
-**Static stability**: Ireland must start without anything from London. That means its own copy of the configuration, its own images, its own deployment pipeline (a second runner in Ireland), and IAM roles that already exist there.
+**Static stability**: Ireland must start without anything from London. That means its own copy of the configuration, its own images, its own deployment pipeline (a second runner in Ireland), and IAM roles (AWS permissions) that already exist there.
 
 ### Traffic and failover mechanics
 
@@ -282,7 +282,7 @@ The main dials are the **standby capacity** (40% handles normal traffic immediat
 - Treating RPO as the only data concern and missing the double-charge problem for in-flight payments.
 - Failover tooling, pipelines or configuration that only exist in the failed region.
 - Forgetting the IP allowlists: merchants who pin ingress IPs, and the acquirer that pins egress IPs.
-- Automatic DNS failover with long TTLs, and no plan for merchants whose resolvers cache records.
+- Automatic DNS failover with long TTLs (how long resolvers may cache the old address), and no plan for merchants whose resolvers cache records.
 - A failover plan with no failback plan, or a failback done in a hurry that causes a second outage.
 - Never testing in production, so the first real failover is also the first test.
 - No cost estimate, or a standby at 100% capacity with no discussion of the trade-off.

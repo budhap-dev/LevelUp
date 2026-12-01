@@ -24,18 +24,18 @@ lastReviewed: 2026-11-30
 
 Thistledown Insurance sells home and motor insurance in the UK. It has about 900,000 policies, sold through 300 brokers and its own website. Everything runs on **Atlas**, a policy administration system the company built in 2011.
 
-Thistledown's data-centre hosting contract ends on **31 March 2028**, 16 months from now. Extending it costs £150k a month with a 6-month minimum. The board has decided Atlas moves to AWS, where the website and the data team already run in a landing zone in `eu-west-2` (London). You're the principal architect asked to plan the move.
+Thistledown's data-centre hosting contract ends on **31 March 2028**, 16 months from now. Extending it costs £150k a month with a 6-month minimum. The board has decided Atlas moves to Amazon Web Services (AWS), where the website and the data team already run in a landing zone (the company's pre-built, governed AWS accounts and network) in `eu-west-2` (London). You're the principal architect asked to plan the move.
 
 Atlas today:
 
-- **Application**: about 1.4 million lines of Java 8 on WebLogic 12c, running on 6 Linux VMs behind a hardware load balancer with sticky sessions. Server names and IP addresses are hard-coded in configuration files and in some code.
-- **Database**: Oracle 19c Enterprise Edition on a two-node RAC cluster (Oracle Linux 7 on x86), 9 TB. About 1,900 PL/SQL packages hold the rating rules and much of the billing logic. Oracle Advanced Queuing passes messages between modules, and 120 `DBMS_SCHEDULER` jobs run inside the database.
-- **Reinsurance database**: a separate 300 GB Oracle database. Atlas reads it every night through database links.
-- **Documents**: 14 TB of policy documents and claim photos on an NFS share. A document composition product on 2 Windows servers reads the same share over SMB.
-- **Batch**: 38 nightly Control-M jobs between 23:00 and 05:00, including direct-debit files sent by SFTP to a Bacs bureau and monthly files to reinsurers.
-- **Integrations**: brokers call a SOAP API to quote and buy policies at any hour. The Bacs bureau and two reinsurers only accept SFTP connections from Thistledown's current public IP address.
+- **Application**: about 1.4 million lines of Java 8 on WebLogic 12c, running on 6 Linux virtual machines (VMs) behind a hardware load balancer with sticky sessions (each user's requests always go to the same server, which holds their session). Server names and IP addresses are hard-coded in configuration files and in some code.
+- **Database**: Oracle 19c Enterprise Edition on a two-node RAC cluster (Real Application Clusters: two servers sharing one database, so either can fail), running Oracle Linux 7 on x86, 9 TB. About 1,900 PL/SQL packages (code stored and run inside the Oracle database) hold the rating rules and much of the billing logic. Oracle Advanced Queuing passes messages between modules, and 120 `DBMS_SCHEDULER` jobs run inside the database.
+- **Reinsurance database**: a separate 300 GB Oracle database. Atlas reads it every night through database links (Oracle's way for one database to query another directly).
+- **Documents**: 14 TB of policy documents and claim photos on a network file share, used by Linux over NFS. A document composition product on 2 Windows servers reads the same share over SMB (the Windows file-sharing protocol).
+- **Batch**: 38 nightly jobs run by Control-M (a job scheduler) between 23:00 and 05:00, including direct-debit files sent by SFTP (secure file transfer) to a Bacs bureau (the company that submits direct debits to the UK's Bacs payment system) and monthly files to reinsurers.
+- **Integrations**: brokers call a SOAP API (an older XML-based web-service style) to quote and buy policies at any hour. The Bacs bureau and two reinsurers only accept SFTP connections from Thistledown's current public IP address.
 - **Users**: 800 staff sign in with Windows single sign-on (Active Directory and Kerberos).
-- **Connectivity**: a 10 Gbps Direct Connect link between the data centre and AWS already exists, with a VPN as backup.
+- **Connectivity**: a 10 Gbps Direct Connect link (a private network line into AWS) between the data centre and AWS already exists, with a VPN (an encrypted tunnel over the internet) as backup.
 
 ## Requirements
 
@@ -49,19 +49,19 @@ Atlas today:
 
 - Outage: no more than **2 hours** of downtime for the whole move, inside the Sunday 00:00–06:00 maintenance window. Broker contracts allow one planned outage of up to 2 hours per quarter, announced 30 days ahead.
 - Data loss: none. Every committed policy, payment and claim must arrive in AWS.
-- Performance: no worse than today. The broker quote API's p95 is 800 ms, and the 23:00–05:00 batch window must still be met.
-- Availability after the move: 99.9% from 07:00 to 23:00, and the loss of an availability zone must not lose data.
+- Performance: no worse than today. The broker quote API's p95 (the time 95% of requests beat) is 800 ms, and the 23:00–05:00 batch window must still be met.
+- Availability after the move: 99.9% from 07:00 to 23:00, and the loss of an availability zone (AZ: one of the separate data centres that make up an AWS region) must not lose data.
 - Disaster recovery after the move: recovery time 4 hours and data-loss window 15 minutes for the loss of the AWS region. Today it's 24 hours, from a second data centre that also closes.
-- Data residency: the UK or the EEA.
+- Data residency: the UK or the EEA (European Economic Area).
 - Run cost: today Atlas costs £2.1M a year (£900k hosting, £260k hardware maintenance and refresh, £640k Oracle Database support, £120k WebLogic support, £180k other software). The board expects at least a 20% saving by the second year.
 
 ## Constraints
 
-- The Atlas team is 14 developers who know Java and PL/SQL well but have little cloud experience, plus 2 Oracle DBAs. A platform team of 4 runs the AWS landing zone.
+- The Atlas team is 14 developers who know Java and PL/SQL well but have little cloud experience, plus 2 Oracle DBAs (database administrators). A platform team of 4 runs the AWS landing zone.
 - The one-off migration budget is £1.6M, which can pay for a partner.
-- Oracle licences: Thistledown owns 24 Enterprise Edition processor licences, with the RAC, Partitioning and Diagnostics and Tuning options. Under Oracle's cloud licensing policy, each licence covers 2 vCPUs in AWS, so 48 vCPUs in total. There's no budget for more. AWR reports show the database uses at most about 20 vCPUs at its month-end peak.
+- Oracle licences: Thistledown owns 24 Enterprise Edition processor licences, with the RAC, Partitioning and Diagnostics and Tuning options. Under Oracle's cloud licensing policy, each licence covers 2 vCPUs (virtual CPUs) in AWS, so 48 vCPUs in total. There's no budget for more. AWR reports (Oracle's Automatic Workload Repository performance reports) show the database uses at most about 20 vCPUs at its month-end peak.
 - Change freeze from 1 December to 15 January for the renewal peak.
-- Atlas supports two important business services under the regulator's operational resilience rules. The regulator must be told about the move 3 months before it happens.
+- Atlas supports two important business services under the regulator's operational resilience rules (UK rules requiring firms to keep critical services running within set tolerances through disruption). The regulator must be told about the move 3 months before it happens.
 - Thistledown wants to leave Oracle eventually, but the board won't let that put the data-centre deadline at risk.
 
 ## Deliverables
@@ -72,7 +72,7 @@ Sketch where each part of Atlas runs in AWS, and how it meets the availability a
 
 ### 2. Migration strategy
 
-Choose an approach for each component from the 6Rs (rehost, replatform, refactor, repurchase, retire, retain), and say what moves together and what comes later.
+Choose an approach for each component from the 6Rs (rehost: move as is; replatform: move with small changes such as a managed service; refactor: rewrite; repurchase: replace with a bought product; retire: switch off; retain: leave where it is), and say what moves together and what comes later.
 
 ### 3. Data migration
 
@@ -108,7 +108,7 @@ Is the approach realistic for this deadline and this team?
 - **1:** Rewrite into microservices, or move to PostgreSQL, before the data centre closes.
 - **2:** Rehost everything, with no plan for what comes next.
 - **3:** Move first and modernise later, with a 6R choice per component and move groups (the application, both databases and the documents move together).
-- **4:** As 3, plus a target design that replaces RAC with something the licences cover, meets the AZ and regional recovery targets, and a modernisation path (strangler, then leaving Oracle) that pays for itself.
+- **4:** As 3, plus a target design that replaces RAC with something the licences cover, meets the AZ and regional recovery targets, and a modernisation path (the strangler pattern, which replaces the old system piece by piece behind a facade, then leaving Oracle) that pays for itself.
 
 ### Data migration and cutover
 
@@ -116,7 +116,7 @@ Will the data arrive complete, and does the night fit in 2 hours?
 
 - **1:** Export and import on the night, or no data plan.
 - **2:** Replication is mentioned, but the cutover steps don't add up to less than 2 hours.
-- **3:** Data Guard (or change data capture) set up weeks ahead, documents synced in advance, and a timed runbook with smoke tests and a go/no-go.
+- **3:** Data Guard (Oracle's replication to a standby copy of the database) or change data capture set up weeks ahead, documents synced in advance, and a timed runbook with smoke tests and a go/no-go.
 - **4:** As 3, plus rehearsals on full-size copies with measured timings, a contingency inside the window, batch and scheduler jobs handled, and third-party IP changes done weeks before.
 
 ### Rollback and failure modes
@@ -179,17 +179,17 @@ flowchart LR
 
 | Part | Where it runs | Why |
 |---|---|---|
-| Atlas application | WebLogic 12c on 6 EC2 instances across two availability zones, built from images (Packer) and Terraform. An ALB with sticky sessions and AWS WAF replaces the hardware load balancer. | The same middleware and JDK, so the code doesn't change for the move. |
-| Atlas database | Oracle 19c EE on EC2 (for example r7i.8xlarge), with **Optimize CPUs** set to 24 vCPUs. A Data Guard **physical standby** of the same size runs in a second AZ, with Fast-Start Failover. | 24 + 24 vCPUs is exactly the 48 the licences cover, and 24 vCPUs is above the 20 the AWR peak needs. |
+| Atlas application | WebLogic 12c on 6 EC2 instances across two availability zones, built from images (Packer) and Terraform. An Application Load Balancer (ALB) with sticky sessions and AWS WAF (web application firewall) replaces the hardware load balancer. | The same middleware and JDK (Java runtime), so the code doesn't change for the move. |
+| Atlas database | Oracle 19c Enterprise Edition on EC2 virtual machines (for example r7i.8xlarge), with **Optimize CPUs** (an EC2 setting that switches off cores, so licences only count the ones used) set to 24 vCPUs. A Data Guard **physical standby** of the same size runs in a second AZ, with Fast-Start Failover. | 24 + 24 vCPUs is exactly the 48 the licences cover, and 24 vCPUs is above the 20 the AWR peak needs. |
 | Reinsurance database | A second database on the **same two hosts**, also protected by Data Guard. | Covered by the same licences, and the nightly database links become local. |
 | Documents | Amazon FSx for NetApp ONTAP, Multi-AZ, serving NFS to WebLogic and SMB to the Windows document servers. Old files tier to cheaper capacity storage. | One share that both protocols can use, as today. |
 | Batch | Control-M agents on EC2. Outbound SFTP leaves through NAT gateways with Elastic IPs given to the Bacs bureau and reinsurers months in advance. | Keeps the schedule and the third parties unchanged apart from one IP address. |
 | Identity | Domain controllers in AWS, extended from the on-premises Active Directory. | Kerberos single sign-on keeps working after the data centre closes. |
 | Names | A Route 53 private hosted zone for every server name Atlas uses. | The hard-coded names are changed to DNS names **in the data centre, months before the move**, so the cutover changes DNS records, not code. |
 
-**Availability**: RAC protected against a server failing; it isn't supported on ordinary EC2 and the licences couldn't pay for it alongside a standby. Data Guard with synchronous redo shipping to the second AZ and Fast-Start Failover gives no data loss and an automatic failover in a couple of minutes if an AZ or the primary fails. The application tier survives an AZ loss with 3 servers, sized to carry the peak alone.
+**Availability**: RAC protected against a server failing; it isn't supported on ordinary EC2 and the licences couldn't pay for it alongside a standby. Data Guard with synchronous redo shipping to the second AZ and Fast-Start Failover (Data Guard's automatic switch to the standby) gives no data loss and an automatic failover in a couple of minutes if an AZ or the primary fails. The application tier survives an AZ loss with 3 servers, sized to carry the peak alone.
 
-**Regional disaster recovery** (recovery time 4 hours, data-loss window 15 minutes): RMAN backups and archived redo logs go to S3 and are replicated to `eu-west-1` (Ireland, inside the EEA). `ARCHIVE_LAG_TARGET` forces a log switch every 5 minutes, so the worst-case loss is well under 15 minutes. Images, Terraform and FSx backups are copied to Ireland too. In a regional loss the database is restored onto instances built from the same code. Restoring 9 TB from S3 is the longest step, so it's measured in a test twice a year. The licences used by the lost London hosts cover the restored instances; confirm this with a licensing specialist before relying on it.
+**Regional disaster recovery** (recovery time 4 hours, data-loss window 15 minutes): RMAN (Oracle Recovery Manager) backups and archived redo logs (the database's record of every change) go to S3 and are replicated to `eu-west-1` (Ireland, inside the EEA). `ARCHIVE_LAG_TARGET` forces a log switch every 5 minutes, so the worst-case loss is well under 15 minutes. Images, Terraform and FSx backups are copied to Ireland too. In a regional loss the database is restored onto instances built from the same code. Restoring 9 TB from S3 is the longest step, so it's measured in a test twice a year. The licences used by the lost London hosts cover the restored instances; confirm this with a licensing specialist before relying on it.
 
 ### Migration strategy
 
@@ -204,11 +204,11 @@ flowchart LR
 | Document composition servers | **Rehost** on EC2 Windows, moved a month before cutover (they reach the old share over Direct Connect until then, which they tolerate) | **Repurchase** a SaaS composition product |
 | Control-M batch | **Replatform** agents to EC2 | Consider Control-M SaaS |
 | Broker SOAP API | **Rehost** behind the ALB | Put an API facade in front and refactor (the strangler's entry point) |
-| 140 legacy MI reports | **Retire**: the data team's warehouse already covers 120 of them, and the other 20 are rebuilt there | |
+| 140 legacy MI (management information) reports | **Retire**: the data team's warehouse already covers 120 of them, and the other 20 are rebuilt there | |
 | Fax gateway | **Retire** | |
 | Active Directory | **Retain** and extend into AWS | |
 
-**Why not Amazon RDS for Oracle now?** It removes patching and backups, and it's the better long-term home if Oracle stays. But RDS can't be a Data Guard standby of an on-premises database, so the move would become a logical migration (Data Pump plus change data capture with AWS DMS or GoldenGate). That means converting 1,900 PL/SQL packages, Advanced Queuing, scheduler jobs, LOBs and sequences, with more ways to lose data and a longer, riskier cutover. Oracle on EC2 keeps the move physical and byte-identical. RDS can be reconsidered after the move, without deadline pressure. **Oracle Database@AWS** (Exadata inside AWS) would keep RAC and offers Oracle's own migration tooling. It's worth pricing if it's available in London when the work starts.
+**Why not Amazon RDS for Oracle now?** It removes patching and backups, and it's the better long-term home if Oracle stays. But RDS can't be a Data Guard standby of an on-premises database, so the move would become a logical migration (Data Pump, Oracle's export tool, plus change data capture with the AWS Database Migration Service or Oracle GoldenGate). That means converting 1,900 PL/SQL packages, Advanced Queuing, scheduler jobs, LOBs (large binary and text values) and sequences, with more ways to lose data and a longer, riskier cutover. Oracle on EC2 keeps the move physical and byte-identical. RDS can be reconsidered after the move, without deadline pressure. **Oracle Database@AWS** (Exadata inside AWS) would keep RAC and offers Oracle's own migration tooling. It's worth pricing if it's available in London when the work starts.
 
 **Why not PostgreSQL now?** Rewriting the rating and billing logic held in PL/SQL is a multi-year refactor. Doing it at the same time as leaving the data centre doubles the risk on the one thing with a fixed date.
 
@@ -221,7 +221,7 @@ flowchart LR
 1. Build the EC2 hosts in AWS with the same Oracle version and patch level.
 2. Seed each standby from an RMAN backup sent over Direct Connect. 9 TB at about 6 Gbps of usable throughput takes roughly 3.5 hours, so this is done months ahead and can be repeated.
 3. Start redo apply. From then on the AWS copies stay seconds behind the data-centre primaries. Asynchronous shipping is enough until the night, and the lag is monitored.
-4. Because it's a physical copy, PL/SQL, queues, scheduler jobs, users and grants arrive exactly as they are. Both sides are Linux x86, so the copy is supported. (A big-endian platform such as AIX or Solaris on SPARC would need transportable tablespaces or GoldenGate instead.)
+4. Because it's a physical copy, PL/SQL, queues, scheduler jobs, users and grants arrive exactly as they are. Both sides are Linux x86, so the copy is supported. (A platform that stores numbers in a different byte order, such as AIX or Solaris on SPARC, would need transportable tablespaces or GoldenGate instead.)
 5. Use **snapshot standby** for rehearsals and performance tests: the standby is opened read-write on a full-size copy, tested, then converted back and caught up. Nothing is copied twice.
 
 **Documents (14 TB)**: AWS DataSync copies the share to FSx in the background over several days, then runs incremental syncs every night. By the cutover, the final delta is only the files changed since the last sync, which rehearsals measure at about 20 minutes with the share made read-only.
@@ -238,7 +238,7 @@ flowchart LR
 - A performance test on a snapshot standby at peak load: quote p95 at or below 800 ms, and a full month-end batch inside the window.
 - New Elastic IPs on the Bacs bureau's and reinsurers' allowlists (asked for in April, alongside the current IP), proved with test files.
 - The regulator told by early July 2027, and brokers told by 9 September (30 days).
-- Public DNS TTLs lowered to 60 seconds a week before.
+- Public DNS TTLs (how long resolvers cache an address) lowered to 60 seconds a week before.
 - A regional DR restore test in Ireland passed.
 - Hypercare rota, war room and decision makers named.
 
@@ -273,7 +273,7 @@ The plan uses 90 minutes and keeps 30 in reserve. The 01:20 rule is what makes t
 | Risk | Likelihood | Impact | Mitigation | Owner |
 |---|---|---|---|---|
 | Performance worse in AWS (fewer vCPUs than RAC, network storage) | Medium | High | Size from AWR, performance test on a full-size snapshot standby, tune before the night, and keep reverse Data Guard after it | DBA lead |
-| An undocumented dependency (hard-coded IP, forgotten job, file drop) breaks after the move | High | Medium | VPC flow logs and data-centre firewall logs for 3 months, all names moved to DNS early, a dependency register signed off by each team | Architect |
+| An undocumented dependency (hard-coded IP, forgotten job, file drop) breaks after the move | High | Medium | VPC flow logs (AWS records of every network connection) and data-centre firewall logs for 3 months, all names moved to DNS early, a dependency register signed off by each team | Architect |
 | Third parties don't allowlist the new IP in time | Medium | High | Ask in April with the old IP kept alongside, test files monthly, escalate through account managers | Integration lead |
 | Cutover steps overrun the window | Medium | High | Three timed rehearsals, the 01:20 rollback rule, 30 minutes in reserve | Migration director |
 | Oracle licensing dispute or audit | Low | High | Optimize CPUs to stay within 48 vCPUs, a licensing specialist's review, records of vCPU settings | Procurement |
@@ -319,7 +319,7 @@ The levers: **dropping the RAC option's support** (about £110k; check Oracle's 
 
 - Planning to rewrite into microservices or move to PostgreSQL before a fixed data-centre deadline.
 - Copying the database on the night with export and import. Moving 9 TB that way takes far longer than 2 hours.
-- Moving the application and database separately, so every call crosses the WAN for weeks.
+- Moving the application and database separately, so every call crosses the wide-area link between the data centre and AWS for weeks.
 - Assuming RAC, or extra vCPUs, are available in AWS without checking the licences.
 - Forgetting the third parties that allowlist IP addresses, or asking them a week before.
 - A rollback plan that only works during the night, and no way back after the point of no return.

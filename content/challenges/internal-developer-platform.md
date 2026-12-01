@@ -21,18 +21,18 @@ lastReviewed: 2026-11-29
 
 ## Scenario
 
-Fernway is an online insurer with about 300 engineers in 34 product teams and an 18-person infrastructure team. It runs about 420 services on AWS. Delivery is slow and different in every team, and the board has noticed: a pricing change that competitors ship in a week takes Fernway a month.
+Fernway is an online insurer with about 300 engineers in 34 product teams and an 18-person infrastructure team. It runs about 420 services on Amazon Web Services (AWS). Delivery is slow and different in every team, and the board has noticed: a pricing change that competitors ship in a week takes Fernway a month.
 
 What you find in your first two weeks:
 
-- **Four CI systems**: two Jenkins instances, GitLab CI and GitHub Actions. Every team has its own pipeline, and security scanning is patchy.
-- **Three ways to run code**: about 230 services on EKS, about 120 on EC2 configured with Ansible, and about 70 Lambda functions.
-- **Tickets for everything**: a new service needs tickets for a database, DNS, certificates, IAM roles and secrets. It takes about 3 weeks. The infrastructure team handles about 1,100 tickets a quarter.
-- **Delivery numbers**: median lead time for changes is 9 days, deploys happen about weekly per service, and the change failure rate is 22%.
+- **Four CI systems** (continuous integration: the tools that build and test every change): two Jenkins instances, GitLab CI and GitHub Actions. Every team has its own pipeline, and security scanning is patchy.
+- **Three ways to run code**: about 230 services on EKS (Amazon's managed Kubernetes), about 120 on EC2 virtual machines configured with Ansible, and about 70 Lambda functions (code AWS runs on demand without servers).
+- **Tickets for everything**: a new service needs tickets for a database, DNS records (the service's name), certificates, IAM roles (AWS permissions) and secrets. It takes about 3 weeks. The infrastructure team handles about 1,100 tickets a quarter.
+- **Delivery numbers**: median lead time for changes (from commit to running in production) is 9 days, deploys happen about weekly per service, and the change failure rate (the share of deploys that cause a problem in production) is 22%.
 - **New joiners** take about 6 weeks to make their first production deploy.
 - **A failed attempt**: in 2024 a "standard pipeline" was mandated and then ignored, and teams are wary of anything that sounds like it.
 
-The CTO has asked you to design an internal developer platform. Their opening suggestion is "let's just buy Backstage". The company needs to pass a SOC 2 Type II audit in 9 months, and the auditors will want evidence of change control.
+The CTO (chief technology officer) has asked you to design an internal developer platform: a set of self-service tools and paved paths that product teams use to build, deploy and run software without filing tickets. Their opening suggestion is "let's just buy Backstage", an open-source developer portal. The company needs to pass a SOC 2 Type II audit (an independent audit that security controls worked over a period of months, which enterprise customers ask for) in 9 months, and the auditors will want evidence of change control.
 
 ## Requirements
 
@@ -42,7 +42,7 @@ The CTO has asked you to design an internal developer platform. Their opening su
 - Teams can provision a PostgreSQL database, a queue, a bucket, secrets and DNS records themselves, within guardrails.
 - Every service has a known owning team, on-call rota and runbook.
 - Every production change produces evidence for SOC 2: who changed what, who approved it, and which tests and scans passed.
-- The CI pipeline includes security scanning (static analysis, dependency scanning and an SBOM).
+- The CI pipeline includes security scanning (static analysis, dependency scanning and an SBOM, a software bill of materials listing every component in a build).
 
 **Non-functional**
 
@@ -64,11 +64,11 @@ The CTO has asked you to design an internal developer platform. Their opening su
 
 ### 1. Golden paths
 
-Say which golden paths you build first and why, and what each one includes from code to production.
+Say which golden paths (supported, ready-made routes from code to production for a common kind of service) you build first and why, and what each one includes from code to production.
 
 ### 2. Portal and service catalogue
 
-Describe the role of the portal and service catalogue, what goes in them, and when.
+Describe the role of the portal and service catalogue (the list of every service with its owner and details), what goes in them, and when.
 
 ### 3. Platform team shape
 
@@ -88,7 +88,7 @@ Define how you'll measure whether the platform is working, with baselines and 12
 
 Does the answer diagnose the problem before designing a solution?
 
-- **1:** Goes straight to tools ("Backstage, Argo CD, Crossplane") without looking at where time is lost.
+- **1:** Goes straight to tools ("Backstage, Argo CD, Crossplane": a portal, a deployment tool and a resource-provisioning tool) without looking at where time is lost.
 - **2:** Acknowledges the problems but treats them all as equally important.
 - **3:** Uses the ticket data and delivery numbers to find the biggest sources of delay.
 - **4:** As 3, plus plans a short value-stream mapping exercise with a few teams, treats the SOC 2 deadline as a lever, and states assumptions about which service types dominate.
@@ -109,7 +109,7 @@ Is the platform run as a product, and will teams choose to use it?
 - **1:** A mandate, or a ticket-driven infrastructure team with a new name.
 - **2:** A platform team, but no product management or user research.
 - **3:** A platform team with a product manager, a pilot with a few teams, and paths that are optional but attractive.
-- **4:** As 3, plus an enabling team that helps teams migrate, a clear line between mandatory guardrails and optional paths, and a plan to retire the old CI systems once the new path has parity.
+- **4:** As 3, plus an enabling team (a small team that coaches others and then moves on) that helps teams migrate, a clear line between mandatory guardrails and optional paths, and a plan to retire the old CI systems once the new path has parity.
 
 ### Trade-offs
 
@@ -122,7 +122,7 @@ Does the answer weigh build against buy, and breadth against depth?
 
 ### Operability and failure modes
 
-Does the platform itself have an owner, SLOs and a support model?
+Does the platform itself have an owner, SLOs (service level objectives, its reliability targets) and a support model?
 
 - **1:** Not considered.
 - **2:** "The platform team supports it".
@@ -134,7 +134,7 @@ Does the platform itself have an owner, SLOs and a support model?
 Will the company know whether it's working, and is the plan achievable?
 
 - **1:** No metrics, or a vanity metric such as "number of services in the portal".
-- **2:** DORA metrics with no baseline or target.
+- **2:** DORA metrics (the four delivery measures from the DevOps Research and Assessment programme: deploy frequency, lead time, change failure rate and time to restore) with no baseline or target.
 - **3:** DORA metrics plus adoption and developer experience measures, with baselines and targets.
 - **4:** As 3, plus guidance against comparing teams on the numbers, a quarterly developer survey, and targets that are ambitious but credible for 22 people in 12 months.
 
@@ -177,17 +177,17 @@ flowchart LR
 
 - A template repository with a service skeleton, health checks, structured logging and OpenTelemetry tracing.
 - One standard CI pipeline (GitHub Actions, with shared reusable workflows): build, unit tests, static analysis, dependency scanning, SBOM, image signing. Median target under 10 minutes, helped by caching.
-- Deployment through Argo CD with environment promotion by pull request. Progressive delivery (canary with automatic rollback on error rate) for production.
+- Deployment through Argo CD (a GitOps tool that keeps Kubernetes in line with what's in Git) with environment promotion by pull request. Progressive delivery for production: a canary release sends a small share of traffic to the new version first, with automatic rollback if its error rate rises.
 - Default dashboards, alerts and an SLO template.
 - **Change evidence written automatically**: every deploy records the commit, the pull request approver, the test and scan results and the deployer, in a store auditors can query.
 
 **Golden path 2: event consumer or worker on EKS** (the second most common type). The same as path 1, plus queue or Kafka wiring, dead-letter handling and lag alerts.
 
-**Self-service resources** behind both paths: PostgreSQL (RDS), SQS queues, S3 buckets, secrets and DNS, requested by pull request to the service's own repository (Terraform modules, or Crossplane claims), with policy checks instead of a human approval. These target the ticket types that make up most of the volume.
+**Self-service resources** behind both paths: PostgreSQL (RDS, Amazon's managed databases), SQS queues (Amazon's managed message queue), S3 buckets (object storage), secrets and DNS, requested by pull request to the service's own repository (Terraform modules, or Crossplane claims), with policy checks instead of a human approval. These target the ticket types that make up most of the volume.
 
 **Not in year one**: a full path for Lambda (it gets the standard CI pipeline and evidence, but not a template), and containerising the legacy EC2 estate. The 60 legacy EC2 services get a **"paved road for pipelines"**: the standard CI pipeline with scanning and SOC 2 evidence, deploying with their existing Ansible. This gives them audit compliance without a migration nobody has time for.
 
-**Escape hatches**: teams can use raw Kubernetes manifests or their own Terraform, validated by the same policy checks (Kyverno and OPA). Leaving the path is allowed, but the team then owns what it leaves out.
+**Escape hatches**: teams can use raw Kubernetes manifests or their own Terraform, validated by the same policy checks (Kyverno and OPA, the Open Policy Agent: tools that reject configuration breaking the rules). Leaving the path is allowed, but the team then owns what it leaves out.
 
 ### Portal and service catalogue
 
@@ -209,7 +209,7 @@ The 18 infrastructure engineers plus 4 hires make a **platform group of 22**:
 | Developer experience | 3 | Catalogue, portal, templates, TechDocs |
 | Enabling team | 3 (rotating) | Embedding with product teams for 6–8 weeks to move them onto the paths |
 
-**Interaction modes** (Team Topologies): the platform teams offer **X-as-a-service** to product teams. The enabling team works in **facilitating** mode, and leaves when a team is self-sufficient. During the pilot, the delivery and runtime teams **collaborate** closely with the pilot teams, then step back.
+**Interaction modes** (Team Topologies): the platform teams offer **X-as-a-service** to product teams (a self-service product they use without needing to talk to the platform team). The enabling team works in **facilitating** mode, and leaves when a team is self-sufficient. During the pilot, the delivery and runtime teams **collaborate** closely with the pilot teams, then step back.
 
 **Support**: one person from each platform team is on a weekly support rota for questions and tickets, so the rest of the group works on the roadmap. The platform has an on-call rota for the delivery path.
 

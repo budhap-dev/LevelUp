@@ -6,7 +6,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { contentPlugin } from './scripts/content/vite-plugin-content.ts';
-import { precacheScope } from './scripts/pwa/precache-scope.ts';
+import { PRECACHE_MAX_BYTES, precacheScope } from './scripts/pwa/precache-scope.ts';
 import { notesApiDev } from './scripts/notes/vite-plugin-api.ts';
 
 const scope = precacheScope();
@@ -79,8 +79,8 @@ export default defineConfig(({ mode }) => {
         // Fonts: only the Latin files are precached; other subsets load (and runtime-cache) if a page needs them.
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}', '**/*-latin-wght-normal-*.woff2'],
         // The search index chunk outgrew Workbox's 2 MiB default as topics gained explanations. Keep it
-        // precached so search works offline; raise this again if a chunk approaches the new limit.
-        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        // precached so search works offline. `npm run content` warns when the index nears this limit.
+        maximumFileSizeToCacheInBytes: PRECACHE_MAX_BYTES,
         manifestTransforms: [scope.manifestTransform],
         navigateFallback: '/index.html',
         // Attachment links open /api/... in a new tab; those must reach the network, not the app shell.

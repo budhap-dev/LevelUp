@@ -34,7 +34,7 @@ Corvid Insurance sells car, home and pet insurance online in the UK. Its custome
 | Payments and billing | Embedded in both the journeys and the portal | Angular |
 | Broker portal | Used by 900 brokers | Vue 3 |
 
-There's no design system. A UI audit found **5 different button styles, 4 date pickers, 3 modal implementations** and 23 shades of the brand blue. An external accessibility audit found **140 WCAG 2.2 AA failures**, 60% of them in custom form controls, date pickers and modals. Complaints from customers using screen readers have reached the regulator's attention through the complaints process.
+There's no design system: no shared set of visual rules and ready-made, tested components that every product builds from. A UI (user interface) audit found **5 different button styles, 4 date pickers, 3 modal implementations** and 23 shades of the brand blue. An external accessibility audit found **140 WCAG 2.2 AA failures** (WCAG, the Web Content Accessibility Guidelines, is the standard for accessible web content, and level AA is the level most laws and regulators expect), 60% of them in custom form controls, date pickers and modals. Complaints from customers using screen readers (software that reads the page aloud for blind and partially sighted people) have reached the regulator's attention through the complaints process.
 
 The marketing team has scheduled a **brand refresh in 12 months**: new colours, typography and shapes across every product. Today that would mean each team restyling its product by hand.
 
@@ -44,14 +44,14 @@ You're the staff engineer leading a newly formed design system team: **3 enginee
 
 **Functional**
 
-- Design tokens, foundations and core components usable by all 6 products on all 3 stacks.
+- Design tokens (named design decisions such as `color.action.primary` or `space.4`, stored once and turned into code for each platform), foundations (colour, type, spacing, icons) and core components usable by all 6 products on all 3 stacks.
 - Components that meet WCAG 2.2 AA by default, including keyboard and screen-reader behaviour.
 - The brand refresh delivered as far as possible through the design system rather than per-team restyling.
 - Documentation and guidance for designers and engineers.
 
 **Non-functional**
 
-- **Server rendering:** the Next.js journeys are server-rendered for speed and search, and must stay so. Largest Contentful Paint on the quote pages must not get worse.
+- **Server rendering:** the Next.js journeys are server-rendered for speed and search, and must stay so. Largest Contentful Paint (LCP, the time until the main content of a page is visible) on the quote pages must not get worse.
 - **Accessibility:** the 140 audit failures fixed within 9 months, at least in the quote-and-buy and claims journeys, which the regulator cares about most.
 - **Upgrades:** product teams should spend no more than a day a month keeping up with design system releases.
 - **Adoption:** by month 12, the brand refresh should cover at least 90% of customer-facing screens without manual restyling.
@@ -61,7 +61,7 @@ You're the staff engineer leading a newly formed design system team: **3 enginee
 - The product teams' roadmaps are full. Migration work must fit into their plans, and the design system team can pair with them but can't do all of it.
 - Rewriting the Angular portal in React isn't planned for at least 2 years.
 - The broker portal team is small (3 engineers) and has the least capacity.
-- Corvid's CTO wants decisions that still make sense if the company later standardises on one framework.
+- Corvid's chief technology officer (CTO) wants decisions that still make sense if the company later standardises on one framework.
 
 ## Deliverables
 
@@ -102,7 +102,7 @@ Is the cross-framework architecture sound?
 
 - **1:** Three separate libraries with nothing shared, or React only.
 - **2:** Shared tokens, but components with no plan for server rendering or Angular forms.
-- **3:** Layered tokens with a pipeline, framework-neutral CSS, and a reasoned choice for components (web components, per-framework packages or a headless core) that handles server rendering.
+- **3:** Layered tokens with a pipeline, framework-neutral CSS, and a reasoned choice for components (web components, which are browser-native custom elements that work in any framework; per-framework packages; or a headless core, meaning shared behaviour with no styling) that handles server rendering.
 - **4:** As 3, plus integration details (Angular form controls, React server rendering, Vue), accessibility built into components and tested, and a design that still works if the company converges on one framework.
 
 ### Delivery and versioning
@@ -112,7 +112,7 @@ Will upgrades be cheap and safe?
 - **1:** Copy-paste distribution.
 - **2:** Packages, but no versioning policy.
 - **3:** Separate packages, semver with change files, visual regression and accessibility tests, automated upgrade pull requests.
-- **4:** As 3, plus codemods per framework, a support policy, and a release cadence that keeps upgrades within a day a month.
+- **4:** As 3, plus codemods (scripts that rewrite code automatically, for example to replace hard-coded colours with tokens) per framework, a support policy, and a release cadence that keeps upgrades within a day a month.
 
 ### Trade-offs
 
@@ -151,7 +151,7 @@ Is progress measurable and the plan realistic?
 
 ## Reference Solution
 
-The system shares as much as possible **below** the frameworks: **tokens** and **CSS** that every stack uses, so the brand refresh becomes a theme change. Components come in two kinds. **CSS components** (buttons, typography, cards, alerts, simple inputs) are classes and markup conventions that work everywhere, including server rendering. **Behavioural components** (dialog, combobox, date picker, tabs, menus), where most accessibility failures live, are built once as **web components in light DOM** with thin wrappers for React, Angular and Vue. Migration goes journey by journey, starting with car quote and buy, and the design system team pairs with every product team.
+The system shares as much as possible **below** the frameworks: **tokens** and **CSS** that every stack uses, so the brand refresh becomes a theme change. Components come in two kinds. **CSS components** (buttons, typography, cards, alerts, simple inputs) are classes and markup conventions that work everywhere, including server rendering. **Behavioural components** (dialog, combobox, date picker, tabs, menus), where most accessibility failures live, are built once as **web components in light DOM** with thin wrappers for React, Angular and Vue. (Light DOM means the component's markup sits in the normal page, not hidden inside a shadow DOM, the browser feature that isolates a component's markup and styles.) Migration goes journey by journey, starting with car quote and buy, and the design system team pairs with every product team.
 
 ```mermaid
 flowchart TD
@@ -176,11 +176,11 @@ flowchart TD
 - Stored as JSON in the design system repository, with **primitive**, **semantic** and a few **component** tokens. Design-tool variables sync into the repository as pull requests that designers and engineers review together.
 - **Two themes from day one:** `classic`, which reproduces today's brand (so adopting tokens changes nothing visually), and later `refresh`, the new brand. Switching a product to the new brand means changing one attribute (`data-theme="refresh"`).
 - A **token pipeline** (Style Dictionary or similar) generates CSS custom properties per theme, TypeScript constants, and a **Sass bridge** that maps the Angular portal's existing Sass variables onto tokens, so legacy styles follow the theme before they're migrated.
-- CI checks references, naming and **contrast** for every declared text and background pair in both themes.
+- Continuous integration (CI, the checks that run on every change) verifies references, naming and **contrast** for every declared text and background pair in both themes.
 
 **CSS components** (`@corvid/css`): foundations (type scale, spacing, grid, focus styles) and simple components as classes with documented markup: button, link, badge, card, alert, form field layout, text input styling. They have no JavaScript, so they render on the server in Next.js and work identically in Angular and Vue. **Cascade layers** keep specificity low so product overrides are predictable.
 
-**Behavioural components** (`@corvid/elements`): about 8 components whose accessibility depends on complex behaviour: dialog, combobox and select, date picker, tabs, menu, tooltip, accordion and toast. They're built once with **Lit**, following the WAI-ARIA Authoring Practices patterns, and rendered in **light DOM**, so global styles, labels and form association work normally and markup can be server-rendered and then enhanced.
+**Behavioural components** (`@corvid/elements`): about 8 components whose accessibility depends on complex behaviour: dialog, combobox and select, date picker, tabs, menu, tooltip, accordion and toast. They're built once with **Lit** (a small library for writing web components), following the WAI-ARIA Authoring Practices patterns (the W3C's guide to how each kind of widget should behave for keyboard and screen-reader users), and rendered in **light DOM**, so global styles, labels and form association work normally and markup can be server-rendered and then enhanced.
 
 **Framework integration:**
 - **React and Next.js:** thin wrappers (React 19 handles custom element properties and events natively, and older React versions use a wrapper helper). The server renders the light-DOM markup or an accessible fallback (a native input for the date picker), and the element upgrades on the client, so there's no layout shift and no loss of server rendering. Static CSS components keep Largest Contentful Paint unchanged.
@@ -223,7 +223,7 @@ That keeps the requirement of **no more than a day a month** for teams to stay c
 
 | Months | Work |
 |---|---|
-| **0–2** | Audit each repository (components, colours, spacing) with scanners for JSX, Angular templates and Vue files. Tokens with the `classic` theme, the CSS foundations and the pipeline. **Token codemods** for each stack replace hard-coded values with tokens, with no visual change, verified by visual tests. The Sass bridge for the Angular portal |
+| **0–2** | Audit each repository (components, colours, spacing) with scanners for JSX (React's HTML-like syntax), Angular templates and Vue files. Tokens with the `classic` theme, the CSS foundations and the pipeline. **Token codemods** for each stack replace hard-coded values with tokens, with no visual change, verified by visual tests. The Sass bridge for the Angular portal |
 | **2–5** | The accessibility-critical components first: text field, select and combobox, checkbox and radio, **date picker**, **dialog**, button. **Car quote and buy migrates first** (highest traffic, regulator focus), with two design system engineers embedded. Then **claims** |
 | **5–8** | Home quote and buy, the policies portal and payments. Remaining components: tabs, accordion, alerts, tables, toasts. Remaining audit failures fixed in the journeys. **External re-audit in month 9** |
 | **6–10** | **Broker portal**, with the design system team doing most of the work in pairs with the 3-person broker team: tokens and CSS components first (cheap, immediate brand coverage), then the behavioural components where its forms need them |

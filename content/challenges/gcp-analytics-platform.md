@@ -23,10 +23,10 @@ lastReviewed: 2026-11-30
 
 ## Scenario
 
-Larchmont Home sells furniture and homeware online in the UK and Ireland, through a website and mobile apps. It has about 1.4 million customers and £180M in annual sales. The website and apps already run on Google Cloud (GKE and Cloud SQL for PostgreSQL).
+Larchmont Home sells furniture and homeware online in the UK and Ireland, through a website and mobile apps. It has about 1.4 million customers and £180M in annual sales. The website and apps already run on Google Cloud (GKE, Google's managed Kubernetes, and Cloud SQL for PostgreSQL, its managed database).
 
 Analytics today is a mess:
-- Analysts query a **read replica of the production database**, which slowed checkout twice during sales last year.
+- Analysts query a **read replica of the production database** (a continuously updated read-only copy), which slowed checkout twice during sales last year.
 - Web and app behaviour lives in a third-party analytics tool whose numbers never match the order database.
 - Marketing spend is downloaded from ad platforms into spreadsheets every Monday.
 - Every team has its own definition of "conversion" and "active customer", and board reports take a week to reconcile.
@@ -37,11 +37,11 @@ The new Chief Data Officer wants a proper analytics platform on Google Cloud wit
 
 | Source | Volume | Notes |
 |---|---|---|
-| Clickstream from web and apps | About 40 million events a day (about 25 GB of raw JSON), 3 times higher on sale days | Larchmont will send its own events instead of relying only on the third-party tool |
+| Clickstream (events for every page view, search and tap) from web and apps | About 40 million events a day (about 25 GB of raw JSON), 3 times higher on sale days | Larchmont will send its own events instead of relying only on the third-party tool |
 | Orders, order lines, payments, returns | About 15,000 orders a day | Cloud SQL for PostgreSQL, the system of record |
 | Product catalogue and stock | 60,000 products | Same database, changes during the day |
 | Marketing spend and campaigns | Daily | Google Ads, Meta, an affiliate network |
-| Customer service contacts | About 4,000 a day | A SaaS helpdesk with an API |
+| Customer service contacts | About 4,000 a day | A SaaS (software-as-a-service) helpdesk with an API |
 
 ## Requirements
 
@@ -50,13 +50,13 @@ The new Chief Data Officer wants a proper analytics platform on Google Cloud wit
 - **Trading dashboards** (today's sales, conversion, top products, stock problems) fresh within **15 minutes**.
 - **Self-serve SQL** for 15 analysts, and dashboards for about 60 business users.
 - **One agreed definition** for core metrics (orders, revenue, conversion, active customer, marketing return), used by every dashboard.
-- **Marketing attribution** joining spend, sessions and orders.
+- **Marketing attribution** (working out which campaigns led to which orders) joining spend, sessions and orders.
 - **History:** 3 years of orders, 13 months of detailed clickstream.
 
 **Non-functional**
 
-- **Governance:** customers' personal data (names, emails, addresses, phone numbers) visible only to people who need it. Analysts work with pseudonymised data by default.
-- **GDPR:** erasure requests (about 300 a month) applied across the platform within 30 days.
+- **Governance:** customers' personal data (names, emails, addresses, phone numbers) visible only to people who need it. Analysts work with pseudonymised data by default (names and contact details replaced by a stable code, so analysis still works but nobody is identified).
+- **GDPR** (the General Data Protection Regulation): erasure requests, where customers ask for their personal data to be deleted (about 300 a month), applied across the platform within 30 days.
 - **No load on production:** nothing may query the production database for analytics.
 - **Data quality:** the daily revenue figure in the platform must match finance's figure from the order system to within 0.1%.
 - **Cost:** under **£8,000 a month** for the platform in its first year.
@@ -67,7 +67,7 @@ The new Chief Data Officer wants a proper analytics platform on Google Cloud wit
 - A team of 3 data engineers and 1 analytics engineer. The analysts know SQL well but not Python or infrastructure.
 - Preference for managed Google Cloud services, and SQL-based transformation that analysts can contribute to.
 - The app teams own the clickstream events and release weekly.
-- The security team requires infrastructure as code, least-privilege access, and audit logs of access to personal data.
+- The security team requires infrastructure as code (cloud resources defined in version-controlled files), least-privilege access (each person and service gets only the permissions it needs), and audit logs of access to personal data.
 
 ## Deliverables
 
@@ -77,7 +77,7 @@ Describe how each source gets into the platform, how fresh it is, and how failur
 
 ### 2. BigQuery modelling
 
-Describe the dataset layers, the core models and how metric definitions are kept consistent.
+BigQuery is Google Cloud's serverless data warehouse: you load tables and query them with SQL, paying for storage and for the data each query scans. Describe the dataset layers, the core models and how metric definitions are kept consistent.
 
 ### 3. Governance and access
 
@@ -108,8 +108,8 @@ Are ingestion and modelling right for the sources and the team?
 
 - **1:** Nightly exports from the production database, or analysts querying raw JSON.
 - **2:** Data lands in BigQuery, but with no layers or modelling.
-- **3:** Change data capture from PostgreSQL, Pub/Sub for clickstream, managed connectors for SaaS, raw, staging and mart layers, dimensional models, transformations in SQL with version control.
-- **4:** As 3, plus partitioning and clustering choices, late data and deduplication handled, sessionisation, and a semantic layer or single definition of each metric.
+- **3:** Change data capture (streaming every insert, update and delete from the database's log) from PostgreSQL, Pub/Sub (Google's managed message queue) for clickstream, managed connectors for SaaS, raw, staging and mart layers (cleaned, business-ready tables per subject), dimensional models, transformations in SQL with version control.
+- **4:** As 3, plus partitioning and clustering choices (splitting and sorting tables so queries scan less data), late data and deduplication handled, sessionisation (grouping events into visits), and a semantic layer or single definition of each metric.
 
 ### Governance and privacy
 
@@ -126,7 +126,7 @@ Are the main choices justified for this team?
 
 - **1:** No alternatives.
 - **2:** Alternatives listed without choosing.
-- **3:** Compares Dataflow with direct Pub/Sub-to-BigQuery delivery, Datastream with exports, and on-demand with capacity pricing.
+- **3:** Compares Dataflow (Google's managed stream-processing service) with direct Pub/Sub-to-BigQuery delivery, Datastream (managed change data capture) with exports, and on-demand with capacity pricing.
 - **4:** As 3, plus why the simplest option is chosen where it's enough, and what would change at 10 times the volume or with a larger team.
 
 ### Cost
@@ -157,7 +157,7 @@ Will the numbers be trusted?
 
 ## Reference Solution
 
-The platform uses the **simplest managed path for each source**: Pub/Sub straight into BigQuery for clickstream, **Datastream change data capture** for the order database, and managed connectors for SaaS data. Everything is modelled in **SQL with Dataform** (version-controlled, so analysts can contribute) into raw, staging and mart layers, with **one metrics layer** that every dashboard uses. Personal data is pseudonymised by default and protected with **column-level policy tags**. Cost stays low through partitioning, pre-aggregated dashboard tables and per-user query quotas.
+The platform uses the **simplest managed path for each source**: Pub/Sub straight into BigQuery for clickstream, **Datastream change data capture** for the order database, and managed connectors for SaaS data. Everything is modelled in **SQL with Dataform** (Google's tool for SQL transformations, version-controlled, so analysts can contribute) into raw, staging and mart layers, with **one metrics layer** that every dashboard uses. Personal data is pseudonymised by default and protected with **column-level policy tags**. Cost stays low through partitioning, pre-aggregated dashboard tables and per-user query quotas.
 
 ```mermaid
 flowchart TD
@@ -180,8 +180,8 @@ flowchart TD
 
 | Source | Path | Freshness | Failure handling |
 |---|---|---|---|
-| **Clickstream** | Apps send batched events to a small **collector on Cloud Run**, which validates them against the schema, adds a server timestamp and an event id, and publishes to a **Pub/Sub topic with a schema**. A **BigQuery subscription** writes straight into a raw table, with no pipeline to run | Seconds | Invalid events go to a quarantine table with the reason. Pub/Sub buffers if BigQuery is briefly unavailable. Apps retry, and duplicates are removed in staging by event id |
-| **Orders, products, stock** | **Datastream** reads PostgreSQL's change stream (logical decoding) and applies changes to BigQuery tables, with a staleness setting of about 5 minutes. The initial load is a snapshot | About 5 minutes | Datastream retries and resumes from its position. Replication-slot lag is monitored, because an unread slot makes the database keep WAL files |
+| **Clickstream** | Apps send batched events to a small **collector on Cloud Run** (Google's service for running containers without managing servers), which validates them against the schema, adds a server timestamp and an event id, and publishes to a **Pub/Sub topic with a schema**. A **BigQuery subscription** writes straight into a raw table, with no pipeline to run | Seconds | Invalid events go to a quarantine table with the reason. Pub/Sub buffers if BigQuery is briefly unavailable. Apps retry, and duplicates are removed in staging by event id |
+| **Orders, products, stock** | **Datastream** reads PostgreSQL's change stream (logical decoding) and applies changes to BigQuery tables, with a staleness setting of about 5 minutes. The initial load is a snapshot | About 5 minutes | Datastream retries and resumes from its position. Replication-slot lag is monitored, because an unread slot makes the database keep its WAL (write-ahead log) files and the disk can fill up |
 | **Google Ads** | BigQuery Data Transfer Service | Daily | Transfer retries, alerts on failure |
 | **Meta, affiliates, helpdesk** | A managed connector service, or small scheduled Cloud Run jobs calling the APIs | Daily, helpdesk hourly | Jobs are idempotent per day, so reruns replace a day's data |
 
@@ -214,9 +214,9 @@ flowchart TD
 
 **One definition per metric:** the `metrics` dataset has one documented, tested model per business metric (`daily_kpis`, `conversion_daily`, `marketing_return`), and **every dashboard reads from it**, never from raw or its own SQL. Definitions are agreed with finance and the business owners, written down in the repository, and changed only through reviewed pull requests. Analysts contribute models the same way.
 
-**Trading dashboards** read a small `trading_today` table rebuilt every 15 minutes from today's partitions, with **BI Engine** caching for fast dashboards.
+**Trading dashboards** read a small `trading_today` table rebuilt every 15 minutes from today's partitions, with **BI Engine** (BigQuery's in-memory cache for dashboards) caching for fast dashboards.
 
-**Attribution:** sessions carry their marketing source (from UTM parameters and referrers). Last-click and position-based attribution models in the marts join sessions to orders and spend, giving return on ad spend by channel and campaign.
+**Attribution:** sessions carry their marketing source (from UTM parameters, the `utm_source`-style tags marketing adds to links, and referrers). Last-click and position-based attribution models in the marts join sessions to orders and spend, giving return on ad spend by channel and campaign.
 
 ### Governance and access
 
@@ -227,16 +227,16 @@ flowchart TD
 | Data engineers (and pipeline service accounts) | Raw, staging, marts |
 | Analysts | Staging and marts with **pseudonymous keys**, no direct personal data |
 | Business users | Dashboards and the metrics dataset |
-| CRM and customer-service analysts (small, approved group) | Personal data columns, through policy tags |
+| CRM (customer relationship management) and customer-service analysts (small, approved group) | Personal data columns, through policy tags |
 | Finance | Marts and metrics, plus finance-specific models |
 
 **Personal data:**
 - Names, emails, phone numbers and addresses exist only in raw tables and a `dim_customer` with **column-level policy tags**. Only the approved group has fine-grained read access. Others see **dynamic data masking** (null or hashed values) for those columns.
 - Most analysis needs no personal data: the pseudonymous key joins everything.
 - **Region:** all datasets in `europe-west2`, enforced with an organisation policy on resource locations.
-- **Exfiltration:** a **VPC Service Controls** perimeter around the analytics projects, with ingress rules for the dashboard tool and corporate devices.
+- **Exfiltration:** a **VPC Service Controls** perimeter (a Google Cloud boundary that stops data being copied out of the listed projects, even by someone with valid credentials) around the analytics projects, with ingress rules for the dashboard tool and corporate devices.
 - **Audit:** BigQuery's data access logs go to a central logging project. Access to tagged columns is reviewed monthly.
-- **Everything as code:** datasets, IAM bindings, policy tags and Dataform pipelines in Terraform and Git.
+- **Everything as code:** datasets, IAM (identity and access management) bindings, policy tags and Dataform pipelines in Terraform and Git.
 
 **Erasure (about 300 a month):**
 1. Requests land in an `erasure_requests` table (from the customer-service system).

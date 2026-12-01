@@ -23,7 +23,7 @@ lastReviewed: 2026-11-30
 
 ## Scenario
 
-Ledgerline makes invoicing and accounting software for 40,000 small businesses in the UK and Europe. Its web app talks to a modular monolith through an internal API that was never meant for anyone else.
+Ledgerline makes invoicing and accounting software for 40,000 small businesses in the UK and Europe. Its web app talks to a modular monolith (one deployable application split into internal modules) through an internal API that was never meant for anyone else.
 
 Other people use it anyway. About 60 partners (accounting firms, e-commerce connectors and payroll tools) call it with customers' own usernames and passwords, or scrape the web app. Last quarter one partner's sync script got stuck in a loop at 2,000 requests a second and took Ledgerline down for 40 minutes at month-end.
 
@@ -34,17 +34,17 @@ The board now wants a proper public API and an **app marketplace**. Three hundre
 **Functional**
 
 - **Customers** create API keys for their own account, for server-to-server scripts.
-- **Partner apps** act on behalf of customers who connect them, with the customer's consent and limited permissions. Customers can see and revoke connected apps.
+- **Partner apps** act on behalf of customers who connect them, with the customer's consent and limited permissions. (OAuth is the standard way to do this: the customer approves the app, which gets a token instead of the customer's password.) Customers can see and revoke connected apps.
 - **Quotas** by plan: Starter 10,000 calls a day, Growth 100,000, Enterprise by contract. **Rate limits** stop any one caller from hurting others.
 - **Versioning** that lets Ledgerline evolve the API without breaking integrations.
-- **Webhooks** for events such as `invoice.created`, `invoice.paid` and `contact.updated`.
-- A **developer portal** with documentation, a sandbox, key and app management, and request logs.
+- **Webhooks** (HTTP calls Ledgerline makes to the partner's server when something happens) for events such as `invoice.created`, `invoice.paid` and `contact.updated`.
+- A **developer portal** with documentation, a sandbox (a test environment with fake data), key and app management, and request logs.
 - **Abuse handling** for leaked keys, scraping, partners misusing data, and invoice spam sent through the API.
 
 **Non-functional**
 
 - Traffic after a year: 3,000 requests a second on average, 15,000 at the month-end peak.
-- Latency added by the platform (gateway, authentication, rate limiting): p99 under 30 ms.
+- Latency added by the platform (gateway, authentication, rate limiting): p99 under 30 ms, meaning 99% of requests are slowed by less than that.
 - Availability: 99.95% for the API.
 - Webhooks: about 20 million events a day, 95% delivered within 1 minute, retried for up to 3 days.
 - Rate limits accurate to within about 10%.
@@ -53,10 +53,10 @@ The board now wants a proper public API and an **app marketplace**. Three hundre
 ## Constraints
 
 - A platform team of 6 engineers and an API product manager. Public beta in 6 months.
-- AWS, with the monolith on Kubernetes (EKS). The monolith can't be split up for this project.
+- Amazon Web Services (AWS), with the monolith on Kubernetes (EKS, Amazon's managed Kubernetes). The monolith can't be split up for this project.
 - Infrastructure budget for the platform: £40k a month.
 - Partners on the old credentials must be moved onto the new API within 12 months, after which password-based access is switched off.
-- Ledgerline must follow UK GDPR and support customers' data-access requests, including "which apps have accessed my data?".
+- Ledgerline must follow UK GDPR (the UK General Data Protection Regulation) and support customers' data-access requests, including "which apps have accessed my data?".
 
 ## Deliverables
 
@@ -78,7 +78,7 @@ Design reliable, secure webhook delivery at this volume.
 
 ### 5. Developer experience
 
-Describe the portal, sandbox, documentation, SDKs and the metrics that show developers succeed.
+Describe the portal, sandbox, documentation, SDKs (ready-made client libraries for popular languages) and the metrics that show developers succeed.
 
 ### 6. Abuse handling
 
@@ -92,7 +92,7 @@ Does the answer separate the different callers and their needs?
 
 - **1:** Treats all callers the same, with one API key type.
 - **2:** Separates customers' keys from partner apps, but with no consent model.
-- **3:** Customers' keys and OAuth apps with scopes and consent, plan quotas, and the migration of the 60 existing partners.
+- **3:** Customers' keys and OAuth apps with scopes (named permissions such as `invoices:read`) and consent, plan quotas, and the migration of the 60 existing partners.
 - **4:** As 3, plus limits per app across all customers (the runaway-partner case), the data-access audit requirement, and estimates turned into numbers (requests, webhook rate, counter operations).
 
 ### Core design
@@ -111,7 +111,7 @@ Are webhooks reliable and secure, and can the API evolve safely?
 - **1:** Webhooks sent in-line from the monolith, with no retries or signatures.
 - **2:** Retries, but no signatures, deduplication ids or isolation between slow endpoints.
 - **3:** An outbox-fed delivery service with signed payloads, event ids, backoff retries, per-endpoint isolation and a written versioning policy.
-- **4:** As 3, plus SSRF protection, endpoint auto-disable and replay, secret rotation, breaking-change detection in CI, and deprecations with `Deprecation` and `Sunset` headers and usage-based outreach.
+- **4:** As 3, plus SSRF protection (server-side request forgery: stopping a partner from registering a webhook URL that points at Ledgerline's own internal systems), endpoint auto-disable and replay, secret rotation, breaking-change detection in CI (the automated checks on every change), and deprecations with `Deprecation` and `Sunset` headers and usage-based outreach.
 
 ### Trade-offs
 
@@ -150,7 +150,7 @@ Will developers succeed, and can the team ship in 6 months?
 
 ## Reference Solution
 
-The platform adds three layers in front of the monolith: an **edge** (CDN, WAF and DDoS protection), a **self-run gateway** (Envoy) that authenticates callers and enforces layered rate limits, and a **public API service** that maps a stable, versioned public contract onto the monolith's internal endpoints. Webhooks are fed from an **outbox** into a separate delivery service. Customers use **API keys**, and partner apps use **OAuth 2.0** with scopes and consent.
+The platform adds three layers in front of the monolith: an **edge** (CDN, WAF and DDoS protection: a content delivery network, a web application firewall, and defence against floods of traffic meant to knock the service over), a **self-run gateway** (Envoy, an open-source proxy) that authenticates callers and enforces layered rate limits, and a **public API service** that maps a stable, versioned public contract onto the monolith's internal endpoints. Webhooks are fed from an **outbox** into a separate delivery service. Customers use **API keys**, and partner apps use **OAuth 2.0** with scopes and consent.
 
 ```mermaid
 flowchart TB
@@ -172,9 +172,9 @@ flowchart TB
 **Request path:** the edge applies IP-based limits and WAF rules (mainly for unauthenticated traffic and the OAuth login pages). The gateway then:
 
 1. **Identifies the caller.**
-   - **API keys** look like `ll_live_` followed by 32 random characters (`ll_test_` in the sandbox). Only a SHA-256 hash is stored. A fast hash is fine because keys are long random values, unlike passwords. The prefix makes leaked keys easy for secret scanners to recognise. Each key has an owner, scopes, an environment and a last-used time.
-   - **OAuth apps** use the authorisation code flow with PKCE. The customer sees a consent screen listing the scopes (`invoices:read`, `invoices:write`, `contacts:read` …). Access tokens are short-lived (15 minutes) JWTs carrying the app id, the customer id and the scopes. Refresh tokens rotate on use.
-2. **Validates** the key (looked up through a cache with a 60-second TTL, so revocation takes effect within a minute) or the JWT signature. No database call on the hot path.
+   - **API keys** look like `ll_live_` followed by 32 random characters (`ll_test_` in the sandbox). Only a SHA-256 hash (a one-way fingerprint of the key) is stored. A fast hash is fine because keys are long random values, unlike passwords. The prefix makes leaked keys easy for secret scanners to recognise. Each key has an owner, scopes, an environment and a last-used time.
+   - **OAuth apps** use the authorisation code flow with PKCE (Proof Key for Code Exchange, which stops a stolen authorisation code being used by someone else). The customer sees a consent screen listing the scopes (`invoices:read`, `invoices:write`, `contacts:read` …). Access tokens are short-lived (15 minutes) JWTs (JSON Web Tokens: signed tokens the gateway can verify without a database lookup) carrying the app id, the customer id and the scopes. Refresh tokens rotate on use.
+2. **Validates** the key (looked up through a cache with a 60-second TTL, or time to live, so revocation takes effect within a minute) or the JWT signature. No database call on the hot path.
 3. **Checks rate limits** (below).
 4. **Forwards** the request to the public API service with a signed internal header carrying the caller's identity, app, customer and scopes.
 
@@ -197,13 +197,13 @@ flowchart TB
 | Concurrency on expensive endpoints | Customer id and endpoint group | 4 concurrent exports or reports | Heavy requests starving others |
 | Daily quota | Customer id (plan) | Starter 10,000 a day | Plan fairness and cost |
 
-**Algorithm:** a **token bucket** (or GCRA, which is equivalent and stores one timestamp per key) per limit. Bursts are allowed up to the bucket size, and the average rate is enforced.
+**Algorithm:** a **token bucket** per limit: each caller has a bucket that refills at the allowed rate, and each request takes a token. (GCRA, the generic cell rate algorithm, is equivalent and stores one timestamp per key.) Bursts are allowed up to the bucket size, and the average rate is enforced.
 
 **Where counters live, within 30 ms:** each gateway node keeps **local buckets** and takes tokens from the shared **Redis** bucket in batches (for example 10% of the limit at a time) through a small Lua script, syncing every 100 ms. Most requests never wait on Redis, and accuracy stays within about 10%, which the requirement allows. At 15,000 requests a second this is a few thousand Redis operations a second, not 60,000.
 
 **Quotas** are counted **asynchronously** from usage events: an aggregator updates daily totals every few seconds, sends warnings at 80% and 100% to the account owner, and flags the customer as over quota. The gateway reads that flag from its cache. A few seconds of lag on a daily quota doesn't matter.
 
-**What callers see:** `429 Too Many Requests` with `Retry-After`, plus rate-limit headers on every response (the widely used `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`, moving to the IETF `RateLimit` and `RateLimit-Policy` fields once they're final), and a stable error code saying which limit was hit (`rate_limit.app`, `quota.daily`). SDKs back off automatically.
+**What callers see:** `429 Too Many Requests` with `Retry-After`, plus rate-limit headers on every response (the widely used `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`, moving to the `RateLimit` and `RateLimit-Policy` fields being standardised by the IETF, the internet standards body, once they're final), and a stable error code saying which limit was hit (`rate_limit.app`, `quota.daily`). SDKs back off automatically.
 
 **If Redis fails:** gateways fall back to **local limits only**, each node allowing its share of the global limit. Callers may get slightly more than their limit for a while, but the API stays up. The per-app limit is still enforced per node, so a runaway partner can't take down the monolith.
 
@@ -237,7 +237,7 @@ flowchart TB
 **Payload and security:**
 - Every event has a unique `id`, a `type`, a `created` time, and the object's `version` or `updated_at`. **Delivery is at least once and not ordered**, and the documentation says so: receivers deduplicate on `id` and use `version` to ignore stale updates.
 - Payloads carry the object's data. A **thin** option (ids only, with a link to fetch the current state) is offered for partners who prefer always-fresh data.
-- Each endpoint has its own **signing secret**. The signature header contains a timestamp and an HMAC-SHA256 of `timestamp.body`. Receivers check it and reject old timestamps (replay protection). During **secret rotation**, two signatures are sent for 24 hours.
+- Each endpoint has its own **signing secret**. The signature header contains a timestamp and an HMAC-SHA256 (a keyed hash that only holders of the secret can produce) of `timestamp.body`. Receivers check it and reject old timestamps (replay protection). During **secret rotation**, two signatures are sent for 24 hours.
 
 **Retries:** exponential backoff with jitter over 3 days (about 15 attempts). After 3 days of continuous failure the endpoint is **disabled**, and the owner is emailed. The portal shows each delivery's status and response, and lets developers **replay** events from the last 30 days.
 
@@ -260,7 +260,7 @@ flowchart TB
 | **Scraping and bulk extraction** | Per-app and per-customer limits, plus alerts when an app reads far more records than its usual pattern, or reads every customer's contacts. |
 | **Partners misusing data** | Minimal scopes, review before a marketplace listing, a published data-use policy, a per-customer audit of which apps accessed what, and the right to suspend an app instantly. |
 | **Invoice and email spam** | New accounts have low limits on invoices sent by email through the API, rising with account age and payment history. Bounce and complaint rates per account. Links in invoices checked against reputation lists. Sending suspended automatically on spikes. |
-| **Account takeover through OAuth** | MFA on the consent screen, notifications to the account owner when a new app is connected, and step-up authentication for high-risk scopes. |
+| **Account takeover through OAuth** | Multi-factor authentication (MFA) on the consent screen, notifications to the account owner when a new app is connected, and step-up authentication for high-risk scopes. |
 | **Runaway or compromised apps** | A **kill switch** per key and per app in the gateway's config, which takes effect in seconds, and a runbook: throttle, contact the partner, suspend if needed. |
 
 ### Delivery and cost
