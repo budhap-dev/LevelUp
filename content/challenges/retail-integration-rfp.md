@@ -22,18 +22,18 @@ lastReviewed: 2026-11-30
 
 ## Scenario
 
-You're the lead solution architect at Northgate Digital, a 400-person systems integrator. Northgate has been invited to bid for a tender from **Fernbrook Home**, a UK homeware and furniture retailer with 85 stores and an online shop that brings in 38% of its sales.
+You're the lead solution architect at Northgate Digital, a 400-person systems integrator (a consultancy that builds and connects other vendors' systems for clients). Northgate has been invited to bid for a tender (a formal request for proposals, or RFP, that several suppliers compete for) from **Fernbrook Home**, a UK homeware and furniture retailer with 85 stores and an online shop that brings in 38% of its sales.
 
-Fernbrook is replacing its 20-year-old AS/400 ERP with **Microsoft Dynamics 365 Finance and Supply Chain Management**. A different partner is implementing the ERP, and it goes live on **1 September 2027**. Fernbrook needs a separate integration partner to connect the new ERP to everything else. Today those connections are nightly CSV files and a fragile custom app, and the website regularly sells products that are out of stock.
+Fernbrook is replacing its 20-year-old ERP (enterprise resource planning: the core system for finance, stock and purchasing), which runs on an IBM AS/400, with **Microsoft Dynamics 365 Finance and Supply Chain Management**. A different partner is implementing the ERP, and it goes live on **1 September 2027**. Fernbrook needs a separate integration partner to connect the new ERP to everything else. Today those connections are nightly CSV (comma-separated) files and a fragile custom app, and the website regularly sells products that are out of stock.
 
 The systems to connect:
 
 - **ERP**: Dynamics 365, from 1 September 2027. Until then, the AS/400.
 - **Online shop**: Shopify Plus, already live. Payments go through Shopify Payments.
-- **Warehouse**: a third-party logistics company (the 3PL) runs the national distribution centre on its own warehouse system. Today it only exchanges fixed-width files by SFTP. It has said a REST API is "planned for 2027".
-- **Product information**: Akeneo PIM, where the e-commerce team writes product descriptions and images.
+- **Warehouse**: a third-party logistics company (the 3PL) runs the national distribution centre on its own warehouse system. Today it only exchanges fixed-width files by SFTP (secure file transfer). It has said a REST API (a standard web API over HTTP) is "planned for 2027".
+- **Product information**: Akeneo PIM (product information management), where the e-commerce team writes product descriptions and images.
 - **Customer service**: Salesforce Service Cloud, used by 40 agents.
-- **Marketing**: Klaviyo, for email and SMS.
+- **Marketing**: Klaviyo, for email and text messages.
 
 The tender's requirements, as Fernbrook wrote them:
 
@@ -49,6 +49,8 @@ The tender's requirements, as Fernbrook wrote them:
 > **R10.** Full monitoring and alerting.
 > **R11.** PCI DSS and GDPR compliance.
 
+(PCI DSS is the card industry's security standard for anyone handling card data. GDPR is the General Data Protection Regulation, the law on personal data.)
+
 ## Requirements
 
 **What the response must contain**
@@ -61,7 +63,7 @@ The tender's requirements, as Fernbrook wrote them:
 
 - Volumes: 6,000 orders on a normal day, 45,000 on Black Friday with 4,000 in the peak hour. 22,000 products (SKUs), with up to 3,000 price changes for a big promotion. About 1.2 million customer records.
 - Latency: R3 and R4 as written. R1 has no number.
-- Availability: R7 as written. Shopify, Salesforce and Klaviyo are SaaS with their own published service levels. The 3PL's file service has none.
+- Availability: R7 as written. Shopify, Salesforce and Klaviyo are SaaS (software-as-a-service) products with their own published service levels. The 3PL's file service has none.
 - Indicative budget: up to £750k for implementation and £120k a year to run, including any support service.
 - Evaluation weighting: solution 40%, delivery approach 25%, price 25%, team 10%.
 
@@ -71,8 +73,8 @@ The tender's requirements, as Fernbrook wrote them:
 - There's one round of clarification questions, which closes at the end of week 1. Answers go to every bidder.
 - You can't talk to the ERP partner or the 3PL before the contract is signed.
 - The contract would start on 1 February 2027. Fernbrook freezes all changes from 1 November to 5 January for peak trading.
-- Fernbrook's IT team is 7 people, including 2 C# developers. Nobody is an integration specialist. Fernbrook already uses Microsoft 365 and Azure.
-- Northgate's blended day rate is between £800 and £950. It has practices for Azure Integration Services and for MuleSoft.
+- Fernbrook's IT team is 7 people, including 2 C# (Microsoft's main programming language) developers. Nobody is an integration specialist. Fernbrook already uses Microsoft 365 and Azure.
+- Northgate's blended day rate (the average daily price across the roles on the team) is between £800 and £950. It has practices for Azure Integration Services (Microsoft's set of integration services) and for MuleSoft (Salesforce's integration platform).
 - Fernbrook prefers a fixed price.
 
 ## Deliverables
@@ -123,7 +125,7 @@ Is the architecture right for these systems, volumes and this client?
 
 ### Non-functional requirements and operability
 
-Are the NFR responses honest and can Fernbrook run the result?
+Are the NFR (non-functional requirement) responses honest and can Fernbrook run the result?
 
 - **1:** "We will meet 99.99%" with no reasoning.
 - **2:** Repeats the NFRs with "compliant" next to each.
@@ -136,7 +138,7 @@ Does the response compare real options and choose?
 
 - **1:** No alternatives.
 - **2:** Lists platforms without a recommendation.
-- **3:** Compares Azure Integration Services, MuleSoft and a lighter iPaaS against this client's skills and budget, and recommends one.
+- **3:** Compares Azure Integration Services, MuleSoft and a lighter iPaaS (integration platform as a service, a hosted tool with ready-made connectors) against this client's skills and budget, and recommends one.
 - **4:** As 3, plus says when it would choose differently, and the trade-off of building for the 3PL's files now versus waiting for its API.
 
 ### Delivery plan
@@ -203,7 +205,7 @@ flowchart LR
 
 ### Integration architecture
 
-**Platform: Azure Integration Services**: API Management, Service Bus, Logic Apps Standard, Azure Functions in C#, Key Vault and Azure Monitor, deployed with Bicep from a pipeline.
+**Platform: Azure Integration Services**: API Management (the gateway in front of the APIs), Service Bus (message queues and topics), Logic Apps Standard (visual workflows with connectors), Azure Functions in C# (small pieces of code run on demand), Key Vault (secrets) and Azure Monitor, deployed with Bicep (Azure's infrastructure-as-code language) from a pipeline.
 
 - It fits Fernbrook: it already uses Azure and Microsoft 365, its 2 developers write C#, and Logic Apps has connectors for Dynamics 365, Salesforce and SFTP.
 - It's paid for by use, so the run cost fits £120k a year with room for support. A MuleSoft subscription alone would take a large share of that.
@@ -235,7 +237,7 @@ flowchart LR
 - **Missed-webhook safety net**: an hourly job asks Shopify's API for orders updated since the last run and adds any the webhooks missed.
 - **Cross-reference ids**: one table maps the Shopify order, the Dynamics sales order and the 3PL's reference, which powers tracking and support.
 - **Anti-corruption layer for the 3PL**: fixed-width files are translated to and from our own order and stock messages in one place. When the 3PL's API arrives, only that layer changes.
-- **A light canonical model** only for Order, Product, Stock and Customer, which have three or more consumers. Everything else is mapped directly.
+- **A light canonical model** (one shared message format that every system maps to and from) only for Order, Product, Stock and Customer, which have three or more consumers. Everything else is mapped directly.
 - **Available-to-sell** is calculated in Dynamics (with Inventory Visibility) as stock on hand minus open orders minus a safety buffer per product. It's pushed to Shopify when it changes, and Shopify's own count is replaced by a full refresh every night. The buffer is what keeps overselling down during a sale.
 - **No card data** passes through the integration. Shopify Payments keeps payments out of scope, so the platform stays outside PCI DSS card-data scope.
 
@@ -252,7 +254,7 @@ Each answer says "compliant", "compliant with a restatement" or "not in scope", 
 | **R7** 99.99% | **Compliant with a restatement.** 99.99% is about 4 minutes of downtime a month. No design can promise that end to end when the 3PL's file service has no service level at all. We commit instead to: **no lost orders** (durable queues, dead-letter queues, replay and reconciliation), **99.9% monthly availability** of the integration platform, the R3 target above, and **Shopify keeps taking orders** if the ERP, the 3PL or the platform is down. |
 | **R8** Black Friday | **Compliant.** 4,000 orders an hour is about one a second, which is easy for Azure. The real limits are Dynamics 365's API service protection limits, the 3PL's file processing and Shopify's API rate limits for stock updates. Service Bus smooths the bursts, orders go into Dynamics at a controlled rate, and stock changes are merged so each product is updated at most every 30 seconds. We load-test at **12,000 orders an hour**, three times the peak. |
 | **R9** Supportable by Fernbrook | **Compliant.** Logic Apps for orchestration, which is visual and easy to follow, and C# Functions for mapping, which matches Fernbrook's skills. A replay tool, runbooks, training and three months of shadowing. A managed service is offered for the first peak. |
-| **R10** Monitoring | **Compliant.** An order-tracking dashboard shows where each order is (received, in ERP, at 3PL, shipped) using the cross-reference table. Alerts fire on stuck orders, dead-letter queues, a missing 3PL file after 10 minutes and reconciliation mismatches. Technical telemetry goes to Application Insights, correlated by Shopify order id. |
+| **R10** Monitoring | **Compliant.** An order-tracking dashboard shows where each order is (received, in ERP, at 3PL, shipped) using the cross-reference table. Alerts fire on stuck orders, dead-letter queues (where messages that keep failing are parked for a person to look at), a missing 3PL file after 10 minutes and reconciliation mismatches. Technical telemetry goes to Application Insights, correlated by Shopify order id. |
 | **R11** PCI DSS and GDPR | **Compliant.** No card data passes through the platform. Personal data is limited to what each flow needs, masked in logs, and kept in the message store for 30 days. Services use managed identities and Key Vault, and data stays in Azure UK South. |
 | **R5, R6** | Functional. Covered by clarifications 5 and 6 and the assumptions below. |
 

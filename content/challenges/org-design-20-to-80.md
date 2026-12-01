@@ -22,20 +22,20 @@ lastReviewed: 2026-11-30
 
 ## Scenario
 
-Haulwise is a B2B platform that lets mid-sized shippers book freight with road carriers, and gives drivers an app for jobs, documents and proof of delivery. It operates in the UK, has 600 shipper customers and 4,000 carriers, and has just raised a **£40M Series B**.
+Haulwise is a B2B (business-to-business) platform that lets mid-sized shippers book freight with road carriers, and gives drivers an app for jobs, documents and proof of delivery. It operates in the UK, has 600 shipper customers and 4,000 carriers, and has just raised a **£40M Series B** (its second major round of venture funding).
 
 The board's plan for the money:
 - Launch in **Germany and the Netherlands** within 12 months (languages, local tax and customs documents, local payment terms).
-- Win **enterprise shippers**, who need single sign-on, an uptime commitment and a SOC 2 report.
+- Win **enterprise shippers**, who need single sign-on (SSO: staff sign in with their company account), an uptime commitment (an SLA, a service level agreement with penalties) and a SOC 2 report (an independent audit of security controls).
 - Build a **carrier marketplace** where carriers bid on loads, and a new version of the driver app.
-- Use the booking data for **dynamic pricing**.
+- Use the booking data for **dynamic pricing** (prices that change with demand, distance and capacity).
 
-You're the new **Head of Engineering**, reporting to the CTO (a co-founder). The board has funded growth from **20 to 80 engineers in 18 months**.
+You're the new **Head of Engineering**, reporting to the CTO (chief technology officer, a co-founder). The board has funded growth from **20 to 80 engineers in 18 months**.
 
 Engineering today:
 - **20 engineers** in three loose groups (web, mobile, "backend and everything else"). No engineering managers: two senior engineers act as leads, and the CTO manages everyone else directly and is also the de facto architect.
-- **One Django monolith** and a React Native driver app. Deployments happen weekly and need the CTO's approval. Two incidents a month affect customers.
-- **No formal planning.** Priorities come from the CEO and sales in Slack.
+- **One Django monolith** (a single Python application holding all the back-end code) and a React Native driver app. Deployments happen weekly and need the CTO's approval. Two incidents a month affect customers.
+- **No formal planning.** Priorities come from the CEO (chief executive) and sales in Slack.
 - **Hiring** has been informal: 6 people hired last year, mostly through referrals, with no structured interviews.
 - **Culture** is strong and close: everyone knows everything. Three of the earliest engineers have said privately they're worried about the company "becoming corporate".
 
@@ -45,12 +45,12 @@ Engineering today:
 
 - The four board goals delivered within 18 months, with Germany and the Netherlands live by month 12.
 - 80 engineers in post by month 18, with the quality of hires maintained.
-- Delivery speed and reliability that **improve**, not collapse, as the organisation grows: deployments at least daily, customer-affecting incidents no more frequent than today, and a SOC 2 Type II report by month 15.
-- Engineers' satisfaction and retention kept up: regretted attrition below 10% a year.
+- Delivery speed and reliability that **improve**, not collapse, as the organisation grows: deployments at least daily, customer-affecting incidents no more frequent than today, and a SOC 2 Type II report (which shows the controls worked over several months, not just that they exist) by month 15.
+- Engineers' satisfaction and retention kept up: regretted attrition (people leaving whom the company wanted to keep) below 10% a year.
 
 **Numbers to work with**
 
-- Fully loaded cost: about £95k a year for an engineer, £130k for an engineering manager, £160k for a director-level leader.
+- Fully loaded cost (salary plus taxes, benefits, equipment and office): about £95k a year for an engineer, £130k for an engineering manager, £160k for a director-level leader.
 - Engineering budget at month 18: up to £10M a year in people costs.
 - Market data: senior engineers take about 3 months to hire in this market, and the offer acceptance rate is about 60%.
 - Expected attrition: 10–15% a year in a fast-growing company.
@@ -142,7 +142,7 @@ Will leadership and the board see what's happening?
 
 - **1:** No metrics.
 - **2:** Headcount as the only metric.
-- **3:** Delivery (DORA), hiring funnel, onboarding, engagement and attrition, and roadmap outcomes, with a quarterly planning cadence.
+- **3:** Delivery (the DORA metrics: deploy frequency, lead time, change failure rate and time to restore), hiring funnel, onboarding, engagement and attrition, and roadmap outcomes, with a quarterly planning cadence.
 - **4:** As 3, plus a one-page quarterly board view linking investment to outcomes, and thresholds that trigger slowing hiring or changing the plan.
 
 ## Hints
@@ -155,7 +155,7 @@ Will leadership and the board see what's happening?
 
 ## Reference Solution
 
-The plan grows Haulwise from 3 loose groups to about **12 stream-aligned and platform teams in 3 groups**. It builds the **management layer first**, so later hiring has managers to land with, and turns hiring into a **planned, measured process**. The early engineers move into **staff roles** that give them real influence over how the company scales. It's honest about timing: people hired after month 9 contribute little to the month-12 launch, so that launch is staffed from early hires and existing engineers.
+The plan grows Haulwise from 3 loose groups to about **12 stream-aligned and platform teams in 3 groups**. (In Team Topologies terms, a stream-aligned team owns one flow of customer value end to end, and a platform team provides self-service tools to the others.) It builds the **management layer first**, so later hiring has managers to land with, and turns hiring into a **planned, measured process**. The early engineers move into **staff roles** that give them real influence over how the company scales. It's honest about timing: people hired after month 9 contribute little to the month-12 launch, so that launch is staffed from early hires and existing engineers.
 
 ```mermaid
 flowchart LR
@@ -181,14 +181,14 @@ flowchart LR
 |---|---|---|
 | **0** | 20 | Three groups by technology (web, mobile, backend). CTO manages everyone. |
 | **6** | about 36 | **6 teams**, aligned to customers and product areas: Booking, Carrier and driver app, International (started in month 2 for the DE/NL launch), Enterprise readiness (SSO, audit, SOC 2 controls), Developer platform (CI/CD, environments, observability), Data (warehouse and pricing foundations). |
-| **12** | about 56 | **9 teams in 3 groups**, as in the diagram. The carrier marketplace team exists from month 7. Reliability and security split from the platform team to own SRE practice and the SOC 2 programme. |
-| **18** | about 80 | **12 teams**: Payments and invoicing splits from Booking, Matching splits from Marketplace, Integrations (APIs and TMS connectors for enterprise shippers) joins the Shipper group, and Pricing (ML) separates from the Data platform. |
+| **12** | about 56 | **9 teams in 3 groups**, as in the diagram. The carrier marketplace team exists from month 7. Reliability and security split from the platform team to own SRE (site reliability engineering) practice and the SOC 2 programme. |
+| **18** | about 80 | **12 teams**: Payments and invoicing splits from Booking, Matching splits from Marketplace, Integrations (APIs and connectors to enterprise shippers' TMS, their transport management systems) joins the Shipper group, and Pricing (ML) separates from the Data platform. |
 
 **Team design rules:**
 - **5–8 engineers per team**, with an engineering manager, a product manager and design support. Teams split at about 9, by a natural seam (a customer journey or sub-domain), before coordination costs rise.
 - **Stream-aligned teams own outcomes** for a customer or journey end to end, including their part of the web, mobile and backend code. Mobile and web specialists sit inside teams, with a **mobile guild** to keep standards consistent.
-- **The platform team** offers self-service (pipelines, environments, observability, feature flags) as a product. **Reliability and security** acts partly as an **enabling team**, helping stream-aligned teams meet SOC 2 and run on-call, rather than doing it for them.
-- **Boundaries follow the code that can be separated.** The monolith becomes a **modular monolith** with module ownership matching teams (enforced by import rules and CODEOWNERS). New capabilities (marketplace, pricing) are built as **separate services** from the start, because they're new and have different scaling needs. The rest of the monolith is split only where a team's independence needs it.
+- **The platform team** offers self-service (pipelines, environments, observability, feature flags) as a product. **Reliability and security** acts partly as an **enabling team** (one that coaches other teams in a skill and then steps back), helping stream-aligned teams meet SOC 2 and run on-call, rather than doing it for them.
+- **Boundaries follow the code that can be separated.** The monolith becomes a **modular monolith** (still one deployable application, but split into modules with enforced boundaries) with module ownership matching teams (enforced by import rules and CODEOWNERS). New capabilities (marketplace, pricing) are built as **separate services** from the start, because they're new and have different scaling needs. The rest of the monolith is split only where a team's independence needs it.
 
 ### Hiring plan
 
@@ -227,9 +227,9 @@ flowchart LR
 | Cadence | What happens | Who |
 |---|---|---|
 | **Annual** | Company goals, investment by theme and headcount by group, revisited at mid-year | Leadership with finance |
-| **Quarterly** | Each team sets 2–3 OKRs linked to the board goals, with committed and target items, and capacity that allows for KTLO and ramp-up. A one-day dependency session for cross-team work | Teams, managers, product |
+| **Quarterly** | Each team sets 2–3 OKRs (objectives and key results: a goal plus measurable outcomes) linked to the board goals, with committed and target items, and capacity that allows for KTLO (keeping the lights on: support, maintenance, incidents) and ramp-up. A one-day dependency session for cross-team work | Teams, managers, product |
 | **Monthly** | Business review of OKR confidence, hiring against plan, and delivery metrics. Re-plan explicitly when needed | Head of Engineering, directors, product leads |
-| **Fortnightly** | Architecture forum: proposals as short RFCs, decisions recorded as ADRs | CTO, staff engineers, team representatives |
+| **Fortnightly** | Architecture forum: proposals as short RFCs (requests for comments: written proposals others review), decisions recorded as ADRs (architecture decision records) | CTO, staff engineers, team representatives |
 | **Weekly** | Engineering operations review: incidents, deploys, on-call health, SOC 2 control failures | Managers, reliability team |
 | **Quarterly** | Board pack: one page linking investment to outcomes | Head of Engineering, CTO |
 
@@ -237,7 +237,7 @@ flowchart LR
 
 **Sequencing the board goals against capacity:**
 - **Germany and the Netherlands by month 12:** staffed from month 2 with existing engineers and early senior hires. This is the main committed goal for the year.
-- **Enterprise readiness (SSO, SLA, SOC 2):** from month 2, with SOC 2 Type I by month 9 and the Type II period running to month 15.
+- **Enterprise readiness (SSO, SLA, SOC 2):** from month 2, with SOC 2 Type I (controls designed and in place at a point in time) by month 9 and the Type II period running to month 15.
 - **Carrier marketplace:** the team forms in month 7. A first version with selected carriers by month 12, general availability by month 15.
 - **Dynamic pricing:** data foundations from month 6, the first pricing model in production around month 15–18. The plan tells the board plainly that pricing comes last, because hires made after month 9 can't deliver much by month 12.
 
@@ -262,7 +262,7 @@ flowchart LR
 | Area | Metrics | Healthy signal |
 |---|---|---|
 | **Delivery** | Deployment frequency, lead time for changes, change failure rate, time to restore (DORA) | Daily deploys by month 6, lead time under a day, change failure rate below 15% |
-| **Reliability** | Customer-affecting incidents a month, SLO attainment | No more than 2 a month while the team quadruples |
+| **Reliability** | Customer-affecting incidents a month, SLO attainment (how often services meet their reliability targets) | No more than 2 a month while the team quadruples |
 | **Outcomes** | OKR delivery against committed items, board goals on track | 80%+ of committed outcomes delivered |
 | **Hiring** | Hires against plan, time to hire, stage pass rates, offer acceptance, quality-of-hire rating at 6 months | Within 15% of plan, acceptance above 60% |
 | **Onboarding** | Days to first production change, time to "fully productive" (manager rating) | First change within a week |

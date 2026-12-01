@@ -13,6 +13,7 @@ import {
   type Topic,
 } from '../../src/lib/content/schema.ts';
 import { Diagnostics } from './diagnostics.ts';
+import { PRECACHE_MAX_BYTES } from '../pwa/precache-scope.ts';
 import { buildTopic, type BuiltTopic } from './build-topic.ts';
 import { buildChallenge, type BuiltChallenge } from './build-challenge.ts';
 
@@ -155,6 +156,9 @@ export async function buildContent(contentDir: string): Promise<ContentBuild> {
   const groupOrder = new Map(groups.map((g, i) => [g.id, i]));
   topics.sort((a, b) => (groupOrder.get(a.meta.group) ?? 99) - (groupOrder.get(b.meta.group) ?? 99) || a.meta.title.localeCompare(b.meta.title));
 
+  const search = [...topics.flatMap((t) => t.search), ...glossarySearch, ...challenges.map((c) => c.search)];
+  checkSearchIndexSize(Buffer.byteLength(JSON.stringify(search)), diag);
+
   return {
     manifest: {
       generatedAt: new Date().toISOString(),
@@ -167,9 +171,26 @@ export async function buildContent(contentDir: string): Promise<ContentBuild> {
     topics: topics.map(({ search: _search, ...topic }) => topic),
     glossary: sortedGlossary,
     challenges: challenges.map(({ brief, solution }) => ({ brief, solution })),
-    search: [...topics.flatMap((t) => t.search), ...glossarySearch, ...challenges.map((c) => c.search)],
+    search,
     diagnostics: diag,
   };
+}
+
+/** Share of the precache limit at which the search index starts warning: early enough to act before CI's build fails. */
+export const SEARCH_INDEX_WARN_RATIO = 0.85;
+
+/**
+ * The search index ships as one precached chunk (about the size of search.json). Past PRECACHE_MAX_BYTES the
+ * service worker build fails, so warn while there is still room to trim records or split the index.
+ */
+export function checkSearchIndexSize(bytes: number, diag: Diagnostics, limit = PRECACHE_MAX_BYTES) {
+  if (bytes < limit * SEARCH_INDEX_WARN_RATIO) return;
+  const mib = (n: number) => (n / 1024 / 1024).toFixed(2);
+  diag.warn(
+    'search.json',
+    `search index is ${mib(bytes)} MiB, ${Math.round((bytes / limit) * 100)}% of the ${mib(limit)} MiB precache limit (PRECACHE_MAX_BYTES). ` +
+      'Trim search records or split the index before the PWA build fails.',
+  );
 }
 
 async function writeIfChanged(file: string, content: string) {

@@ -22,9 +22,9 @@ lastReviewed: 2026-11-29
 
 Harbourline is a UK freight and logistics company with about 320 engineers in 40 product teams. Almost everything runs in two leased data centres in Leeds and Reading, and the lease on both ends in 14 months. The board has decided to move to Azure rather than renew.
 
-Azure is not new to the company, but nobody has governed it. Over three years teams have created 25 subscriptions on the company's Enterprise Agreement, each set up differently. Three of them run production customer workloads: the shipment-tracking API, the customer portal and a route-optimisation batch job. Two subscriptions use the same `10.0.0.0/16` address space as the Leeds data centre, and nobody can say who pays for what.
+Azure is not new to the company, but nobody has governed it. Over three years teams have created 25 subscriptions (an Azure subscription is the container that resources are billed to and access is granted on) on the company's Enterprise Agreement (its volume licensing contract with Microsoft), each set up differently. Three of them run production customer workloads: the shipment-tracking API, the customer portal and a route-optimisation batch job. Two subscriptions use the same `10.0.0.0/16` address space as the Leeds data centre, and nobody can say who pays for what.
 
-You've just joined as the lead architect for the cloud platform. The CTO wants a landing zone that lets teams move fast without the security team blocking every request, and that finance can actually charge back. The first three teams need to land in eight weeks.
+You've just joined as the lead architect for the cloud platform. The CTO (chief technology officer) wants a landing zone that lets teams move fast without the security team blocking every request, and that finance can actually charge back. A **landing zone** is the pre-built, governed part of the cloud that teams deploy into: the account structure, networking, identity, security rules and logging are already in place when a team arrives. The first three teams need to land in eight weeks.
 
 ## Requirements
 
@@ -34,22 +34,22 @@ You've just joined as the lead architect for the cloud platform. The CTO wants a
 - Workloads in Azure can reach systems still in both data centres throughout the migration, and on-premises systems can reach Azure workloads.
 - Some workloads are internet-facing (the customer portal and the tracking API). Most are internal only.
 - All platform and workload logs and security alerts land in one place the security operations team can search.
-- Every resource can be attributed to a team and a product. Monthly showback starts in month 3 and chargeback starts in month 6.
-- Privileged access (Owner and Contributor in production, and any Entra ID admin role) is granted just in time, with approval and an audit trail.
+- Every resource can be attributed to a team and a product. Monthly showback (reporting each team's cost to it) starts in month 3, and chargeback (actually billing it to the team's budget) starts in month 6.
+- Privileged access (the Owner and Contributor roles in production, and any admin role in Entra ID, Microsoft's identity service) is granted just in time, meaning only for a limited period when someone needs it, with approval and an audit trail.
 
 **Non-functional**
 
 - Scale: 40 teams by month 12, about 120 subscriptions (three per application group), up to 6 new teams onboarded in a month.
 - Regions: UK South as primary and UK West for disaster recovery. Customer data must stay in the UK.
-- Connectivity: the hub network and its egress path target 99.95% availability, because every workload depends on them.
-- Audit: privileged actions are logged and kept for 1 year, with 90 days searchable in the hot tier.
+- Connectivity: the hub network (the central network every workload connects through) and its egress path (the route for outbound internet traffic) target 99.95% availability, because every workload depends on them.
+- Audit: privileged actions are logged and kept for 1 year, with 90 days searchable in the hot tier (fast, more expensive log storage; older logs move to cheaper archive storage).
 - Cost: expected Azure spend at full migration is about £4.8M a year. Shared platform costs (hub networking, firewalls, central logging, security tooling) should stay below 8% of that, about £384k a year.
 
 ## Constraints
 
-- The platform team is 6 engineers and 1 product manager. They know Terraform well and Bicep a little.
-- Entra ID already exists and is synchronised from on-premises Active Directory. Each data centre has a 1 Gbps ExpressRoute circuit already in place.
-- The customer portal takes card payments, so its two teams are in scope for PCI DSS.
+- The platform team is 6 engineers and 1 product manager. They know Terraform well and Bicep a little (both are infrastructure-as-code tools: you describe cloud resources in files and a tool creates them).
+- Entra ID already exists and is synchronised from on-premises Active Directory. Each data centre has a 1 Gbps ExpressRoute circuit (a private network link to Azure that doesn't cross the internet) already in place.
+- The customer portal takes card payments, so its two teams are in scope for PCI DSS (the Payment Card Industry Data Security Standard, the card schemes' security rules for anyone handling card data).
 - The security team requires central inspection of all internet egress traffic.
 - The 25 existing subscriptions can't simply be deleted. The three production ones must keep running during any change.
 - No new hardware can be bought for the data centres.
@@ -58,11 +58,11 @@ You've just joined as the lead architect for the cloud platform. The CTO wants a
 
 ### 1. Hierarchy and subscriptions
 
-Sketch the management group hierarchy and the subscription model, and explain how subscriptions are vended.
+Sketch the management group hierarchy (management groups are folders of subscriptions that policies and access are assigned to) and the subscription model, and explain how subscriptions are vended, meaning created and set up automatically on request.
 
 ### 2. Network design
 
-Describe the network topology, the IP address plan, DNS, internet ingress and egress, and the connection to the data centres.
+Describe the network topology, the IP address plan (which private address ranges each network gets, so none overlap), DNS (name resolution), internet ingress and egress (traffic coming in from and going out to the internet), and the connection to the data centres.
 
 ### 3. Identity and guardrails
 
@@ -93,7 +93,7 @@ Is the hierarchy, subscription and network structure sound, and does it scale to
 
 - **1:** One subscription per team or environment with no hierarchy, or a hierarchy that mirrors the org chart.
 - **2:** A sensible hierarchy but manual subscription creation, or a network with no IP plan.
-- **3:** A CAF-style hierarchy by archetype, automated vending and hub-and-spoke with an IP plan.
+- **3:** A hierarchy in the style of Microsoft's Cloud Adoption Framework (CAF), organised by archetype (the kind of workload, such as internal or internet-facing), automated vending and hub-and-spoke networking with an IP plan.
 - **4:** As 3, plus a PCI-specific archetype, a non-overlapping IP plan sized for growth, centralised private DNS, and vending that delivers network, identity, budgets and policy in one automated step.
 
 ### Security and guardrails
@@ -101,8 +101,8 @@ Is the hierarchy, subscription and network structure sound, and does it scale to
 Are identity, privileged access and policy designed so that teams are safe by default?
 
 - **1:** Standing Owner access, or "the security team reviews every change".
-- **2:** Groups-based RBAC and some policies, but no rollout plan or exception process.
-- **3:** PIM for privileged roles, workload identity federation for pipelines, and a policy set assigned at management-group level.
+- **2:** Groups-based RBAC (role-based access control: permissions given to roles, roles given to groups) and some policies, but no rollout plan or exception process.
+- **3:** PIM (Privileged Identity Management, Entra ID's just-in-time access feature) for privileged roles, workload identity federation for pipelines (pipelines sign in with short-lived tokens, not stored secrets), and a policy set assigned at management-group level.
 - **4:** As 3, plus policies rolled out audit-first then deny, exemptions that expire, break-glass accounts that are monitored, and a clear split between what the platform guarantees and what teams own.
 
 ### Trade-offs
@@ -111,7 +111,7 @@ Does the answer name real alternatives and say why it picked one?
 
 - **1:** No alternatives considered.
 - **2:** Lists alternatives without choosing between them.
-- **3:** Chooses between hub-and-spoke and Virtual WAN, and between central and per-team firewalls, with reasons.
+- **3:** Chooses between hub-and-spoke (a central hub network peered to one spoke network per workload) and Virtual WAN (Microsoft's managed hub service), and between central and per-team firewalls, with reasons.
 - **4:** As 3, and ties each choice to a constraint (team size, skills, cost or PCI), saying what would make it change its mind.
 
 ### Operability and failure modes
@@ -120,8 +120,8 @@ Has the answer thought about what breaks and who runs it?
 
 - **1:** No mention of failure or operations.
 - **2:** Mentions monitoring in general terms.
-- **3:** Covers the hub as a shared point of failure, redundant ExpressRoute paths and DR in UK West.
-- **4:** As 3, plus how a bad firewall rule or policy change is caught before it hits every team, and the landing zone run as a versioned product with its own pipeline and SLOs.
+- **3:** Covers the hub as a shared point of failure, redundant ExpressRoute paths and disaster recovery (DR) in UK West.
+- **4:** As 3, plus how a bad firewall rule or policy change is caught before it hits every team, and the landing zone run as a versioned product with its own pipeline and SLOs (service level objectives: reliability targets such as "vending succeeds 99% of the time").
 
 ### Cost and delivery
 
@@ -175,7 +175,7 @@ flowchart TB
 
 **Subscriptions**: one per application group per environment (for example `tracking-prod`, `tracking-test`, `tracking-dev`). Subscriptions are the unit of billing, RBAC and quota, so this gives clean cost attribution and a small blast radius. About 120 subscriptions is well within limits.
 
-**Vending**: a `landing-zones` Git repository with one YAML file per application group (owner team, cost centre, archetype, environments, spoke size, budget). A merged pull request runs a Terraform pipeline that:
+**Vending**: a `landing-zones` Git repository with one YAML (a plain-text configuration format) file per application group (owner team, cost centre, archetype, environments, spoke size, budget). A merged pull request runs a Terraform pipeline that:
 
 1. creates the subscriptions through the Enterprise Agreement billing API and places them in the right management group,
 2. creates the spoke VNet from the IP plan, peers it to the hub and links private DNS,
@@ -195,15 +195,15 @@ The platform team approves the pull request (one reviewer, with automated checks
 |---|---|
 | `10.32.0.0/12` | UK South: hub `10.32.0.0/22`, spokes from `10.33.0.0` |
 | `10.48.0.0/12` | UK West: hub `10.48.0.0/22`, DR spokes from `10.49.0.0` |
-| Spoke size | `/23` by default (512 addresses), `/21` for AKS-based workloads |
+| Spoke size | `/23` by default (512 addresses), `/21` for workloads on AKS (Azure Kubernetes Service), which gives every pod an address |
 
 That leaves room for well over 500 spokes per region. The IP plan lives in the vending repository, so a clash fails the pipeline, not the deployment.
 
 **Data centres**: both existing ExpressRoute circuits terminate in the UK South hub, with a site-to-site VPN as a backup path. Each circuit is a single point of failure on its own, so ask the provider for a second circuit at the other peering location if the budget allows.
 
-**Egress**: all internet egress goes through **Azure Firewall Premium** in the hub (TLS inspection and IDPS for the PCI workloads), enforced by a route table on every spoke that can't be changed by teams. Each team's firewall rules live in its own rule collection group, managed by pull request in the vending repository.
+**Egress**: all internet egress goes through **Azure Firewall Premium** in the hub (TLS inspection, which decrypts and checks encrypted traffic, and IDPS, an intrusion detection and prevention system, for the PCI workloads), enforced by a route table on every spoke that can't be changed by teams. Each team's firewall rules live in its own rule collection group, managed by pull request in the vending repository.
 
-**Ingress**: Online and PCI workloads use **Azure Front Door with WAF** as the only public entry point, connected to the backends over Private Link. Policy denies public IPs on everything else.
+**Ingress**: Online and PCI workloads use **Azure Front Door with WAF** (a web application firewall, which blocks common attacks such as SQL injection) as the only public entry point, connected to the backends over Private Link. Policy denies public IPs on everything else.
 
 **DNS**: Azure DNS Private Resolver in the hub, with conditional forwarding to and from the on-premises DNS servers. Private DNS zones for private endpoints are central (in the Connectivity subscription), and a policy creates the DNS records whenever a team creates a private endpoint. Without this, every team invents its own DNS, and private endpoints break in ways that are hard to debug.
 
@@ -215,7 +215,7 @@ That leaves room for well over 500 spokes per region. The IP plan lives in the v
 - **PIM** for Owner and Contributor in production and for every Entra ID admin role. Activations last up to 8 hours, need a reason, and for PCI need approval from a second person.
 - Day-to-day production access is Reader. Changes go through pipelines, which use **workload identity federation** (no client secrets stored anywhere).
 - Two **break-glass** accounts, excluded from Conditional Access, with hardware keys in a safe, and an alert in Sentinel whenever either one signs in.
-- Conditional Access requires phishing-resistant MFA for admin roles and compliant devices for the Azure portal.
+- Conditional Access (Entra ID rules on how and where someone may sign in) requires phishing-resistant multi-factor authentication (MFA) for admin roles and compliant devices for the Azure portal.
 
 **Policy guardrails**, assigned at management-group level:
 
@@ -224,7 +224,7 @@ That leaves room for well over 500 spokes per region. The IP plan lives in the v
 | Harbourline (all) | Allowed regions: UK South and UK West. Required tags: `team`, `product`, `env`, `costCentre`. Diagnostic settings sent to central Log Analytics. Defender for Cloud on. |
 | Corp | Deny public IPs and public network access on PaaS. Require private endpoints. |
 | Online | As Corp, except that Front Door is allowed as the only public ingress. |
-| PCI | As Online, plus allowed SKUs, customer-managed keys, longer log retention, and no peering except to the hub. |
+| PCI | As Online, plus an allowed list of SKUs (resource types and sizes), customer-managed keys, longer log retention, and no peering except to the hub. |
 
 **Rollout**: every new deny policy runs in **audit** mode first for at least two weeks, with a compliance report sent to the affected teams. It's then switched to **deny** one management group at a time, starting with Sandbox. Exemptions are allowed, but each one is a pull request with an owner and an expiry date of at most 90 days.
 
@@ -274,7 +274,7 @@ Savings plans and reservations for steady production workloads come after a few 
 
 ### Trade-offs taken
 
-- **Hub-and-spoke rather than Virtual WAN**: there are only two data-centre connections and no branch offices or SD-WAN, and the team knows Terraform and plain VNets. Virtual WAN would be the better choice with many branches or several regions, and the design can move to it later.
+- **Hub-and-spoke rather than Virtual WAN**: there are only two data-centre connections and no branch offices or SD-WAN (software-defined networking between many branch sites), and the team knows Terraform and plain VNets. Virtual WAN would be the better choice with many branches or several regions, and the design can move to it later.
 - **Central firewall rather than per-team firewalls**: security requires central inspection, and one firewall per spoke would cost around 40 times more. The cost is a shared point of failure, which is reduced by zone redundancy and staged rule deployment.
 - **Subscription per application group and environment rather than per team**: more subscriptions to manage, but clean attribution and blast radius. Vending makes the extra subscriptions cheap.
 - **Fixing the three production subscriptions in place rather than rebuilding them**: less disruption, but they carry some legacy configuration for a while, and the two overlapping ones still need a network migration.
@@ -283,7 +283,7 @@ Savings plans and reservations for steady production workloads come after a few 
 
 - **The hub is shared by everything**: use zone-redundant firewalls and gateways. Firewall rule changes go through the pipeline, applied to UK West first, then to UK South.
 - **A bad policy can block every team**: test policies in a canary management group with representative subscriptions before assigning them more widely.
-- **ExpressRoute failure**: a VPN backup, and BGP alerts when a path drops.
+- **ExpressRoute failure**: a VPN (encrypted tunnel over the internet) backup, and alerts from BGP (the routing protocol the circuits use to announce routes) when a path drops.
 - **UK South outage**: the UK West hub is always built and kept in step by the same code, and DR spokes are vended on demand.
 - **The landing zone is a product**: it has versioned modules, a changelog, a roadmap, an on-call rota and SLOs (for example vending success rate and time to vend).
 

@@ -20,9 +20,9 @@ lastReviewed: 2026-11-29
 
 ## Scenario
 
-Kitewallet is a European e-money company. Its app gives customers a wallet in EUR, GBP or PLN, a debit card, free transfers to other Kitewallet users, top-ups from bank accounts, and currency exchange between their own wallets. It has 12 million accounts today and plans for 50 million within three years.
+Kitewallet is a European e-money company (licensed to hold customers' money for payments, but not a bank). Its app gives customers a wallet in euros, pounds or Polish złoty, a debit card, free transfers to other Kitewallet users, top-ups from bank accounts, and currency exchange between their own wallets. It has 12 million accounts today and plans for 50 million within three years.
 
-The current balances live in a vendor's core banking system that the company is leaving, because it can't keep up and every change takes months. You're designing the new ledger: the system of record for every cent the company holds for customers.
+The current balances live in a vendor's core banking system that the company is leaving, because it can't keep up and every change takes months. You're designing the new ledger: the system of record for every cent the company holds for customers. Ledgers are normally **double-entry**: every movement is recorded as a debit on one account and an equal credit on another, so the books always balance and money can't appear or vanish.
 
 As an e-money institution, Kitewallet must **safeguard** customer money: it must hold the full total of customer balances in a separate bank account and prove every day that the two match. The auditors and the regulator will read the ledger's history, so every number must be explainable.
 
@@ -41,7 +41,7 @@ As an e-money institution, Kitewallet must **safeguard** customer money: it must
 
 - Volume: on average 30 transactions per account per month. At 50 million accounts, that's about 1.5 billion a month, or about 580 a second on average, with peaks of about **6,000 a second** (paydays and Saturday afternoons).
 - Reads: up to 20,000 balance and history reads a second at peak.
-- Latency: the ledger must answer a card authorisation in under **50 ms at p99**, because the card network's overall timeout is a few seconds and other checks (fraud scoring, limits) need time too.
+- Latency: the ledger must answer a card authorisation in under **50 ms at p99** (99% of requests faster than this), because the card network's overall timeout is a few seconds and other checks (fraud scoring, limits) need time too.
 - Correctness: balances are exact. No money is created or lost, and every change is traceable to a business event.
 - Durability: no committed posting may be lost (a zero data-loss window within the region).
 - Availability: 99.95% for posting and balance reads.
@@ -49,16 +49,16 @@ As an e-money institution, Kitewallet must **safeguard** customer money: it must
 
 ## Constraints
 
-- There are 8 engineers on the ledger team. They know PostgreSQL well and run on AWS.
+- There are 8 engineers on the ledger team. They know PostgreSQL well and run on Amazon Web Services (AWS).
 - Launch is in 9 months, with the 12 million accounts migrated before the vendor contract ends.
-- Other teams (cards, transfers, FX, top-ups) call the ledger. They retry on timeouts.
+- Other teams (cards, transfers, FX for foreign exchange, top-ups) call the ledger. They retry on timeouts.
 - Finance, risk and the regulator need reports, but they must not slow down the ledger.
 
 ## Deliverables
 
 ### 1. Data model
 
-Sketch the main tables or entities, the chart of accounts and the invariants the ledger guarantees.
+Sketch the main tables or entities, the chart of accounts (the list of the company's own accounts by type: assets, liabilities, income and so on) and the invariants (rules that must always hold, such as "every transaction's debits equal its credits") the ledger guarantees.
 
 ### 2. Write path and concurrency
 
@@ -66,7 +66,7 @@ Describe how a posting is written, how the no-negative rule is enforced, and how
 
 ### 3. Idempotency
 
-Explain how callers' retries are made safe, including card authorisations and settlements.
+Explain how callers' retries are made safe (idempotency: repeating a request has the same effect as sending it once), including card authorisations and settlements.
 
 ### 4. Reconciliation
 
@@ -89,7 +89,7 @@ Does the answer work out the numbers and spot the hard requirements?
 - **1:** Ignores the volumes, or treats a card payment as a single posting.
 - **2:** Works out the write rate but misses the authorisation and settlement split or safeguarding.
 - **3:** Derives peak writes, entry rows and storage growth, and designs for holds, settlement and safeguarding.
-- **4:** As 3, plus notices that settlements can push a balance negative, that some house accounts are touched by nearly every transaction, and that 7 years of history means tens of terabytes.
+- **4:** As 3, plus notices that settlements can push a balance negative, that some house accounts (the company's own accounts, such as fees or card clearing) are touched by nearly every transaction, and that 7 years of history means tens of terabytes.
 
 ### Core design
 
@@ -97,7 +97,7 @@ Are the model and its invariants sound?
 
 - **1:** A mutable balance column with no entries, or floating-point amounts.
 - **2:** Entries and accounts, but debits and credits aren't guaranteed to balance, or history can be edited.
-- **3:** Immutable, balanced entries in integer minor units, one currency per account, a chart of accounts, and holds separate from posted entries.
+- **3:** Immutable, balanced entries in integer minor units (cents and pence, never floating-point amounts), one currency per account, a chart of accounts, and holds separate from posted entries.
 - **4:** As 3, plus currency exchange through per-currency FX accounts so each currency balances on its own, reversals instead of edits, and opening-balance entries for the migration.
 
 ### Concurrency and correctness
@@ -105,7 +105,7 @@ Are the model and its invariants sound?
 Is the write path correct under concurrency and retries?
 
 - **1:** Read-then-write balance checks with no locking or conditional update.
-- **2:** Locks or transactions, but deadlocks or hot accounts aren't considered.
+- **2:** Locks or transactions, but deadlocks or hot accounts (one account that almost every payment touches, so all of them queue for its lock) aren't considered.
 - **3:** A single database transaction per posting, a conditional update or row lock for the no-negative rule, accounts locked in a consistent order, and idempotency keys stored in the same transaction.
 - **4:** As 3, plus a fix for hot house accounts that doesn't serialise every payment, and request-hash checks so a reused key with a different payload is rejected.
 
@@ -146,7 +146,7 @@ Can it scale to 50 million accounts, and can 8 people ship it in 9 months?
 
 ## Reference Solution
 
-The ledger is a **single ledger service** in front of **PostgreSQL**, with immutable, balanced entries, balances maintained in the same transaction for the accounts that need a check, and **sharding by account** designed in from day one. Transfers across shards use an **in-transit clearing account** on each shard instead of a distributed transaction.
+The ledger is a **single ledger service** in front of **PostgreSQL**, with immutable, balanced entries, balances maintained in the same transaction for the accounts that need a check, and **sharding by account** (splitting accounts across several databases, called shards) designed in from day one. Transfers across shards use an **in-transit clearing account** on each shard instead of a distributed transaction (one transaction spanning several databases, which needs a coordinator).
 
 **Sizing**: 6,000 transactions a second at peak with about 3 entries each is roughly **18,000 entry rows a second**. On average, 1.5 billion transactions a month at about 3 entries of roughly 150 bytes each, plus indexes, is about **1.3 TB a month**, or about 16 TB a year and over 100 TB across 7 years.
 
@@ -227,7 +227,7 @@ A posting is one call to the ledger service, `post(transaction, entries, idempot
    ```
 
    No row returned means insufficient funds, and the whole transaction rolls back. The conditional update takes a row lock, so concurrent postings to the same wallet queue behind each other. `READ COMMITTED` is enough, because the check and the write are a single statement.
-5. Insert an **outbox** row describing the posting, for downstream consumers.
+5. Insert an **outbox** row describing the posting, for downstream consumers. (The outbox pattern writes the event in the same transaction as the data, and a separate process publishes it, so the two can't disagree.)
 6. Commit. A deferred constraint trigger checks that the entries balance at commit time, as a backstop for bugs in the service.
 
 **Card flow**
@@ -257,7 +257,7 @@ A posting is one call to the ledger service, `post(transaction, entries, idempot
 **External (daily)**
 
 - **Card scheme**: match the daily settlement files with entries on the card-scheme clearing account, transaction by transaction.
-- **Banks**: match the bank statements (camt.053 files) for the top-up and safeguarding accounts with the corresponding ledger accounts.
+- **Banks**: match the bank statements (camt.053 files, the standard electronic bank statement format) for the top-up and safeguarding accounts with the corresponding ledger accounts.
 - **Safeguarding**: at the end of each day, total customer wallet balances per currency must be at most the safeguarding bank balance. A shortfall must be topped up the same day and is escalated to the finance director and compliance, because it's reportable to the regulator.
 
 **Breaks** go into an **exceptions queue** with an owner, a category and an age. Finance operations works the queue, every fix is a ledger transaction (never an edit), and anything over 3 days old is escalated.
@@ -267,12 +267,12 @@ A posting is one call to the ledger service, `post(transaction, entries, idempot
 - **App history**: the last 50 transactions come from an index on `(account_id, created_at DESC)` on read replicas, with a short cache in front. The current balance comes from the balance row.
 - **Balance at a point in time**: an **end-of-day snapshot** per account (written by a nightly job), plus the entries since that snapshot up to the requested time. Using `effective_at` rather than `created_at` handles back-dated adjustments. This keeps any single query to at most a day of entries.
 - **Statements**: generated monthly from snapshots and entries, then stored as files.
-- **Finance and risk reporting**: change data capture from the outbox (or the write-ahead log, with Debezium) into the data warehouse. Reporting never queries the ledger's primary.
+- **Finance and risk reporting**: change data capture from the outbox (or the database's write-ahead log, read by Debezium, an open-source change data capture tool) into the data warehouse. Reporting never queries the ledger's primary.
 - **Retention**: entries are **partitioned by month**. Partitions older than about 13 months are moved to cheaper storage (or exported to Parquet in S3 and dropped from the database), while remaining available to the warehouse for the full 7 years.
 
 ### Scaling
 
-**Launch on one PostgreSQL primary per region** (for example Aurora PostgreSQL, with Multi-AZ synchronous durability for the zero data-loss target). At 12 million accounts and well under 6,000 transactions a second, one large primary with read replicas has headroom, and the team can ship in 9 months.
+**Launch on one PostgreSQL primary per region** (for example Aurora PostgreSQL, with Multi-AZ synchronous durability, meaning every commit is stored in more than one availability zone before it's acknowledged, for the zero data-loss target). At 12 million accounts and well under 6,000 transactions a second, one large primary with read replicas has headroom, and the team can ship in 9 months.
 
 **Build the shard key in from day one**: account ids carry a shard number. All of one account's data (entries, balance, holds) lives on its shard. Single-account postings and card flows stay on one shard. When volume approaches the limit of a single primary (around 20–25 million accounts), split into 8 shards, and move accounts with a planned per-shard migration.
 
@@ -296,8 +296,8 @@ Each leg is a local, atomic, idempotent transaction. Alice's funds check happens
 
 ### Trade-offs taken
 
-- **Sharded PostgreSQL over a distributed SQL database** (CockroachDB, Aurora DSQL, Spanner) **or a purpose-built ledger database** (such as TigerBeetle): the team knows PostgreSQL, the 9-month deadline leaves no room for learning a new database in production, and single-shard postings meet the 50 ms target easily. A distributed SQL database would remove the cross-shard design but adds latency to every write. A purpose-built ledger is very fast but needs a separate store for everything else. The decision would change if most transfers were cross-shard or the team had experience with one of these.
-- **Saga with in-transit accounts over two-phase commit**: no distributed locks or coordinator to fail, at the cost of a short window when the money is in transit, which reconciliation monitors.
+- **Sharded PostgreSQL over a distributed SQL database** (databases that spread one SQL database across many servers, such as CockroachDB, Aurora DSQL or Spanner) **or a purpose-built ledger database** (such as TigerBeetle): the team knows PostgreSQL, the 9-month deadline leaves no room for learning a new database in production, and single-shard postings meet the 50 ms target easily. A distributed SQL database would remove the cross-shard design but adds latency to every write. A purpose-built ledger is very fast but needs a separate store for everything else. The decision would change if most transfers were cross-shard or the team had experience with one of these.
+- **Saga with in-transit accounts over two-phase commit** (a saga is a chain of local steps with compensating steps if one fails; two-phase commit locks every database until all agree): no distributed locks or coordinator to fail, at the cost of a short window when the money is in transit, which reconciliation monitors.
 - **Insert-only house accounts**: removes the hot-row bottleneck, at the cost of their balances being a few seconds behind, which is fine because nothing checks them at write time.
 - **Holds separate from entries**: keeps the posted history clean and matches how card networks work, at the cost of two balances to explain to customers (available and posted).
 

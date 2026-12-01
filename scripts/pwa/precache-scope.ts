@@ -1,6 +1,12 @@
 import type { Plugin } from 'vite';
 
 /**
+ * Workbox skips (and fails the build on) any precached file larger than this. The search index chunk is the
+ * largest precached file and grows with every topic section; the content pipeline warns when it nears the limit.
+ */
+export const PRECACHE_MAX_BYTES = 3 * 1024 * 1024;
+
+/**
  * Decides which built JS chunks the service worker precaches.
  *
  * Everything reachable from the app entry is precached: the shell, every lazy route and every topic chunk,

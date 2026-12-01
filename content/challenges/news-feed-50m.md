@@ -24,21 +24,21 @@ lastReviewed: 2026-11-30
 
 Guildhall is a professional network with 120 million registered members and **50 million daily active users**. Members follow people, companies and groups. The home feed shows posts from them, plus some recommended posts, ranked by a model.
 
-The current feed was built when Guildhall had 5 million users. Every feed request queries the posts of everyone a member follows from a sharded PostgreSQL cluster, merges them and sorts them by time, then calls the ranking service. At today's size:
+The current feed was built when Guildhall had 5 million users. Every feed request queries the posts of everyone a member follows from a sharded PostgreSQL cluster (the data is split across many database servers, called shards, here by author), merges them and sorts them by time, then calls the ranking service. At today's size:
 
-- Feed p99 latency is 2.8 seconds at peak, and the database is the bottleneck.
+- Feed p99 latency (the time 99% of requests beat) is 2.8 seconds at peak, and the database is the bottleneck.
 - When a company with 20 million followers posts, the feeds of millions of people query the same shard at once, and that shard falls over every few weeks.
 - Members complain that the feed is stale: new posts take minutes to appear, and reaction counts lag.
 
-You're the staff engineer asked to design the new feed. The ML team owns the ranking model and will work with you on how it's served.
+You're the staff engineer asked to design the new feed. The ML (machine learning) team owns the ranking model and will work with you on how it's served.
 
 What exists today:
 
-- **Posts**: sharded PostgreSQL by author id, about 4 TB. Media is in object storage behind a CDN.
+- **Posts**: sharded PostgreSQL by author id, about 4 TB. Media is in object storage behind a CDN (content delivery network: servers around the world that cache files close to users).
 - **Social graph**: a graph service backed by a key-value store. It answers "who does X follow?" and "who follows X?".
 - **Events**: Kafka, already carrying post, reaction and follow events.
 - **Caching**: Redis clusters, used today for sessions and counters.
-- **Ranking**: an ML model that scores a (member, post) pair from about 200 features. Today it takes 40 ms for 100 candidates, on CPUs.
+- **Ranking**: an ML model that scores a (member, post) pair from about 200 features (input signals such as how often the member reacts to this author). Today it takes 40 ms for 100 candidates, on CPUs.
 - **Clients**: iOS, Android and web. The apps keep a connection open for notifications.
 
 ## Requirements
@@ -66,7 +66,7 @@ What exists today:
 
 - Two teams (14 engineers) for the feed, plus the ML team for ranking. The new feed must be live within 9 months.
 - The existing stores (PostgreSQL, Kafka, Redis, the graph service) are preferred. Adding a new database type needs a strong case.
-- Ranking features must come from a shared feature store the ML team is building. It will serve online features with a p99 of 15 ms for batched lookups.
+- Ranking features must come from a shared feature store (a service that computes and serves model inputs) the ML team is building. It will serve online features with a p99 of 15 ms for batched lookups.
 - Data stays in the EU and US regions it lives in today. Each member is homed in one region.
 - The rollout must be gradual and reversible, with the old feed kept as a fallback.
 
@@ -74,11 +74,11 @@ What exists today:
 
 ### 1. Capacity estimates
 
-Estimate read and write rates, fan-out volume, storage and cache size, with the arithmetic shown.
+Estimate read and write rates, fan-out volume (how many feed entries get written when posts are copied to followers), storage and cache size, with the arithmetic shown.
 
 ### 2. Fan-out strategy
 
-Choose how posts reach feeds (on write, on read or a hybrid) and how very large accounts are handled.
+Choose how posts reach feeds and how very large accounts are handled. The options are fan-out on write (copy each new post into every follower's feed when it's posted), fan-out on read (gather posts from everyone a member follows when they open the feed) or a hybrid.
 
 ### 3. Storage
 
@@ -123,7 +123,7 @@ Does the ranking fit the latency budget, and does the feed stay fresh and stable
 - **1:** Ranking not considered, or the model scores every post for every request.
 - **2:** Ranking at request time with no budget or candidate limits.
 - **3:** Candidate generation, a light first-pass ranker and the heavy model on a few hundred candidates, with a latency budget per stage.
-- **4:** As 3, plus a stable pagination design (a snapshot or a cursor over a ranked list), a "new posts" prompt instead of re-ranking under the member, and live counts handled separately from the ranked list.
+- **4:** As 3, plus a stable pagination design (a snapshot of the ranked list, or a cursor: a marker the client sends back to say where the last page ended), a "new posts" prompt instead of re-ranking under the member, and live counts handled separately from the ranked list.
 
 ### Trade-offs
 
@@ -224,7 +224,7 @@ These numbers set the design: the 10,000-follower threshold and the 14-day activ
 | Posts | Existing PostgreSQL, sharded by author id | Post ids are 64-bit, time-ordered ids with the shard number in them, so a batch of ids can be fetched from the right shards in parallel | **Yes** |
 | Author recent-post index | `(author_id, created_at)` index in PostgreSQL, plus a Redis list of the latest 100 posts for large authors | By author | Derived |
 | Feed lists | Redis Cluster sorted sets, key `feed:{memberId}` | Hash slots by member id | **No**: rebuildable from the graph and author indexes |
-| Session snapshots | Redis, key `snap:{memberId}:{sessionId}`, TTL 30 minutes | By member id | No |
+| Session snapshots | Redis, key `snap:{memberId}:{sessionId}`, TTL (time to live: the entry expires after) 30 minutes | By member id | No |
 | Social graph | Existing graph service | As today | Yes |
 | Counts | Aggregated by a stream processor, stored in Redis, written back to PostgreSQL every few minutes | By post id | Yes, after write-back |
 | Removed posts and blocks | Post status in the posts store and post cache, block lists per member | | Yes |
@@ -312,7 +312,7 @@ Keeping feed lists out of the source of truth is what makes them cheap: no durab
 - **Feed lists as a rebuildable cache:** much cheaper than durable storage, at the cost of rebuild load after failures, which needs a concurrency limit.
 - **Two-stage ranking with a snapshot per session:** keeps ranking inside the budget and pagination stable, at the cost of not re-ranking mid-scroll.
 - **Read-time filtering for removals:** removals take effect in seconds without rewriting feed lists, at the cost of a lookup per candidate.
-- **At 10 times the scale:** precompute ranked candidates offline for the most active members, move heavy-model scoring to GPUs with cross-request batching, and consider per-region graph replicas to keep fan-out local.
+- **At 10 times the scale:** precompute ranked candidates offline for the most active members, move heavy-model scoring to GPUs (graphics processors, much faster for model inference) with cross-request batching, and consider per-region graph replicas to keep fan-out local.
 
 ## Common Mistakes
 
