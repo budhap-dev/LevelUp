@@ -99,11 +99,18 @@ export const PathStep = z.strictObject({
   note: z.string().optional(),
   optional: z.boolean().default(false),
 });
+/** A design challenge that puts a path into practice, shown after its steps. */
+export const PathCapstone = z.strictObject({
+  challengeId: slug,
+  note: z.string().optional(),
+});
 export const LearningPath = z.strictObject({
   id: slug,
   title: z.string().min(1),
   description: z.string().min(1),
   steps: z.array(PathStep).min(1),
+  /** Capstone challenges, in the order to try them. Each must list this path in its frontmatter `paths`. */
+  capstones: z.array(PathCapstone).default([]),
 });
 export type LearningPath = z.output<typeof LearningPath>;
 export const PathsFile = z.array(LearningPath);

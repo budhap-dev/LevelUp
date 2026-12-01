@@ -2,8 +2,8 @@ import { render, screen, within } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { routes } from '@/app/router';
-import { getTopicMeta, paths } from '@/lib/content';
-import { pathProgress } from '@/lib/paths';
+import { challenges, getTopicMeta, paths } from '@/lib/content';
+import { challengePaths, pathCapstones, pathProgress } from '@/lib/paths';
 import { PROGRESS_STORAGE_KEY } from '@/lib/progress/local-storage-store';
 import { emptyProgress, type TopicProgress } from '@/lib/progress/types';
 
@@ -70,5 +70,59 @@ describe('learning paths UI', () => {
     renderAt('/');
     expect(await screen.findByRole('heading', { name: 'Learning paths' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: new RegExp(staff.title) })).toHaveAttribute('href', '/paths/senior-to-staff');
+  });
+});
+
+describe('capstone challenges', () => {
+  const [firstCap, secondCap] = pathCapstones(staff);
+
+  it('gives every path capstones that list the path themselves', () => {
+    for (const p of paths) {
+      const caps = pathCapstones(p);
+      expect(caps.length, p.id).toBeGreaterThan(0);
+      for (const c of caps) expect(c.meta.paths, `${c.meta.id} on ${p.id}`).toContain(p.id);
+    }
+  });
+
+  it('lists a challenge’s paths with the ones it caps off first', () => {
+    const fits = challengePaths(firstCap!.meta);
+    expect(fits.map((f) => f.path.id)).toEqual(expect.arrayContaining(firstCap!.meta.paths));
+    expect(fits[0]).toMatchObject({ path: { id: 'senior-to-staff' }, capstone: true });
+    const notCapstone = challenges.find((c) => c.paths.length && !paths.some((p) => p.capstones.some((x) => x.challengeId === c.id)))!;
+    expect(challengePaths(notCapstone).every((f) => !f.capstone)).toBe(true);
+  });
+
+  describe('on the path page', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('shows capstones after the steps, with attempt progress from the server', async () => {
+      const reply = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body)));
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL) => {
+          const path = new URL(String(input), 'https://levelup.test').pathname;
+          if (path === '/api/session') return reply({ authenticated: true });
+          if (path === '/api/attempts')
+            return reply({ attempts: [{ id: 'a1', challengeId: firstCap!.meta.id, mode: 'timed', status: 'reviewed', reviewScore: 3, selfScores: {} }] });
+          return Promise.resolve(new Response('{}', { status: 404 }));
+        }),
+      );
+      renderAt('/paths/senior-to-staff');
+      expect(await screen.findByRole('heading', { level: 2, name: 'Capstone challenges' })).toBeInTheDocument();
+      const cards = within(screen.getByRole('list', { name: 'Capstone challenges' })).getAllByRole('listitem');
+      expect(cards).toHaveLength(staff.capstones.length);
+      expect(within(cards[0]!).getByRole('link')).toHaveAttribute('href', `/challenges/${firstCap!.meta.id}`);
+      expect(within(cards[1]!).getByRole('link')).toHaveAttribute('href', `/challenges/${secondCap!.meta.id}`);
+      expect(await within(cards[0]!).findByText('Best review 3/4')).toBeInTheDocument();
+      expect(within(cards[1]!).queryByText(/Best review|submitted|In progress/)).toBeNull();
+    });
+
+    it('points a finished path at its capstones', async () => {
+      // The banner shows once nothing is left, optional steps included.
+      seedLearned(...staff.steps.map((s) => s.topicId));
+      renderAt('/paths/senior-to-staff');
+      expect(await screen.findByRole('heading', { name: 'Path complete' })).toBeInTheDocument();
+      expect(screen.getByText(/Put it into practice with a capstone challenge below/)).toBeInTheDocument();
+    });
   });
 });

@@ -33,6 +33,10 @@
       { "topicId": "mentorship" },
       { "topicId": "llms-rag-agents", "optional": true },
       { "topicId": "ai-evaluation-engineering", "optional": true, "note": "For Staff roles that own the quality of LLM features." }
+    ],
+    "capstones": [
+      { "challengeId": "news-feed-50m", "note": "Classic Staff system design: estimates, fan-out trade-offs, caching and graceful degradation at 50 million users." },
+      { "challengeId": "payments-ledger", "note": "Correctness under concurrency and retries: double-entry, idempotency, reconciliation and sharding a system of record." }
     ]
   },
   {
@@ -72,6 +76,10 @@
       { "topicId": "ai-evaluation-engineering", "optional": true, "note": "For architects designing LLM features that must be measurably reliable." },
       { "topicId": "diagrams-c4-uml-sequence" },
       { "topicId": "stakeholder-management" }
+    ],
+    "capstones": [
+      { "challengeId": "payments-multi-region-dr", "note": "Turn recovery targets into an architecture, a runbook and a budget, with the trade-offs named." },
+      { "challengeId": "monolith-oracle-to-cloud", "note": "A real migration: an approach per component, licences, a cutover night, rollback and a risk register." }
     ]
   },
   {
@@ -98,6 +106,10 @@
       { "topicId": "stakeholder-management" },
       { "topicId": "technical-strategy" },
       { "topicId": "influence-without-authority" }
+    ],
+    "capstones": [
+      { "challengeId": "org-design-20-to-80", "note": "Grow an organisation fourfold: team shapes, a hiring plan, an operating rhythm and the metrics the board sees." },
+      { "challengeId": "internal-developer-platform", "note": "Lead change without a mandate: golden paths, a platform team, adoption and success metrics." }
     ]
   }
 ]

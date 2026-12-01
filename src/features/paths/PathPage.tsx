@@ -1,16 +1,19 @@
 import { Link, useParams } from 'react-router';
 import { paths } from '@/lib/content';
-import { pathProgress } from '@/lib/paths';
+import { pathCapstones, pathProgress, type CapstoneView } from '@/lib/paths';
 import { useProgress } from '@/lib/progress/react';
 import { ProgressBar, ProgressRing } from '@/components/ProgressBar';
 import { Badge, LevelBadge, StatusBadge } from '@/components/Badge';
 import { Icon } from '@/components/Icon';
 import { TopicStatusIcon } from '@/components/TopicStatusIcon';
 import { ButtonLink } from '@/components/ui/Button';
-import { staggerIndex } from '@/components/ui/Card';
+import { CardLink, staggerIndex } from '@/components/ui/Card';
+import { IconTile } from '@/components/ui/IconTile';
 import { SuccessIllustration } from '@/components/ui/illustrations';
 import { Breadcrumbs } from '@/components/ui/PageHeader';
 import { NotFound } from '@/app/NotFound';
+import { NAV } from '@/app/navItems';
+import { AREA_ICON, ChallengeLevelBadge, ChallengeProgressBadges, useChallengeProgress } from '@/features/challenges/shared';
 
 export function PathPage() {
   const { pathId } = useParams();
@@ -18,6 +21,7 @@ export function PathPage() {
   const path = paths.find((p) => p.id === pathId);
   if (!path) return <NotFound />;
   const pp = pathProgress(path, progress);
+  const capstones = pathCapstones(path);
   const done = !pp.next;
   const pct = pp.required ? Math.round((pp.learned / pp.required) * 100) : 0;
 
@@ -56,7 +60,10 @@ export function PathPage() {
           <SuccessIllustration className="w-28 shrink-0 animate-pop max-sm:hidden" />
           <div>
             <h2 className="text-xl font-extrabold text-success-ink">Path complete</h2>
-            <p className="mt-1 text-sm text-fg-soft">Every required step is learned. Keep it fresh with Interview mode and Flashcards.</p>
+            <p className="mt-1 text-sm text-fg-soft">
+              Every required step is learned. {capstones.length ? 'Put it into practice with a capstone challenge below, and keep' : 'Keep'} it fresh with Interview mode and
+              Flashcards.
+            </p>
           </div>
         </section>
       )}
@@ -99,6 +106,46 @@ export function PathPage() {
           );
         })}
       </ol>
+
+      {capstones.length > 0 && <Capstones capstones={capstones} />}
     </div>
+  );
+}
+
+/** The path's capstone challenges: a realistic brief to design against once the theory is in place. */
+function Capstones({ capstones }: { capstones: CapstoneView[] }) {
+  const { progress } = useChallengeProgress();
+  return (
+    <section aria-labelledby="capstones" className="mt-12">
+      <div className="flex items-center gap-3">
+        <IconTile name={NAV.challenges.icon} hue={NAV.challenges.hue} />
+        <h2 id="capstones" className="text-xl font-bold text-fg">
+          Capstone challenges
+        </h2>
+      </div>
+      <p className="mt-3 max-w-[65ch] text-sm text-fg-soft">
+        Put the path into practice: design against a realistic brief, timed like an interview or as a take-home, then compare with the reference solution and ask Claude to review
+        it.
+      </p>
+      <ul aria-label="Capstone challenges" className="stagger mt-4 grid gap-4 md:grid-cols-2">
+        {capstones.map(({ meta, note }, i) => (
+          <li key={meta.id} style={staggerIndex(i)}>
+            <CardLink to={`/challenges/${meta.id}`} className="group flex h-full flex-col p-5">
+              <span className="flex items-start gap-3">
+                <IconTile name={AREA_ICON[meta.area]} hue="warning" />
+                <span className="min-w-0 flex-1 font-bold text-fg">{meta.title}</span>
+              </span>
+              <span className="mt-3 block flex-1 text-sm text-muted">{note ?? meta.summary}</span>
+              <span className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4 text-sm">
+                <ChallengeLevelBadge level={meta.level} />
+                <Badge icon={<Icon name="clock" className="size-3.5" />}>{meta.timedMinutes} min</Badge>
+                <ChallengeProgressBadges progress={progress.get(meta.id)} />
+                <Icon name="arrowRight" className="ml-auto size-4 text-accent-ink transition-transform duration-200 group-hover:translate-x-1" />
+              </span>
+            </CardLink>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

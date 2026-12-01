@@ -1,9 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { challenges } from '@/lib/content';
 import { CHALLENGE_AREAS, CHALLENGE_LEVELS } from '@/lib/content/constants';
-import { challengesApi } from '@/lib/challenges/client';
-import type { AttemptSummary } from '@/lib/challenges/types';
 import { NAV } from '@/app/navItems';
 import { Badge } from '@/components/Badge';
 import { Icon } from '@/components/Icon';
@@ -13,7 +10,7 @@ import { IconTile } from '@/components/ui/IconTile';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { SearchIllustration } from '@/components/ui/illustrations';
 import { Select, segmentClass, segmentGroupClass } from '@/components/ui/controls';
-import { AREA_ICON, ChallengeLevelBadge, areaTitle, challengeProgress, useServerAccess } from './shared';
+import { AREA_ICON, ChallengeLevelBadge, ChallengeProgressBadges, areaTitle, useChallengeProgress } from './shared';
 
 const STATUS_FILTERS = [
   { id: 'all', label: 'All' },
@@ -39,20 +36,7 @@ export function ChallengesPage() {
       { replace: true },
     );
 
-  const { access } = useServerAccess();
-  const [attempts, setAttempts] = useState<AttemptSummary[] | null>(null);
-  useEffect(() => {
-    if (access !== 'unlocked') return;
-    const ctrl = new AbortController();
-    challengesApi.list(undefined, ctrl.signal).then(setAttempts, () => setAttempts([]));
-    return () => ctrl.abort();
-  }, [access]);
-
-  const progress = useMemo(() => {
-    const byChallenge = new Map<string, AttemptSummary[]>();
-    for (const a of attempts ?? []) byChallenge.set(a.challengeId, [...(byChallenge.get(a.challengeId) ?? []), a]);
-    return new Map(challenges.map((c) => [c.id, challengeProgress(byChallenge.get(c.id) ?? [])]));
-  }, [attempts]);
+  const { access, progress } = useChallengeProgress();
 
   const shown = challenges.filter((c) => {
     if (area && c.area !== area) return false;
@@ -128,18 +112,7 @@ export function ChallengesPage() {
                     <Badge icon={<Icon name="clock" className="size-3.5" />}>
                       {c.timedMinutes} min · ~{c.takeHomeHours} h take-home
                     </Badge>
-                    {p.draft && <Badge tone="warning">In progress</Badge>}
-                    {p.best !== null ? (
-                      <Badge tone="success" icon={<Icon name="trophy" className="size-3.5" />}>
-                        Best review {p.best}/4
-                      </Badge>
-                    ) : (
-                      p.done > 0 && (
-                        <Badge tone="info" icon={<Icon name="check" className="size-3.5" />}>
-                          {p.done} submitted
-                        </Badge>
-                      )
-                    )}
+                    <ChallengeProgressBadges progress={p} />
                     <Icon name="arrowRight" className="ml-auto size-4 text-accent-ink transition-transform duration-200 group-hover:translate-x-1" />
                   </span>
                 </CardLink>
